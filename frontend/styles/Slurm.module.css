@@ -1,0 +1,122 @@
+.container {
+  padding: 16px;
+}
+
+.loading,
+.empty {
+  color: #666;
+  font-style: italic;
+}
+
+.error {
+  color: #dc3545;
+}
+
+.section {
+  margin-bottom: 24px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.badgeIdle { background-color: #28a745; }
+.badgeAlloc { background-color: #007bff; }
+.badgeDown { background-color: #dc3545; }
+.badgeOther { background-color: #6c757d; }
+.badgeUp { background-color: #28a745; }
+
+.statsRow {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.statTile {
+  background-color: #f8f9fa;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 10px 16px;
+  min-width: 100px;
+}
+
+.statTile strong {
+  display: block;
+  font-size: 20px;
+}
+
+.statTile span {
+  font-size: 12px;
+  color: #666;
+}
+
+.degraded {
+  color: #856404;
+  background-color: #fff3cd;
+  border: 1px solid #ffc107;
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.restartPanel {
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 12px 16px;
+  background-color: #fdfdfd;
+}
+
+.restartPanel h4 {
+  margin-top: 0;
+}
+
+.restartRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.dangerButton {
+  background-color: #dc3545;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.dangerButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.resultLine {
+  font-size: 12px;
+  font-family: monospace;
+}
+
+.resultOk { color: #28a745; }
+.resultFail { color: #dc3545; }

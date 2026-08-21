@@ -1,0 +1,9 @@
+{
+  "id": "slurm",
+  "label": "SLURM Monitor",
+  "version": "0.1.0",
+  "tablePrefix": "slurm_",
+  "mountPath": "/slurm",
+  "backendEntry": "backend/index.js",
+  "frontendEntry": "frontend/index.js"
+}
