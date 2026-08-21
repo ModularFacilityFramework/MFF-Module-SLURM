@@ -1,0 +1,35 @@
+{
+  "name": "mff-module-template",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reusable starting point for an MFF-core feature module - clone/copy this per new module, then rename.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "node dev/server.js",
+    "dev:frontend": "node dev/scripts/sync-frontend.js && cd dev && cross-env BROWSER=none react-scripts start",
+    "dev:frontend:build": "node dev/scripts/sync-frontend.js && cd dev && react-scripts build",
+    "dev:db:setup": "node dev/db/dev-setup.js",
+    "lint": "eslint backend frontend dev --ext .js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mariadb": "^3.4.2",
+    "dotenv": "^16.5.0"
+  },
+  "devDependencies": {
+    "react-scripts": "5.0.1",
+    "concurrently": "^9.0.0",
+    "cross-env": "^7.0.3",
+    "eslint": "^8.57.0",
+    "eslint-config-react-app": "^7.0.1",
+    "axios": "^1.12.2"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.18.2"
+  }
+}

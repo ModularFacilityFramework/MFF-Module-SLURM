@@ -1,0 +1,68 @@
+// Stand-in for the real backend coreApi (App_backend/src/core/services/moduleLoader.js
+// in a real mff-core checkout), used ONLY by dev/server.js so this module's backend
+// code can be run and hit with zero mff-core checkout present on disk. Shape must
+// match the real coreApi exactly - see docs/coreApi.md.
+//
+// Anything that joins against real core data (e.g. a real setup_users row) can
+// only be smoke-tested against hand-seeded fixture rows in the throwaway
+// <id>_dev database this points at, never real integration behavior - see
+// docs/dev-setup.md. git clone this module into a real local mff-core
+// checkout's App_frontend/src/core/<id>/ (see docs/install.md) when you need that.
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env.dev') });
+const mariadb = require('mariadb');
+
+// Always "logged in" as a fixed dev persona. Override roles per-request via a
+// header for permission testing: curl -H "x-mock-roles: developer,administrator" ...
+function authenticateToken(req, res, next) {
+  const rolesHeader = req.headers['x-mock-roles'];
+  req.user = {
+    id: 1,
+    username: 'devuser',
+    roles: rolesHeader ? rolesHeader.split(',').map(r => r.trim()) : ['developer']
+  };
+  next();
+}
+const authenticateTokenFromHeaderOrQuery = authenticateToken;
+
+// Vendored copy of core's real checkRole logic (pure function, no DB/JWT
+// dependency) - intentionally duplicated, not "fixed once at the source",
+// because this file only ever runs in the throwaway dev harness. The actual
+// deployed module always uses core's real checkRole via coreApi, required
+// fresh at install time - no drift risk in what ships, only in what this
+// harness tests. Diff against mff-core's App_backend/src/core/middleware/auth.js
+// occasionally if permission-related bugs show up only in production.
+function checkRole(allowedRoles) {
+  return (req, res, next) => {
+    const roles = (req.user && req.user.roles) || [];
+    const ok = roles.includes('developer') || roles.some(r => allowedRoles.includes(r));
+    if (!ok) return res.status(403).json({ error: 'Insufficient permissions' });
+    next();
+  };
+}
+
+// Same pool options as core's real pool (config/database.js) - fidelity matters
+// here, bigIntAsNumber/insertIdAsNumber changes what values look like in code.
+const pool = mariadb.createPool({
+  host: process.env.DB_HOST || '127.0.0.1',
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'example_dev',
+  connectionLimit: 5,
+  bigIntAsNumber: true,
+  insertIdAsNumber: true
+});
+
+module.exports = {
+  authenticateToken,
+  authenticateTokenFromHeaderOrQuery,
+  checkRole,
+  pool,
+  apiBasePath: '/api',
+  config: {
+    apiBasePath: '/api',
+    appName: 'Module Dev Harness',
+    bannerTitle: 'Module Dev Harness',
+    superuserRole: 'developer',
+    nodeEnv: 'development'
+  }
+};
