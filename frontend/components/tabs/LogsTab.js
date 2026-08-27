@@ -53,12 +53,12 @@ function LogsTab({ coreApi, isAdmin }) {
   return (
     <div>
       <div className={styles.tabHeader}><h4>Logs</h4></div>
-      <p>Downloads the most recent lines of the Slurm controller's log
+      <p className={styles.metaText}>Downloads the most recent lines of the Slurm controller's log
         (<code>slurmctld.log</code>) over SSH.</p>
-      <button className={styles.refreshButton} onClick={download} disabled={busy}>
+      <button className={`${styles.btn} ${styles.btnTeal} ${styles.btnStandalone}`} onClick={download} disabled={busy}>
         {busy ? 'Downloading…' : 'Download controller log'}
       </button>
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.errorBanner}>{error}</p>}
     </div>
   );
 }

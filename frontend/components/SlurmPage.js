@@ -57,18 +57,18 @@ function SlurmPage({ coreApi }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  if (loading && !stats) return <div className={styles.container}><p className={styles.loading}>Loading...</p></div>;
-  if (error) return <div className={styles.container}><p className={styles.error}>{error}</p></div>;
+  if (loading && !stats) return <div className={styles.pageContainer}><p className={styles.loading}>Loading...</p></div>;
+  if (error) return <div className={styles.pageContainer}><p className={styles.errorBanner}>{error}</p></div>;
 
   return (
-    <div className={styles.container}>
+    <div className={styles.pageContainer}>
       <h3>SLURM</h3>
 
-      <div className={styles.tabBar}>
+      <div className={styles.topTabBar}>
         {TABS.map(tab => (
           <button
             key={tab.key}
-            className={`${styles.tabButton} ${activeTab === tab.key ? styles.tabButtonActive : ''}`}
+            className={`${styles.topTab} ${activeTab === tab.key ? styles.topTabActive : ''}`}
             onClick={() => setActiveTab(tab.key)}
           >
             {tab.label}

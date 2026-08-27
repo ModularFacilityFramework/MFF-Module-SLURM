@@ -20,7 +20,7 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
     <div>
       <div className={styles.tabHeader}>
         <h4>Partitions</h4>
-        <button className={styles.refreshButton} onClick={refresh} disabled={loading}>
+        <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
       </div>
@@ -30,27 +30,25 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
       {partitions.map(p => {
         const memberNodes = nodes.filter(n => n.partitions.includes(p.name));
         return (
-          <div key={p.name} className={styles.partitionCard}>
-            <div className={styles.partitionCardHeader}>
+          <div key={p.name} className={`${styles.panel} ${styles.section}`}>
+            <div className={styles.tabHeader}>
               <div>
                 <strong>{p.name}</strong>{' '}
-                <span className={`${styles.badge} ${p.state === 'UP' ? styles.badgeUp : styles.badgeDown}`}>{p.state}</span>
+                <span className={`${styles.chip} ${p.state === 'UP' ? styles.chipGreen : styles.chipRed}`}>{p.state}</span>
               </div>
               <Sparkline values={occupancySeries(partitionHistory, p.name)} />
             </div>
 
-            <div className={styles.partitionCardBody}>
-              <span>Nodes: {p.nodesIdle} idle / {p.nodesAlloc} alloc / {p.nodesDown} down / {p.nodesOther} other (of {p.totalNodes})</span>
-              <span>Total CPUs: {p.totalCpus}</span>
-              <span>Max wall time: {p.limits.maxWallTimeMinutes ?? 'unlimited'} min</span>
-              <span>Max nodes/job: {p.limits.maxNodesPerJob ?? 'unlimited'}</span>
-              <span>Oversubscribe: {p.limits.oversubscribe ? 'yes' : 'no'}</span>
-              <span>Priority tier: {p.limits.priorityTier ?? '–'}</span>
-            </div>
+            <p className={styles.metaText}>
+              Nodes: {p.nodesIdle} idle / {p.nodesAlloc} alloc / {p.nodesDown} down / {p.nodesOther} other (of {p.totalNodes})
+              {' · '}Total CPUs: {p.totalCpus}
+              {' · '}Max wall time: {p.limits.maxWallTimeMinutes ?? 'unlimited'} min
+              {' · '}Max nodes/job: {p.limits.maxNodesPerJob ?? 'unlimited'}
+              {' · '}Oversubscribe: {p.limits.oversubscribe ? 'yes' : 'no'}
+              {' · '}Priority tier: {p.limits.priorityTier ?? '–'}
+            </p>
 
-            <div className={styles.section}>
-              <NodeTable nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
-            </div>
+            <NodeTable nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
           </div>
         );
       })}

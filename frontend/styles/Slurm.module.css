@@ -1,19 +1,189 @@
-.container {
-  padding: 16px;
+/* Matches core's own real, repeated conventions (Dashboard.js,
+   PreferencesTab.js, Layout.js) - not an invented design system. See the
+   Module UI Guide these values were extracted from. Core has no CSS
+   framework anywhere (no Bootstrap/MUI/Tailwind) - it's plain inline
+   styles plus a couple of small CSS Modules for the persistent shell only.
+   This module uses its own CSS Module (this file) with the same values,
+   which the guide explicitly allows as an alternative to inline styles. */
+
+/* --- Page-level containers --- */
+
+/* registerMenuPage's own standalone page - not wrapped by Dashboard's own
+   padding, so it provides its own. */
+.pageContainer {
+  padding: 20px;
 }
 
-.loading,
+/* registerDashboardTab's widget renders inside Dashboard's content
+   wrapper, which already applies padding: 20px - adding another layer here
+   would double it up visually, so this is intentionally bare. */
+.widgetContainer {
+}
+
+/* --- Loading / empty / error states --- */
+
+.loading {
+  text-align: center;
+  padding: 20px;
+}
+
 .empty {
-  color: #666;
+  padding: 20px;
+  color: #999;
   font-style: italic;
+  border: 1px solid #ddd;
+  border-radius: 4px;
 }
 
-.error {
-  color: #dc3545;
+.errorBanner {
+  text-align: center;
+  padding: 20px;
+  color: red;
+  background-color: #ffeeee;
+  border-radius: 4px;
+  margin: 10px 0;
 }
+
+.warningBanner {
+  border: 1px solid #ffc107;
+  background-color: #fff3cd;
+  color: #856404;
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+/* --- Panels / sections --- */
 
 .section {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+}
+
+/* Structural only (title + action button in a row) - not a themed value
+   from the guide, just plain layout. */
+.tabHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+/* Structural only - a row of controls (select + button, or several
+   buttons) that need visible separation regardless of .btn + .btn. */
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.panel {
+  background-color: #ffffff;
+  padding: 20px;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+}
+
+.panel h4 {
+  margin-top: 0;
+}
+
+/* --- Stat tiles --- */
+
+.statsRow {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.statTile {
+  background-color: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  padding: 10px 16px;
+  min-width: 100px;
+}
+
+.statTile strong {
+  display: block;
+  font-size: 18px;
+}
+
+.statTile span {
+  font-size: 11px;
+  color: #666;
+}
+
+/* --- Top-level tab bar (matches Dashboard.js's own Setup/Support/Users
+   tab bar) --- */
+
+.topTabBar {
+  display: flex;
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 16px;
+}
+
+.topTab {
+  padding: 15px 25px;
+  cursor: pointer;
+  background-color: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-weight: normal;
+  font-size: 13px;
+  color: #333;
+}
+
+.topTabActive {
+  background-color: #f8f9fa;
+  border-bottom: 2px solid #007bff;
+  font-weight: bold;
+}
+
+/* --- Sub-tab bar (matches Setup's Preferences/File Upload sub-tabs) --- */
+
+.subTabBar {
+  display: flex;
+  border-bottom: 1px solid #dee2e6;
+  margin-bottom: 0;
+  background-color: #f8f9fa;
+}
+
+.subTab {
+  padding: 10px 20px;
+  cursor: pointer;
+  background-color: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-weight: normal;
+  font-size: 13px;
+  color: #333;
+}
+
+.subTabActive {
+  background-color: #ffffff;
+  border: 1px solid #dee2e6;
+  border-bottom: 2px solid #007bff;
+  font-weight: bold;
+}
+
+.subTabPanel {
+  background-color: #ffffff;
+  padding: 20px;
+  border: 1px solid #dee2e6;
+  border-radius: 0 0 4px 4px;
+  margin-bottom: 20px;
+}
+
+/* --- Tables --- */
+
+.tableWrapper {
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  overflow: auto;
 }
 
 .table {
@@ -22,215 +192,81 @@
   font-size: 13px;
 }
 
-.table th,
-.table td {
-  text-align: left;
-  padding: 6px 10px;
-  border-bottom: 1px solid #e0e0e0;
-}
-
-.badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #fff;
-}
-
-.badgeIdle { background-color: #28a745; }
-.badgeAlloc { background-color: #007bff; }
-.badgeDown { background-color: #dc3545; }
-.badgeOther { background-color: #6c757d; }
-.badgeUp { background-color: #28a745; }
-
-.statsRow {
-  display: flex;
-  gap: 24px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.statTile {
+.table thead {
   background-color: #f8f9fa;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  padding: 10px 16px;
-  min-width: 100px;
 }
 
-.statTile strong {
-  display: block;
-  font-size: 20px;
+.table th {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
 }
 
-.statTile span {
-  font-size: 12px;
-  color: #666;
+.table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #eee;
 }
 
-.degraded {
-  color: #856404;
-  background-color: #fff3cd;
-  border: 1px solid #ffc107;
-  border-radius: 4px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  font-size: 13px;
+/* --- Chips (state/status pills) --- */
+
+.chip {
+  display: inline-block;
+  padding: 2px 6px;
+  margin: 1px 3px 1px 0;
+  border-radius: 3px;
+  font-size: 11px;
+  color: white;
 }
 
-.restartPanel {
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  padding: 12px 16px;
-  background-color: #fdfdfd;
-}
+.chipGreen { background-color: #28a745; }
+.chipBlue { background-color: #007bff; }
+.chipRed { background-color: #dc3545; }
+.chipGray { background-color: #6c757d; }
+.chipWarning { background-color: #fff3cd; color: #856404; }
 
-.restartPanel h4 {
-  margin-top: 0;
-}
+/* --- Buttons, colored by intent --- */
 
-.restartRow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.dangerButton {
-  background-color: #dc3545;
-  color: #fff;
+.btn {
+  padding: 4px 10px;
+  color: white;
   border: none;
   border-radius: 4px;
-  padding: 6px 12px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.dangerButton:disabled {
+.btn + .btn {
+  margin-left: 6px;
+}
+
+.btnStandalone {
+  padding: 6px 14px;
+}
+
+.btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
+.btnGreen { background-color: #28a745; }
+.btnBlue { background-color: #007bff; }
+.btnRed { background-color: #dc3545; }
+.btnTeal { background-color: #17a2b8; }
+.btnGray { background-color: #6c757d; }
+
+/* --- Misc small text (result lines, etc.) --- */
+
 .resultLine {
-  font-size: 12px;
+  font-size: 11px;
   font-family: monospace;
+  margin-top: 4px;
 }
 
 .resultOk { color: #28a745; }
 .resultFail { color: #dc3545; }
 
-.tabBar {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid #e0e0e0;
-  margin-bottom: 16px;
-}
-
-.tabButton {
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 8px 14px;
+.metaText {
+  color: #666;
   font-size: 14px;
-  cursor: pointer;
-  color: #555;
-}
-
-.tabButton:hover {
-  color: #007bff;
-}
-
-.tabButtonActive {
-  color: #007bff;
-  border-bottom-color: #007bff;
-  font-weight: 600;
-}
-
-.tabHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.refreshButton {
-  background-color: #f8f9fa;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.refreshButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.recoveryBox {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.recoveryButtons {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.smallButton,
-.smallDangerButton {
-  border: none;
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.smallButton {
-  background-color: #007bff;
-  color: #fff;
-}
-
-.smallDangerButton {
-  background-color: #dc3545;
-  color: #fff;
-}
-
-.smallButton:disabled,
-.smallDangerButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.granularityToggle {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 16px;
-}
-
-.partitionCard {
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  padding: 12px 16px;
-  margin-bottom: 12px;
-}
-
-.partitionCardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.partitionCardBody {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 8px;
-  font-size: 13px;
-  color: #444;
 }

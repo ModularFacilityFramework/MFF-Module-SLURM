@@ -15,13 +15,13 @@ function MonitorTab({ coreApi, isAdmin, nodes, partitions, stats, queueHistory, 
     <div>
       <div className={styles.tabHeader}>
         <h4>Monitor</h4>
-        <button className={styles.refreshButton} onClick={refresh} disabled={loading}>
+        <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
       </div>
 
       {degraded && (
-        <p className={styles.degraded}>
+        <p className={styles.warningBanner}>
           Cluster is degraded: {stats.nodes.down} node(s) down/drained
           {stats.partitions.some(p => p.state !== 'UP') ? ', at least one partition is not UP' : ''}.
         </p>

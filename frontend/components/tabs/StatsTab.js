@@ -43,16 +43,16 @@ function StatsTab({ coreApi }) {
     <div>
       <div className={styles.tabHeader}>
         <h4>Stats</h4>
-        <button className={styles.refreshButton} onClick={refresh} disabled={loading}>
+        <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
       </div>
 
-      <div className={styles.granularityToggle}>
+      <div className={styles.subTabBar}>
         {GRANULARITIES.map(g => (
           <button
             key={g}
-            className={`${styles.tabButton} ${granularity === g ? styles.tabButtonActive : ''}`}
+            className={`${styles.subTab} ${granularity === g ? styles.subTabActive : ''}`}
             onClick={() => setGranularity(g)}
           >
             {g}
@@ -60,36 +60,40 @@ function StatsTab({ coreApi }) {
         ))}
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
-      {!error && rows.length === 0 && (
-        <p className={styles.empty}>No usage history yet - check back once the poller has run a few times.</p>
-      )}
+      <div className={styles.subTabPanel}>
+        {error && <p className={styles.errorBanner}>{error}</p>}
+        {!error && rows.length === 0 && (
+          <p className={styles.empty}>No usage history yet - check back once the poller has run a few times.</p>
+        )}
 
-      {partitionNames.map(name => (
-        <div key={name} className={styles.section}>
-          <h4>{name}</h4>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th>Node occupancy</th>
-                <th>Avg jobs running</th>
-                <th>Avg jobs pending</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.filter(r => r.partition_name === name).map(r => (
-                <tr key={r.period}>
-                  <td>{formatPeriod(r.period, granularity)}</td>
-                  <td>{formatPct(r.occupancy_pct)}</td>
-                  <td>{formatAvg(r.avg_jobs_running)}</td>
-                  <td>{formatAvg(r.avg_jobs_pending)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+        {partitionNames.map(name => (
+          <div key={name} className={styles.section}>
+            <h4>{name}</h4>
+            <div className={styles.tableWrapper}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Period</th>
+                    <th>Node occupancy</th>
+                    <th>Avg jobs running</th>
+                    <th>Avg jobs pending</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.filter(r => r.partition_name === name).map(r => (
+                    <tr key={r.period}>
+                      <td>{formatPeriod(r.period, granularity)}</td>
+                      <td>{formatPct(r.occupancy_pct)}</td>
+                      <td>{formatAvg(r.avg_jobs_running)}</td>
+                      <td>{formatAvg(r.avg_jobs_pending)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

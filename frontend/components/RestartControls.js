@@ -4,7 +4,8 @@ import styles from '../styles/Slurm.module.css';
 // Admin-only, destructive controls - rendering this component at all is
 // already gated by the caller (SlurmPage) checking coreApi.useRoles(). Every
 // button still requires an explicit confirm() naming exactly what's about to
-// happen, since restarting Slurm daemons is high-blast-radius.
+// happen, since restarting Slurm daemons is high-blast-radius. Red (the
+// guide's "destructive" color) throughout, since every action here is one.
 function ResultList({ results }) {
   const list = Array.isArray(results) ? results : [results];
   return (
@@ -42,15 +43,15 @@ function RestartControls({ coreApi, nodes, onDone }) {
   }
 
   return (
-    <div className={styles.restartPanel}>
+    <div className={styles.panel}>
       <h4>Restart controls</h4>
 
-      <div className={styles.restartRow}>
+      <div className={styles.actionRow}>
         <select value={selectedNode} onChange={e => setSelectedNode(e.target.value)}>
           {nodes.map(n => <option key={n.name} value={n.name}>{n.name}</option>)}
         </select>
         <button
-          className={styles.dangerButton}
+          className={`${styles.btn} ${styles.btnRed}`}
           disabled={!selectedNode || busy !== null}
           onClick={() => run(
             'node',
@@ -62,23 +63,23 @@ function RestartControls({ coreApi, nodes, onDone }) {
         </button>
       </div>
 
-      <div className={styles.restartRow}>
+      <div className={styles.actionRow}>
         <button
-          className={styles.dangerButton}
+          className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
           onClick={() => run('all_nodes', '/slurm/restart/nodes', `Restart slurmd on ALL ${nodes.length} nodes?`)}
         >
           {busy === 'all_nodes' ? 'Restarting…' : 'Restart all nodes'}
         </button>
         <button
-          className={styles.dangerButton}
+          className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
           onClick={() => run('master', '/slurm/restart/master', 'Restart slurmctld on the controller?')}
         >
           {busy === 'master' ? 'Restarting…' : 'Restart master'}
         </button>
         <button
-          className={styles.dangerButton}
+          className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
           onClick={() => run('all', '/slurm/restart/all', `Restart ALL ${nodes.length} nodes AND the controller?`)}
         >
@@ -86,7 +87,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
         </button>
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.errorBanner}>{error}</p>}
       {lastResult && <ResultList results={lastResult.nodes ? [...lastResult.nodes, lastResult.master] : lastResult} />}
     </div>
   );
