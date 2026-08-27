@@ -10,11 +10,17 @@ const manifest = require('../module.manifest.json');
 const app = express();
 app.use(express.json());
 
-// The frontend harness (CRA on :3000) calls this backend harness (:4100)
-// straight from the browser, so it needs CORS - real mff-core serves both
-// from the same origin, so this only ever matters here, never in production.
+// The frontend harness (CRA, normally :3000 but reflects the actual origin
+// below since another module's dev harness may already be sitting on 3000)
+// calls this backend harness (:4100) straight from the browser, so it needs
+// CORS - real mff-core serves both from the same origin, so this only ever
+// matters here, never in production. Reflecting any localhost origin (never
+// anything else) keeps this working regardless of which port CRA lands on.
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', 'http://localhost:3000');
+  const origin = req.headers.origin;
+  if (origin && /^http:\/\/localhost:\d+$/.test(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+  }
   res.header('Access-Control-Allow-Headers', 'Content-Type, x-mock-roles');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);

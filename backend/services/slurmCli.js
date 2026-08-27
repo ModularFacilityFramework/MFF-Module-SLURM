@@ -32,6 +32,22 @@ function runJson(bin, args) {
   });
 }
 
+// A node (or partition, by extension - see getPartitions()) in any of these
+// states needs operator attention: DOWN/DRAIN(ED/ING) are self-explanatory,
+// UNK covers Slurm's UNKNOWN state (typically a node slurmctld hasn't heard
+// a registration from yet, e.g. right after a controller restart).
+function isProblemState(state) {
+  return state.includes('DOWN') || state.includes('DRAIN') || state.includes('UNK');
+}
+
+// Slurm's data_parser wraps optional numeric fields (partition limits, etc.)
+// as { set, infinite, number } - infinite or unset both mean "no limit
+// configured", not 0.
+function unwrapNumber(wrapped) {
+  if (!wrapped || wrapped.infinite || !wrapped.set) return null;
+  return wrapped.number;
+}
+
 async function getNodes() {
   const data = await runJson(config.scontrolBin, ['show', 'node', '--json']);
   if (!Array.isArray(data.nodes)) {
@@ -61,18 +77,34 @@ async function getPartitions() {
     const memberNodes = nodes.filter(n => n.partitions.includes(p.name));
     // Mutually-exclusive buckets, checked in this order, so every node
     // lands in exactly one of the four counts below.
-    const isDown = n => n.state.includes('DOWN') || n.state.includes('DRAIN');
+    const isDown = n => isProblemState(n.state);
     const isIdle = n => n.state === 'IDLE';
     const isAlloc = n => n.state.includes('ALLOC') || n.state.includes('MIXED');
+    const nodesDown = memberNodes.filter(isDown).length;
+    const rawState = Array.isArray(p.partition?.state) ? p.partition.state.join('+') : 'UNKNOWN';
+    // scontrol reports the partition's configured up/down flag, which says
+    // nothing about whether any of its nodes actually work - a partition
+    // whose only node is DOWN is not usable no matter what that flag says.
+    const allNodesDown = memberNodes.length > 0 && nodesDown === memberNodes.length;
+    const maximums = p.maximums || {};
     return {
       name: p.name,
-      state: Array.isArray(p.partition?.state) ? p.partition.state.join('+') : 'UNKNOWN',
+      state: allNodesDown ? 'DOWN' : rawState,
       totalNodes: p.nodes?.total ?? memberNodes.length,
       totalCpus: p.cpus?.total ?? null,
-      nodesDown: memberNodes.filter(isDown).length,
+      nodesDown,
       nodesIdle: memberNodes.filter(n => !isDown(n) && isIdle(n)).length,
       nodesAlloc: memberNodes.filter(n => !isDown(n) && isAlloc(n)).length,
-      nodesOther: memberNodes.filter(n => !isDown(n) && !isIdle(n) && !isAlloc(n)).length
+      nodesOther: memberNodes.filter(n => !isDown(n) && !isIdle(n) && !isAlloc(n)).length,
+      limits: {
+        maxWallTimeMinutes: unwrapNumber(maximums.time),
+        maxNodesPerJob: unwrapNumber(maximums.nodes),
+        oversubscribe: maximums.oversubscribe
+          ? (maximums.oversubscribe.jobs > 1 || (maximums.oversubscribe.flags || []).includes('FORCE'))
+          : false,
+        defaultMemPerCpuMb: p.defaults?.memory_per_cpu || null,
+        priorityTier: p.priority?.tier ?? null
+      }
     };
   });
 }
@@ -85,13 +117,36 @@ async function getJobQueueSummary() {
   let running = 0;
   let pending = 0;
   let other = 0;
+  const byPartition = {};
   for (const job of data.jobs) {
     const states = Array.isArray(job.job_state) ? job.job_state : [];
-    if (states.includes('RUNNING')) running++;
-    else if (states.includes('PENDING')) pending++;
+    const bucket = states.includes('RUNNING') ? 'running' : states.includes('PENDING') ? 'pending' : 'other';
+    if (bucket === 'running') running++;
+    else if (bucket === 'pending') pending++;
     else other++;
+
+    const partitionName = job.partition || '';
+    if (!byPartition[partitionName]) byPartition[partitionName] = { running: 0, pending: 0, other: 0 };
+    byPartition[partitionName][bucket]++;
   }
-  return { running, pending, other };
+  return { running, pending, other, byPartition };
 }
 
-module.exports = { getNodes, getPartitions, getJobQueueSummary };
+// Clears a DOWN/DRAIN/UNKNOWN node back into service - a normal,
+// non-destructive control-plane update (no SSH, no daemon restart). Node
+// name is validated against the live node list by the caller
+// (slurmRestart.recoverNode) before this runs.
+function resumeNode(nodeName) {
+  return new Promise(resolve => {
+    execFile(
+      config.scontrolBin,
+      ['update', `NodeName=${nodeName}`, 'State=RESUME'],
+      (err, stdout, stderr) => {
+        if (err) resolve({ success: false, detail: (stderr || err.message).trim() });
+        else resolve({ success: true, detail: stdout.trim() || 'resumed' });
+      }
+    );
+  });
+}
+
+module.exports = { getNodes, getPartitions, getJobQueueSummary, isProblemState, resumeNode };

@@ -5,6 +5,16 @@
 const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmRestart = require('../services/slurmRestart');
+const slurmLogs = require('../services/slurmLogs');
+
+// Whitelisted, never interpolated from anything other than this table, so
+// there's no SQL-injection surface even though granularity comes from a
+// query param.
+const USAGE_GRANULARITY = {
+  day: { periodExpr: 'DATE(captured_at)', lookback: '90 DAY' },
+  month: { periodExpr: "DATE_FORMAT(captured_at, '%Y-%m')", lookback: '24 MONTH' },
+  year: { periodExpr: 'YEAR(captured_at)', lookback: '5 YEAR' }
+};
 
 async function logRestart(pool, { action, target, user, success, detail }) {
   const conn = await pool.getConnection();
@@ -55,7 +65,7 @@ module.exports = function buildRouter(coreApi) {
           total: nodes.length,
           idle: nodes.filter(n => n.state === 'IDLE').length,
           allocated: nodes.filter(n => n.state.includes('ALLOC') || n.state.includes('MIXED')).length,
-          down: nodes.filter(n => n.state.includes('DOWN') || n.state.includes('DRAIN')).length
+          down: nodes.filter(n => slurmCli.isProblemState(n.state)).length
         },
         partitions: partitions.map(p => ({ name: p.name, state: p.state })),
         queue
@@ -89,6 +99,63 @@ module.exports = function buildRouter(coreApi) {
       res.status(500).json({ error: 'Failed to fetch Slurm history', message: err.message });
     } finally {
       conn.release();
+    }
+  });
+
+  // GET /api/slurm/stats/usage?granularity=day|month|year - per-partition
+  // node-occupancy % and job counts, rolled up over time (Stats tab)
+  router.get('/stats/usage', coreApi.authenticateToken, async (req, res) => {
+    const granularity = USAGE_GRANULARITY[req.query.granularity] ? req.query.granularity : 'day';
+    const { periodExpr, lookback } = USAGE_GRANULARITY[granularity];
+    const conn = await coreApi.pool.getConnection();
+    try {
+      const rows = await conn.query(
+        `SELECT partition_name, ${periodExpr} AS period,
+                AVG(nodes_alloc / NULLIF(total_nodes, 0)) * 100 AS occupancy_pct,
+                AVG(jobs_running) AS avg_jobs_running,
+                AVG(jobs_pending) AS avg_jobs_pending
+         FROM slurm_partition_snapshot
+         WHERE captured_at >= NOW() - INTERVAL ${lookback}
+         GROUP BY partition_name, period
+         ORDER BY partition_name, period`
+      );
+      res.json({ granularity, rows });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch usage stats', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // GET /api/slurm/logs/controller - download the tail of slurmctld's log
+  router.get('/logs/controller', coreApi.authenticateToken, admin, async (req, res) => {
+    try {
+      const log = await slurmLogs.fetchControllerLog();
+      res.setHeader('Content-Type', 'text/plain');
+      res.setHeader('Content-Disposition', `attachment; filename="slurmctld-${Date.now()}.log"`);
+      res.send(log);
+    } catch (err) {
+      res.status(502).json({ error: 'Failed to fetch controller log', message: err.message });
+    }
+  });
+
+  // POST /api/slurm/nodes/:nodeName/recover - stage 1 of node recovery
+  // (scontrol resume, no SSH needed) - see backend/services/slurmRestart.js
+  router.post('/nodes/:nodeName/recover', coreApi.authenticateToken, admin, async (req, res) => {
+    const { nodeName } = req.params;
+    try {
+      const result = await slurmRestart.recoverNode(nodeName);
+      await logRestart(coreApi.pool, {
+        action: 'node_resume',
+        target: nodeName,
+        user: req.user,
+        success: result.recovered,
+        detail: `${result.before.state} -> ${result.after.state} (command: ${result.commandSuccess ? 'ok' : 'failed'} - ${result.commandDetail})`
+      });
+      res.json(result);
+    } catch (err) {
+      await logRestart(coreApi.pool, { action: 'node_resume', target: nodeName, user: req.user, success: false, detail: err.message });
+      res.status(400).json({ error: 'Failed to recover node', message: err.message });
     }
   });
 
