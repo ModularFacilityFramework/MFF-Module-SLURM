@@ -6,13 +6,14 @@ import NodeTable from '../NodeTable';
 import Sparkline from '../Sparkline';
 import styles from '../../styles/Slurm.module.css';
 
+// CPUs actually allocated to jobs submitted *to this partition*, as a % of
+// its total CPUs - not node-level busy/idle state, which is identical for
+// any partitions sharing the same node pool regardless of which one is
+// actually doing the work (see slurmCli.js's getPartitions()).
 function occupancySeries(partitionHistory, partitionName) {
   return partitionHistory
     .filter(h => h.partition_name === partitionName)
-    .map(h => {
-      const total = (h.nodes_idle || 0) + (h.nodes_alloc || 0) + (h.nodes_down || 0) + (h.nodes_other || 0);
-      return total > 0 ? (h.nodes_alloc / total) * 100 : 0;
-    });
+    .map(h => (h.total_cpus ? ((h.cpus_allocated || 0) / h.total_cpus) * 100 : 0));
 }
 
 function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, loading, refresh }) {
@@ -41,7 +42,7 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
 
             <p className={styles.metaText}>
               Nodes: {p.nodesIdle} idle / {p.nodesAlloc} alloc / {p.nodesDown} down / {p.nodesOther} other (of {p.totalNodes})
-              {' · '}Total CPUs: {p.totalCpus}
+              {' · '}CPUs in use (this partition): {p.cpusAllocated} / {p.totalCpus} ({p.cpuOccupancyPct}%)
               {' · '}Max wall time: {p.limits.maxWallTimeMinutes ?? 'unlimited'} min
               {' · '}Max nodes/job: {p.limits.maxNodesPerJob ?? 'unlimited'}
               {' · '}Oversubscribe: {p.limits.oversubscribe ? 'yes' : 'no'}

@@ -83,9 +83,10 @@ async function getNodes() {
 }
 
 async function getPartitions() {
-  const [partitionData, nodes] = await Promise.all([
+  const [partitionData, nodes, queue] = await Promise.all([
     runJson(config.scontrolBin, ['show', 'partition', '--json']),
-    getNodes()
+    getNodes(),
+    getJobQueueSummary()
   ]);
   if (!Array.isArray(partitionData.partitions)) {
     throw new Error(`unexpected 'scontrol show partition --json' shape - no 'partitions' array`);
@@ -93,7 +94,14 @@ async function getPartitions() {
   return partitionData.partitions.map(p => {
     const memberNodes = nodes.filter(n => n.partitions.includes(p.name));
     // Mutually-exclusive buckets, checked in this order, so every node
-    // lands in exactly one of the four counts below.
+    // lands in exactly one of the four counts below. Note this describes
+    // the physical nodes' overall state - on a cluster where two
+    // partitions share the same nodes (e.g. "cpu" and "gpu" covering an
+    // identical pool), a node busy with a job from the *other* partition
+    // still counts as alloc/mixed here. That's correct for "is this
+    // hardware healthy/busy", but NOT the same question as "how much of
+    // *this partition's own* work is actually running" - see
+    // cpusAllocated below for that.
     const isDown = n => isProblemState(n.state);
     const isIdle = n => n.state === 'IDLE';
     const isAlloc = n => n.state.includes('ALLOC') || n.state.includes('MIXED');
@@ -104,11 +112,21 @@ async function getPartitions() {
     // whose only node is DOWN is not usable no matter what that flag says.
     const allNodesDown = memberNodes.length > 0 && nodesDown === memberNodes.length;
     const maximums = p.maximums || {};
+    const totalCpus = p.cpus?.total ?? null;
+    // CPUs actually allocated by jobs submitted *to this partition*
+    // specifically (from squeue, not from node state) - the metric that
+    // correctly differs between partitions sharing the same node pool,
+    // since it's tied to which partition a job went through, not to
+    // whether the underlying hardware happens to be busy with someone
+    // else's job.
+    const cpusAllocated = queue.byPartition[p.name]?.cpusAllocated ?? 0;
     return {
       name: p.name,
       state: allNodesDown ? 'DOWN' : rawState,
       totalNodes: p.nodes?.total ?? memberNodes.length,
-      totalCpus: p.cpus?.total ?? null,
+      totalCpus,
+      cpusAllocated,
+      cpuOccupancyPct: totalCpus ? Math.round((cpusAllocated / totalCpus) * 1000) / 10 : 0,
       nodesDown,
       nodesIdle: memberNodes.filter(n => !isDown(n) && isIdle(n)).length,
       nodesAlloc: memberNodes.filter(n => !isDown(n) && isAlloc(n)).length,
@@ -143,8 +161,13 @@ async function getJobQueueSummary() {
     else other++;
 
     const partitionName = job.partition || '';
-    if (!byPartition[partitionName]) byPartition[partitionName] = { running: 0, pending: 0, other: 0 };
+    if (!byPartition[partitionName]) byPartition[partitionName] = { running: 0, pending: 0, other: 0, cpusAllocated: 0 };
     byPartition[partitionName][bucket]++;
+    // Only a RUNNING job actually holds CPU allocation - a pending job's
+    // requested cpus.number isn't allocated to anything yet.
+    if (bucket === 'running') {
+      byPartition[partitionName].cpusAllocated += job.cpus?.number ?? 0;
+    }
   }
   return { running, pending, other, byPartition };
 }
