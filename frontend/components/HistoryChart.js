@@ -9,7 +9,7 @@ const HEIGHT = 200;
 const PAD_LEFT = 40;
 const PAD_RIGHT = 16;
 const PAD_TOP = 24;
-const PAD_BOTTOM = 28;
+const PAD_BOTTOM = 42;
 const PLOT_WIDTH = WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_HEIGHT = HEIGHT - PAD_TOP - PAD_BOTTOM;
 const Y_TICKS = 4;
@@ -38,6 +38,15 @@ function formatTime(isoString) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatDate(isoString) {
+  const d = new Date(isoString);
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function xForIndex(index, length) {
+  return PAD_LEFT + (length > 1 ? (index * PLOT_WIDTH) / (length - 1) : 0);
+}
+
 function HistoryChart({ queueHistory }) {
   if (queueHistory.length === 0) {
     return <p className={styles.empty}>No history recorded yet - check back after the first poll interval.</p>;
@@ -56,9 +65,20 @@ function HistoryChart({ queueHistory }) {
   const xTickCount = Math.min(X_TICKS, queueHistory.length);
   const xTicks = Array.from({ length: xTickCount }, (_, i) => {
     const idx = xTickCount > 1 ? Math.round((i * (queueHistory.length - 1)) / (xTickCount - 1)) : 0;
-    const x = PAD_LEFT + (queueHistory.length > 1 ? (idx * PLOT_WIDTH) / (queueHistory.length - 1) : 0);
-    return { x, label: formatTime(queueHistory[idx].captured_at) };
+    return { x: xForIndex(idx, queueHistory.length), label: formatTime(queueHistory[idx].captured_at) };
   });
+
+  // Date shown only where the calendar date actually changes between
+  // consecutive snapshots (i.e. at midnight) - not on every tick, and not
+  // at all if the visible window never crosses one.
+  const dateTicks = [];
+  for (let i = 1; i < queueHistory.length; i++) {
+    const prevDate = new Date(queueHistory[i - 1].captured_at).toDateString();
+    const currDate = new Date(queueHistory[i].captured_at).toDateString();
+    if (prevDate !== currDate) {
+      dateTicks.push({ x: xForIndex(i, queueHistory.length), label: formatDate(queueHistory[i].captured_at) });
+    }
+  }
 
   return (
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" height={HEIGHT} role="img" aria-label="Job queue history">
@@ -72,6 +92,9 @@ function HistoryChart({ queueHistory }) {
 
       {xTicks.map(({ x, label }) => (
         <text key={x} x={x} y={HEIGHT - PAD_BOTTOM + 16} fontSize="11" fill="#666" textAnchor="middle">{label}</text>
+      ))}
+      {dateTicks.map(({ x, label }) => (
+        <text key={x} x={x} y={HEIGHT - PAD_BOTTOM + 32} fontSize="11" fill="#333" fontWeight="600" textAnchor="middle">{label}</text>
       ))}
 
       <line x1={PAD_LEFT} y1={PAD_TOP + PLOT_HEIGHT} x2={WIDTH - PAD_RIGHT} y2={PAD_TOP + PLOT_HEIGHT} stroke="#999" />

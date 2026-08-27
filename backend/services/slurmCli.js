@@ -48,6 +48,21 @@ function unwrapNumber(wrapped) {
   return wrapped.number;
 }
 
+// Sums GPU counts out of a node's gres/gres_used string, e.g.
+// 'gpu:quadro_rtx_5000:8(S:0-1)' or 'gpu:rtxpro6000:8' (no socket suffix)
+// or '' (no GPUs). A node can list multiple GRES types comma-separated
+// (mixed-generation cards, or non-GPU GRES like licenses) - only entries
+// starting with 'gpu:' are counted, and their counts are summed.
+function sumGpuCount(gresString) {
+  if (!gresString) return 0;
+  return gresString
+    .split(',')
+    .reduce((total, entry) => {
+      const match = entry.trim().match(/^gpu:[^:]*:(\d+)/);
+      return match ? total + Number(match[1]) : total;
+    }, 0);
+}
+
 async function getNodes() {
   const data = await runJson(config.scontrolBin, ['show', 'node', '--json']);
   if (!Array.isArray(data.nodes)) {
@@ -61,7 +76,9 @@ async function getNodes() {
     cpusTotal: n.cpus ?? null,
     cpusAlloc: n.alloc_cpus ?? null,
     memTotalMb: n.real_memory ?? null,
-    memAllocMb: n.alloc_memory ?? null
+    memAllocMb: n.alloc_memory ?? null,
+    gpusTotal: sumGpuCount(n.gres),
+    gpusAlloc: sumGpuCount(n.gres_used)
   }));
 }
 
