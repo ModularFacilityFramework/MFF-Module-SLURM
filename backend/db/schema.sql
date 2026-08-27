@@ -12,6 +12,16 @@
 -- No FKs to core tables (e.g. setup_users) on purpose: this file also runs
 -- standalone against dev/db/dev-setup.js's throwaway slurm_dev database,
 -- which has no such tables at all.
+--
+-- "No migrations, ever" means this file is edited directly rather than
+-- adding a separate migration file - it does NOT mean an already-installed
+-- database silently stays on the old shape. CREATE TABLE IF NOT EXISTS is a
+-- no-op against a table that already exists, so a column added here after
+-- a real install already happened needs its own idempotent ALTER TABLE
+-- statement below the table's CREATE - MariaDB supports IF NOT EXISTS on
+-- ADD COLUMN specifically for this. Forgetting this step is exactly how
+-- "column doesn't exist" / "invalid ENUM value" errors happen against a
+-- real install that hasn't been through a fresh CREATE TABLE.
 
 -- One row per node per poll (backend/services/slurmPoller.js). Lets the
 -- history endpoint chart a node's state/utilization over time.
@@ -48,6 +58,12 @@ CREATE TABLE IF NOT EXISTS slurm_partition_snapshot (
   KEY idx_captured (captured_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- jobs_running/jobs_pending were added after this table's original CREATE
+-- shipped - an already-installed database needs these added explicitly,
+-- since CREATE TABLE IF NOT EXISTS above is a no-op once the table exists.
+ALTER TABLE slurm_partition_snapshot ADD COLUMN IF NOT EXISTS jobs_running INT;
+ALTER TABLE slurm_partition_snapshot ADD COLUMN IF NOT EXISTS jobs_pending INT;
+
 -- One row per poll, cluster-wide job queue counts.
 CREATE TABLE IF NOT EXISTS slurm_job_queue_snapshot (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -73,3 +89,9 @@ CREATE TABLE IF NOT EXISTS slurm_restart_log (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 'node_resume' was added to this ENUM after the table's original CREATE
+-- shipped. Re-declaring the full ENUM is naturally idempotent (a no-op
+-- once already applied), so this always runs, unguarded - unlike ADD
+-- COLUMN, MODIFY COLUMN has no IF NOT EXISTS form to guard it with anyway.
+ALTER TABLE slurm_restart_log MODIFY COLUMN action ENUM('node', 'all_nodes', 'master', 'all', 'node_resume') NOT NULL;

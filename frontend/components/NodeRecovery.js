@@ -81,9 +81,10 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       </div>
 
       {lastResult && lastResult.kind === 'resume' && (
-        <div className={styles.resultLine}>
+        <div className={`${styles.resultLine} ${lastResult.recovered ? styles.resultOk : styles.resultFail}`}>
           {lastResult.before.state} → {lastResult.after.state}
           {lastResult.recovered ? ' (recovered)' : ' (still down)'}
+          {!lastResult.commandSuccess && lastResult.commandDetail ? ` - ${lastResult.commandDetail}` : ''}
         </div>
       )}
       {lastResult && lastResult.kind === 'restart' && (

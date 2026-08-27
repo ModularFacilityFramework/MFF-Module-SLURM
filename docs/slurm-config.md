@@ -31,6 +31,16 @@ same `dotenv.parse` pattern as `backend/config/database.js`.
   `SLURM_RESTART_NODE_CMD`/`SLURM_RESTART_MASTER_CMD` without a password
   prompt (e.g. a `NOPASSWD` sudoers entry scoped to exactly that command) -
   this module has no way to type a password into an SSH session.
+- **Grant Slurm operator/admin privilege to the backend's own OS user.**
+  `scontrol update NodeName=... State=RESUME` (the Recover action - see
+  below) is a Slurm control-plane *write*, not a read, and Slurm enforces
+  its own authorization for it independent of SSH/sudo: the OS user the
+  backend process runs as must be registered with Slurm as an operator or
+  admin (`sacctmgr modify user <user> set adminlevel=Operator`, or be the
+  cluster's `SlurmUser`) or every resume attempt fails with `slurm_update
+  error: Invalid user id` - confirmed directly against this repo's own dev
+  cluster. Detection/stats need no such privilege (those are reads); only
+  this one write does.
 
 Both of the above are the cluster administrator's responsibility, set up
 directly on the Slurm hosts - not something this repo can orchestrate (same
@@ -58,14 +68,18 @@ command's output/error) - see `backend/db/schema.sql`.
 
 The "Recover" action next to a down/drained/unknown node (`NodeTable.js` /
 `NodeRecovery.js`) runs `scontrol update NodeName=<node> State=RESUME` -
-this is a normal control-plane call, not an SSH restart, so it works even
-before `SLURM_SSH_KEY_PATH` is configured. It's the *first*, safest stage of
-a three-stage, status-checked escalation: the backend re-checks the node's
-actual state afterwards and reports whether it actually cleared the
-problem. Only if it didn't does the UI offer stage 2 (restart that node's
-`slurmd`, the existing SSH-based restart) and, only if that also didn't fix
-it, stage 3 (restart `slurmctld` - cluster-wide, with its own confirmation).
-Each stage requires SSH configuration except the first.
+this is a normal control-plane call, not an SSH restart, so it needs no
+`SLURM_SSH_KEY_PATH` at all. It **does** need the Slurm operator/admin
+privilege described above - without it, the button fails cleanly (the UI
+shows the actual `slurm_update error: ...` reason next to "still down"
+rather than silently doing nothing) but never succeeds. It's the *first*,
+safest stage of a three-stage, status-checked escalation: the backend
+re-checks the node's actual state afterwards and reports whether it
+actually cleared the problem. Only if it didn't does the UI offer stage 2
+(restart that node's `slurmd`, the existing SSH-based restart) and, only if
+that also didn't fix it, stage 3 (restart `slurmctld` - cluster-wide, with
+its own confirmation). Stages 2 and 3 need SSH configuration; stage 1 needs
+the Slurm privilege above instead.
 
 ## Logs tab
 
