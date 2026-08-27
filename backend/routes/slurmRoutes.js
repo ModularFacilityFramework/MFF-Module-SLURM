@@ -16,17 +16,26 @@ const USAGE_GRANULARITY = {
   year: { periodExpr: 'YEAR(captured_at)', lookback: '5 YEAR' }
 };
 
+// The audit write is important, but must never be allowed to turn the
+// actual restart/recover action itself into a 500 - e.g. if the installed
+// database predates a schema change (a new ENUM value, a new column) and
+// this INSERT fails, the admin should still get their real result, not a
+// crash caused by the logging side-channel. Swallow and log instead.
 async function logRestart(pool, { action, target, user, success, detail }) {
-  const conn = await pool.getConnection();
   try {
-    await conn.query(
-      `INSERT INTO slurm_restart_log
-       (action, target, triggered_by_user_id, triggered_by_username, success, detail)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [action, target, user.id, user.username, success, detail]
-    );
-  } finally {
-    conn.release();
+    const conn = await pool.getConnection();
+    try {
+      await conn.query(
+        `INSERT INTO slurm_restart_log
+         (action, target, triggered_by_user_id, triggered_by_username, success, detail)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [action, target, user.id, user.username, success, detail]
+      );
+    } finally {
+      conn.release();
+    }
+  } catch (err) {
+    console.error(`[slurm] failed to write restart audit log: ${err.message}`);
   }
 }
 
