@@ -17,6 +17,8 @@ same `dotenv.parse` pattern as `backend/config/database.js`.
 | `SLURM_RESTART_MASTER_CMD` | `sudo systemctl restart slurmctld` | Command run over SSH on the controller |
 | `SLURM_BIN_SQUEUE` | `squeue` | Override if not on PATH |
 | `SLURM_BIN_SCONTROL` | `scontrol` | Override if not on PATH |
+| `SLURM_CTLD_LOG_PATH` | `/var/log/slurm/slurmctld.log` | Path on the controller the Logs tab's download button tails |
+| `SLURM_LOG_TAIL_LINES` | `10000` | How many lines of that log get downloaded - bounded so this can never try to ship a multi-GB file |
 
 ## What this module does NOT do
 
@@ -47,7 +49,25 @@ REST layer.
 
 ## Restart audit trail
 
-Every restart attempt (single node, all nodes, master, or all-nodes+master),
-success or failure, is logged to this module's `slurm_restart_log` table
-(who triggered it, what target, and the SSH output/error) - see
-`backend/db/schema.sql`.
+Every restart attempt (single node, all nodes, master, all-nodes+master, or
+a node resume) - success or failure - is logged to this module's
+`slurm_restart_log` table (who triggered it, what target, and the
+command's output/error) - see `backend/db/schema.sql`.
+
+## Node recovery
+
+The "Recover" action next to a down/drained/unknown node (`NodeTable.js` /
+`NodeRecovery.js`) runs `scontrol update NodeName=<node> State=RESUME` -
+this is a normal control-plane call, not an SSH restart, so it works even
+before `SLURM_SSH_KEY_PATH` is configured. It's the *first*, safest stage of
+a three-stage, status-checked escalation: the backend re-checks the node's
+actual state afterwards and reports whether it actually cleared the
+problem. Only if it didn't does the UI offer stage 2 (restart that node's
+`slurmd`, the existing SSH-based restart) and, only if that also didn't fix
+it, stage 3 (restart `slurmctld` - cluster-wide, with its own confirmation).
+Each stage requires SSH configuration except the first.
+
+## Logs tab
+
+Downloads the tail of `SLURM_CTLD_LOG_PATH` from `SLURM_CONTROLLER_HOST`
+over SSH - same SSH configuration requirement as restarts.

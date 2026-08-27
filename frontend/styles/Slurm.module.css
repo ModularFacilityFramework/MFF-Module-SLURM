@@ -120,3 +120,117 @@
 
 .resultOk { color: #28a745; }
 .resultFail { color: #dc3545; }
+
+.tabBar {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #e0e0e0;
+  margin-bottom: 16px;
+}
+
+.tabButton {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  color: #555;
+}
+
+.tabButton:hover {
+  color: #007bff;
+}
+
+.tabButtonActive {
+  color: #007bff;
+  border-bottom-color: #007bff;
+  font-weight: 600;
+}
+
+.tabHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.refreshButton {
+  background-color: #f8f9fa;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.refreshButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.recoveryBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recoveryButtons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.smallButton,
+.smallDangerButton {
+  border: none;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.smallButton {
+  background-color: #007bff;
+  color: #fff;
+}
+
+.smallDangerButton {
+  background-color: #dc3545;
+  color: #fff;
+}
+
+.smallButton:disabled,
+.smallDangerButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.granularityToggle {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.partitionCard {
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.partitionCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.partitionCardBody {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #444;
+}

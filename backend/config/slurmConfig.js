@@ -20,5 +20,7 @@ module.exports = {
   restartNodeCmd: env.SLURM_RESTART_NODE_CMD || 'sudo systemctl restart slurmd',
   restartMasterCmd: env.SLURM_RESTART_MASTER_CMD || 'sudo systemctl restart slurmctld',
   squeueBin: env.SLURM_BIN_SQUEUE || 'squeue',
-  scontrolBin: env.SLURM_BIN_SCONTROL || 'scontrol'
+  scontrolBin: env.SLURM_BIN_SCONTROL || 'scontrol',
+  ctldLogPath: env.SLURM_CTLD_LOG_PATH || '/var/log/slurm/slurmctld.log',
+  logTailLines: Number(env.SLURM_LOG_TAIL_LINES) || 10000
 };

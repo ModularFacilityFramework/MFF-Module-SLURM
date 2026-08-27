@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS slurm_partition_snapshot (
   nodes_down INT,
   nodes_other INT,
   total_cpus INT,
+  jobs_running INT,
+  jobs_pending INT,
   captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_partition_captured (partition_name, captured_at),
   KEY idx_captured (captured_at)
@@ -62,7 +64,7 @@ CREATE TABLE IF NOT EXISTS slurm_job_queue_snapshot (
 -- is a destructive, high-blast-radius admin action.
 CREATE TABLE IF NOT EXISTS slurm_restart_log (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  action ENUM('node', 'all_nodes', 'master', 'all') NOT NULL,
+  action ENUM('node', 'all_nodes', 'master', 'all', 'node_resume') NOT NULL,
   target VARCHAR(255) NOT NULL,
   triggered_by_user_id BIGINT NOT NULL,
   triggered_by_username VARCHAR(255) NOT NULL,

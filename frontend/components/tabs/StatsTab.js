@@ -1,0 +1,97 @@
+// Third tab (SlurmPage.js) - usage over time, per partition: node-occupancy
+// % and average job counts, rolled up by day/month/year from
+// slurm_partition_snapshot (backend GET /slurm/stats/usage). Fetches its
+// own data independently of the shared Monitor-tab state, since it's a
+// different query granularity entirely.
+import React, { useCallback, useEffect, useState } from 'react';
+import styles from '../../styles/Slurm.module.css';
+
+const GRANULARITIES = ['day', 'month', 'year'];
+
+function formatPeriod(period, granularity) {
+  if (granularity === 'day') return new Date(period).toLocaleDateString();
+  return String(period);
+}
+
+function formatPct(value) {
+  return value === null || value === undefined ? '–' : `${Number(value).toFixed(1)}%`;
+}
+
+function formatAvg(value) {
+  return value === null || value === undefined ? '–' : Number(value).toFixed(1);
+}
+
+function StatsTab({ coreApi }) {
+  const [granularity, setGranularity] = useState('day');
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(() => {
+    setLoading(true);
+    coreApi.apiGet(`/slurm/stats/usage?granularity=${granularity}`)
+      .then(res => { setRows(res.data.rows); setError(''); })
+      .catch(err => setError(err.response?.data?.message || err.message))
+      .finally(() => setLoading(false));
+  }, [coreApi, granularity]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const partitionNames = [...new Set(rows.map(r => r.partition_name))];
+
+  return (
+    <div>
+      <div className={styles.tabHeader}>
+        <h4>Stats</h4>
+        <button className={styles.refreshButton} onClick={refresh} disabled={loading}>
+          {loading ? 'Refreshing…' : '↻ Refresh'}
+        </button>
+      </div>
+
+      <div className={styles.granularityToggle}>
+        {GRANULARITIES.map(g => (
+          <button
+            key={g}
+            className={`${styles.tabButton} ${granularity === g ? styles.tabButtonActive : ''}`}
+            onClick={() => setGranularity(g)}
+          >
+            {g}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className={styles.error}>{error}</p>}
+      {!error && rows.length === 0 && (
+        <p className={styles.empty}>No usage history yet - check back once the poller has run a few times.</p>
+      )}
+
+      {partitionNames.map(name => (
+        <div key={name} className={styles.section}>
+          <h4>{name}</h4>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Period</th>
+                <th>Node occupancy</th>
+                <th>Avg jobs running</th>
+                <th>Avg jobs pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.filter(r => r.partition_name === name).map(r => (
+                <tr key={r.period}>
+                  <td>{formatPeriod(r.period, granularity)}</td>
+                  <td>{formatPct(r.occupancy_pct)}</td>
+                  <td>{formatAvg(r.avg_jobs_running)}</td>
+                  <td>{formatAvg(r.avg_jobs_pending)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default StatsTab;

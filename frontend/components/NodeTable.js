@@ -1,14 +1,23 @@
 import React from 'react';
+import NodeRecovery from './NodeRecovery';
 import styles from '../styles/Slurm.module.css';
+
+// Mirrors backend/services/slurmCli.js's isProblemState - kept as a small,
+// independent copy since the frontend never imports backend code (only
+// coreApi crosses that boundary). If the backend's definition changes,
+// update this one too.
+export function isProblemState(state) {
+  return state.includes('DOWN') || state.includes('DRAIN') || state.includes('UNK');
+}
 
 function badgeClass(state) {
   if (state === 'IDLE') return styles.badgeIdle;
   if (state.includes('ALLOC') || state.includes('MIXED')) return styles.badgeAlloc;
-  if (state.includes('DOWN') || state.includes('DRAIN')) return styles.badgeDown;
+  if (isProblemState(state)) return styles.badgeDown;
   return styles.badgeOther;
 }
 
-function NodeTable({ nodes }) {
+function NodeTable({ nodes, coreApi, isAdmin, onChanged }) {
   if (nodes.length === 0) return <p className={styles.empty}>No nodes reported by Slurm.</p>;
 
   return (
@@ -21,6 +30,7 @@ function NodeTable({ nodes }) {
           <th>CPUs (alloc/total)</th>
           <th>Memory MB (alloc/total)</th>
           <th>Reason</th>
+          {isAdmin && <th>Actions</th>}
         </tr>
       </thead>
       <tbody>
@@ -32,6 +42,13 @@ function NodeTable({ nodes }) {
             <td>{n.cpusAlloc} / {n.cpusTotal}</td>
             <td>{n.memAllocMb} / {n.memTotalMb}</td>
             <td>{n.stateReason || ''}</td>
+            {isAdmin && (
+              <td>
+                {isProblemState(n.state) && (
+                  <NodeRecovery coreApi={coreApi} node={n} onChanged={onChanged} />
+                )}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
