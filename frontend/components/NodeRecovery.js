@@ -7,12 +7,14 @@ import styles from '../styles/Slurm.module.css';
 // the previous one ran and the node is still unhealthy afterwards.
 //   1. Recover  - scontrol resume (safe, no confirm - see backend/services/
 //      slurmRestart.js's recoverNode). Backend re-checks the node's state
-//      itself and reports whether it actually cleared the problem.
+//      itself and reports whether it actually cleared the problem. Green,
+//      per the guide's "positive/non-destructive action" convention.
 //   2. Restart node - SSH-restarts slurmd on just this node (existing
-//      restart endpoint) - only offered if stage 1 didn't fix it.
+//      restart endpoint) - only offered if stage 1 didn't fix it. Red
+//      (destructive), like every restart action in this module.
 //   3. Restart controller - SSH-restarts slurmctld cluster-wide (existing
 //      restart endpoint) - only offered if stage 2 also didn't fix it, with
-//      its own confirm since it's no longer scoped to this one node.
+//      its own confirm since it's no longer scoped to this one node. Red.
 function NodeRecovery({ coreApi, node, onChanged }) {
   const { apiPost } = coreApi;
   const [busy, setBusy] = useState(false);
@@ -59,20 +61,20 @@ function NodeRecovery({ coreApi, node, onChanged }) {
   };
 
   return (
-    <div className={styles.recoveryBox}>
-      <div className={styles.recoveryButtons}>
+    <div>
+      <div className={styles.actionRow}>
         {stillProblem && (
-          <button className={styles.smallButton} disabled={busy} onClick={recover}>
+          <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={recover}>
             {busy ? '…' : 'Recover'}
           </button>
         )}
         {stillProblem && tried.resume && (
-          <button className={styles.smallDangerButton} disabled={busy} onClick={restartNode}>
+          <button className={`${styles.btn} ${styles.btnRed}`} disabled={busy} onClick={restartNode}>
             {busy ? '…' : 'Restart node'}
           </button>
         )}
         {stillProblem && tried.restartNode && (
-          <button className={styles.smallDangerButton} disabled={busy} onClick={restartMaster}>
+          <button className={`${styles.btn} ${styles.btnRed}`} disabled={busy} onClick={restartMaster}>
             {busy ? '…' : 'Restart controller'}
           </button>
         )}
@@ -89,7 +91,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
           {lastResult.success ? 'Restart command OK' : `Restart failed: ${lastResult.detail}`}
         </div>
       )}
-      {error && <div className={styles.error}>{error}</div>}
+      {error && <div className={styles.errorBanner}>{error}</div>}
     </div>
   );
 }
