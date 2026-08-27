@@ -1,7 +1,15 @@
-// Full standalone page (registerMenuPage) - a thin tab shell around 4 tabs.
-// Only ever touches core through the coreApi prop passed down from
-// frontend/index.js's register() call - never a direct import of anything
-// under an mff-core checkout. See docs/coreApi.md for the contract.
+// The one and only module UI - a tab shell around 4 tabs, registered both
+// as the Dashboard tab and the sidebar page (frontend/index.js) so both
+// show identical content. Only ever touches core through the coreApi prop
+// passed down from frontend/index.js's register() call - never a direct
+// import of anything under an mff-core checkout. See docs/coreApi.md for
+// the contract.
+//
+// `embedded` (true for the Dashboard-tab registration) switches the outer
+// container: Dashboard's own content wrapper already applies padding:
+// 20px, so a component rendering there must not add its own on top of it,
+// per the Module UI Guide - the sidebar page has no such wrapper and needs
+// its own.
 import React, { useCallback, useEffect, useState } from 'react';
 import MonitorTab from './tabs/MonitorTab';
 import LogsTab from './tabs/LogsTab';
@@ -16,7 +24,8 @@ const TABS = [
   { key: 'partitions', label: 'Partitions' }
 ];
 
-function SlurmPage({ coreApi }) {
+function SlurmPage({ coreApi, embedded }) {
+  const containerClass = embedded ? styles.widgetContainer : styles.pageContainer;
   const { apiGet, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { hasRole } = useRoles(userData);
@@ -57,11 +66,11 @@ function SlurmPage({ coreApi }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  if (loading && !stats) return <div className={styles.pageContainer}><p className={styles.loading}>Loading...</p></div>;
-  if (error) return <div className={styles.pageContainer}><p className={styles.errorBanner}>{error}</p></div>;
+  if (loading && !stats) return <div className={containerClass}><p className={styles.loading}>Loading...</p></div>;
+  if (error) return <div className={containerClass}><p className={styles.errorBanner}>{error}</p></div>;
 
   return (
-    <div className={styles.pageContainer}>
+    <div className={containerClass}>
       <h3>SLURM</h3>
 
       <div className={styles.topTabBar}>
