@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS slurm_partition_snapshot (
   nodes_down INT,
   nodes_other INT,
   total_cpus INT,
+  cpus_allocated INT,
   jobs_running INT,
   jobs_pending INT,
   captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -58,11 +59,19 @@ CREATE TABLE IF NOT EXISTS slurm_partition_snapshot (
   KEY idx_captured (captured_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- jobs_running/jobs_pending were added after this table's original CREATE
--- shipped - an already-installed database needs these added explicitly,
--- since CREATE TABLE IF NOT EXISTS above is a no-op once the table exists.
+-- jobs_running/jobs_pending/cpus_allocated were added after this table's
+-- original CREATE shipped - an already-installed database needs these
+-- added explicitly, since CREATE TABLE IF NOT EXISTS above is a no-op
+-- once the table exists. cpus_allocated is CPUs actually allocated by
+-- jobs submitted *to this partition* (from squeue), not derived from
+-- node state - nodes_alloc above reflects whether the underlying
+-- hardware is busy at all, which is NOT the same thing on a cluster
+-- where two partitions share the same node pool (a node can be busy
+-- with another partition's job while this partition's own cpus_allocated
+-- is genuinely zero).
 ALTER TABLE slurm_partition_snapshot ADD COLUMN IF NOT EXISTS jobs_running INT;
 ALTER TABLE slurm_partition_snapshot ADD COLUMN IF NOT EXISTS jobs_pending INT;
+ALTER TABLE slurm_partition_snapshot ADD COLUMN IF NOT EXISTS cpus_allocated INT;
 
 -- One row per poll, cluster-wide job queue counts.
 CREATE TABLE IF NOT EXISTS slurm_job_queue_snapshot (

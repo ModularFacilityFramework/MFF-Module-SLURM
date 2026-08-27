@@ -95,7 +95,7 @@ module.exports = function buildRouter(coreApi) {
           [hours]
         ),
         conn.query(
-          'SELECT partition_name, state, nodes_idle, nodes_alloc, nodes_down, nodes_other, captured_at FROM slurm_partition_snapshot WHERE captured_at >= NOW() - INTERVAL ? HOUR ORDER BY captured_at',
+          'SELECT partition_name, state, nodes_idle, nodes_alloc, nodes_down, nodes_other, total_cpus, cpus_allocated, captured_at FROM slurm_partition_snapshot WHERE captured_at >= NOW() - INTERVAL ? HOUR ORDER BY captured_at',
           [hours]
         ),
         conn.query(
@@ -112,7 +112,10 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/stats/usage?granularity=day|month|year - per-partition
-  // node-occupancy % and job counts, rolled up over time (Stats tab)
+  // CPU occupancy % (from jobs actually submitted to that partition, not
+  // from node-level busy/idle state - see slurmCli.js's getPartitions()
+  // comment on why those aren't the same thing when partitions share
+  // nodes) and job counts, rolled up over time (Stats tab)
   router.get('/stats/usage', coreApi.authenticateToken, async (req, res) => {
     const granularity = USAGE_GRANULARITY[req.query.granularity] ? req.query.granularity : 'day';
     const { periodExpr, lookback } = USAGE_GRANULARITY[granularity];
@@ -120,7 +123,7 @@ module.exports = function buildRouter(coreApi) {
     try {
       const rows = await conn.query(
         `SELECT partition_name, ${periodExpr} AS period,
-                AVG(nodes_alloc / NULLIF(total_nodes, 0)) * 100 AS occupancy_pct,
+                AVG(cpus_allocated / NULLIF(total_cpus, 0)) * 100 AS occupancy_pct,
                 AVG(jobs_running) AS avg_jobs_running,
                 AVG(jobs_pending) AS avg_jobs_pending
          FROM slurm_partition_snapshot

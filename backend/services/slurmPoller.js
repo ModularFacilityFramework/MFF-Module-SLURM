@@ -27,9 +27,9 @@ async function poll(pool) {
       const jobs = queue.byPartition[p.name] || { running: 0, pending: 0 };
       await conn.query(
         `INSERT INTO slurm_partition_snapshot
-         (partition_name, state, total_nodes, nodes_idle, nodes_alloc, nodes_down, nodes_other, total_cpus, jobs_running, jobs_pending)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [p.name, p.state, p.totalNodes, p.nodesIdle, p.nodesAlloc, p.nodesDown, p.nodesOther, p.totalCpus, jobs.running, jobs.pending]
+         (partition_name, state, total_nodes, nodes_idle, nodes_alloc, nodes_down, nodes_other, total_cpus, cpus_allocated, jobs_running, jobs_pending)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [p.name, p.state, p.totalNodes, p.nodesIdle, p.nodesAlloc, p.nodesDown, p.nodesOther, p.totalCpus, p.cpusAllocated, jobs.running, jobs.pending]
       );
     }
 

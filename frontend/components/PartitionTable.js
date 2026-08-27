@@ -12,7 +12,7 @@ function PartitionTable({ partitions }) {
             <th>Partition</th>
             <th>State</th>
             <th>Nodes (idle/alloc/down/other)</th>
-            <th>Total CPUs</th>
+            <th>CPUs in use (this partition)</th>
           </tr>
         </thead>
         <tbody>
@@ -25,7 +25,7 @@ function PartitionTable({ partitions }) {
                 </span>
               </td>
               <td>{p.nodesIdle} / {p.nodesAlloc} / {p.nodesDown} / {p.nodesOther} (of {p.totalNodes})</td>
-              <td>{p.totalCpus}</td>
+              <td>{p.cpusAllocated} / {p.totalCpus} ({p.cpuOccupancyPct}%)</td>
             </tr>
           ))}
         </tbody>
