@@ -149,20 +149,32 @@ async function getJobQueueSummary() {
   return { running, pending, other, byPartition };
 }
 
-// Clears a DOWN/DRAIN/UNKNOWN node back into service - a normal,
-// non-destructive control-plane update (no SSH, no daemon restart). Node
-// name is validated against the live node list by the caller
+// Clears a DOWN/DRAIN/UNKNOWN node back into service - a normal
+// control-plane update, still no SSH/daemon restart involved. Node name is
+// validated against the live node list by the caller
 // (slurmRestart.recoverNode) before this runs.
+//
+// Unlike reads (sinfo/squeue/scontrol show), this is a Slurm *write* -
+// Slurm enforces its own operator/admin authorization for it, independent
+// of anything at the OS level. If the backend's own OS user isn't a
+// registered Slurm operator, this fails with "Invalid user id" regardless
+// of file permissions - confirmed directly. config.adminUser
+// (SLURM_ADMIN_USER, defaults to 'root' - see docs/slurm-config.md) names
+// the OS user this runs as instead, via a local `sudo -u`: root needs no
+// sacctmgr registration at all, Slurm always trusts uid 0. The backend's
+// own OS user needs passwordless sudo rights to run scontrol as that user
+// (see docs/slurm-config.md), same shape as the SSH restart commands'
+// sudoers requirement, just local instead of remote.
 function resumeNode(nodeName) {
+  const args = ['update', `NodeName=${nodeName}`, 'State=RESUME'];
+  const [bin, fullArgs] = config.adminUser
+    ? ['sudo', ['-n', '-u', config.adminUser, config.scontrolBin, ...args]]
+    : [config.scontrolBin, args];
   return new Promise(resolve => {
-    execFile(
-      config.scontrolBin,
-      ['update', `NodeName=${nodeName}`, 'State=RESUME'],
-      (err, stdout, stderr) => {
-        if (err) resolve({ success: false, detail: (stderr || err.message).trim() });
-        else resolve({ success: true, detail: stdout.trim() || 'resumed' });
-      }
-    );
+    execFile(bin, fullArgs, (err, stdout, stderr) => {
+      if (err) resolve({ success: false, detail: (stderr || err.message).trim() });
+      else resolve({ success: true, detail: stdout.trim() || 'resumed' });
+    });
   });
 }
 

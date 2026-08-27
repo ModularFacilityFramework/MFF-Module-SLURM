@@ -22,5 +22,16 @@ module.exports = {
   squeueBin: env.SLURM_BIN_SQUEUE || 'squeue',
   scontrolBin: env.SLURM_BIN_SCONTROL || 'scontrol',
   ctldLogPath: env.SLURM_CTLD_LOG_PATH || '/var/log/slurm/slurmctld.log',
-  logTailLines: Number(env.SLURM_LOG_TAIL_LINES) || 10000
+  logTailLines: Number(env.SLURM_LOG_TAIL_LINES) || 10000,
+  // The OS/Slurm identity `scontrol update` (node resume) runs as - a
+  // Slurm write, not a read, so it needs Slurm operator/admin privilege
+  // (see docs/slurm-config.md). Defaults to 'root': Slurm always trusts
+  // uid 0 as privileged, with no sacctmgr registration needed, unlike any
+  // other user - the standard way to run an ad hoc privileged Slurm
+  // command. resumeNode() runs it locally via `sudo -u <adminUser>`.
+  // Override to a dedicated non-root Slurm operator account instead if
+  // preferred; set to an empty string to run as the backend's own OS user
+  // with no sudo hop at all (only correct if that user is itself a
+  // registered Slurm operator already).
+  adminUser: env.SLURM_ADMIN_USER === '' ? null : (env.SLURM_ADMIN_USER || 'root')
 };
