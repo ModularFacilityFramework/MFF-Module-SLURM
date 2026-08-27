@@ -20,7 +20,11 @@ function SlurmPage({ coreApi }) {
   const { apiGet, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { hasRole } = useRoles(userData);
-  const isAdmin = hasRole('administrator');
+  // 'developer' outranks 'administrator' in this system and implies every
+  // admin capability - checking 'administrator' alone hid every admin
+  // control from developer-only users, who are actually the top of the
+  // hierarchy, not below it.
+  const isAdmin = hasRole('administrator') || hasRole('developer');
 
   const [activeTab, setActiveTab] = useState('monitor');
   const [nodes, setNodes] = useState([]);

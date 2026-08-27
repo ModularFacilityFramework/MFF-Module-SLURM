@@ -28,6 +28,7 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged }) {
           <th>State</th>
           <th>Partitions</th>
           <th>CPUs (alloc/total)</th>
+          <th>GPUs (alloc/total)</th>
           <th>Memory MB (alloc/total)</th>
           <th>Reason</th>
           {isAdmin && <th>Actions</th>}
@@ -40,6 +41,7 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged }) {
             <td><span className={`${styles.badge} ${badgeClass(n.state)}`}>{n.state}</span></td>
             <td>{n.partitions.join(', ')}</td>
             <td>{n.cpusAlloc} / {n.cpusTotal}</td>
+            <td>{n.gpusAlloc} / {n.gpusTotal}</td>
             <td>{n.memAllocMb} / {n.memTotalMb}</td>
             <td>{n.stateReason || ''}</td>
             {isAdmin && (

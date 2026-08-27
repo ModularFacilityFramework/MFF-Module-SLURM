@@ -1,7 +1,7 @@
 // Fourth tab (SlurmPage.js) - per-partition drill-down: Slurm-configured
 // limits (beyond what the Monitor tab's compact table shows), a 24h
-// occupancy sparkline, and an expandable full node list.
-import React, { useState } from 'react';
+// occupancy sparkline, and the full node list for every partition.
+import React from 'react';
 import NodeTable from '../NodeTable';
 import Sparkline from '../Sparkline';
 import styles from '../../styles/Slurm.module.css';
@@ -16,8 +16,6 @@ function occupancySeries(partitionHistory, partitionName) {
 }
 
 function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, loading, refresh }) {
-  const [expanded, setExpanded] = useState(null);
-
   return (
     <div>
       <div className={styles.tabHeader}>
@@ -31,7 +29,6 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
 
       {partitions.map(p => {
         const memberNodes = nodes.filter(n => n.partitions.includes(p.name));
-        const isExpanded = expanded === p.name;
         return (
           <div key={p.name} className={styles.partitionCard}>
             <div className={styles.partitionCardHeader}>
@@ -40,12 +37,6 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
                 <span className={`${styles.badge} ${p.state === 'UP' ? styles.badgeUp : styles.badgeDown}`}>{p.state}</span>
               </div>
               <Sparkline values={occupancySeries(partitionHistory, p.name)} />
-              <button
-                className={styles.refreshButton}
-                onClick={() => setExpanded(isExpanded ? null : p.name)}
-              >
-                {isExpanded ? 'Hide nodes' : `Show nodes (${memberNodes.length})`}
-              </button>
             </div>
 
             <div className={styles.partitionCardBody}>
@@ -57,11 +48,9 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
               <span>Priority tier: {p.limits.priorityTier ?? '–'}</span>
             </div>
 
-            {isExpanded && (
-              <div className={styles.section}>
-                <NodeTable nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
-              </div>
-            )}
+            <div className={styles.section}>
+              <NodeTable nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
+            </div>
           </div>
         );
       })}
