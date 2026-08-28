@@ -14,7 +14,29 @@ const mariadb = require('mariadb');
 // impossible, which is also why these variables are named MODULE_DB_* and
 // not bare DB_* - never reuse core's exact names here, even by accident.
 const envPath = path.join(__dirname, '..', '..', '.env');
-const env = fs.existsSync(envPath) ? dotenv.parse(fs.readFileSync(envPath)) : {};
+// The dev harness (dev/server.js, via dev/mockCoreApi.backend.js) never
+// writes a real install's .env - without this fallback, this module's own
+// backend code (required as-is by the harness, never a copy) always saw an
+// empty env and every DB query 500'd under `npm run dev`, even with
+// dev/.env.dev correctly configured. Reads it directly and remaps
+// DB_* -> MODULE_DB_* only when the real install .env doesn't exist, so a
+// real install always wins if both somehow exist.
+const devEnvPath = path.join(__dirname, '..', '..', 'dev', '.env.dev');
+
+function loadEnv() {
+  if (fs.existsSync(envPath)) return dotenv.parse(fs.readFileSync(envPath));
+  if (fs.existsSync(devEnvPath)) {
+    const devEnv = dotenv.parse(fs.readFileSync(devEnvPath));
+    return {
+      MODULE_DB_HOST: devEnv.DB_HOST,
+      MODULE_DB_USER: devEnv.DB_USER,
+      MODULE_DB_PASSWORD: devEnv.DB_PASSWORD,
+      MODULE_DB_NAME: devEnv.DB_NAME
+    };
+  }
+  return {};
+}
+const env = loadEnv();
 
 module.exports = mariadb.createPool({
   host: env.MODULE_DB_HOST || '127.0.0.1',

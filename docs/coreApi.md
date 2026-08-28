@@ -13,6 +13,8 @@ Passed to `register(coreApi)` in `backend/index.js`.
   checkRole,                          // checkRole(['administrator', ...]) -> Express middleware, run AFTER authenticateToken
   pool,                               // the real mariadb pool - same object core's own routes use (bigIntAsNumber/insertIdAsNumber already set)
   apiBasePath,                        // e.g. '/api' - convenience, matches config.apiBasePath below
+  listRoles,                          // () => Promise<string[]> - every role name, from setup_roles. The authoritative source for "what roles exist" - never hardcode/guess a roles list, call this.
+  listUsers,                          // () => Promise<Array<{id, username, email, first_name, last_name, status, roles: string[]}>> - full list, no pagination
   config: {
     apiBasePath,
     appName,
@@ -22,6 +24,8 @@ Passed to `register(coreApi)` in `backend/index.js`.
   }
 }
 ```
+
+Current user on any given request: `req.user = {id, username, roles}`, already set by `authenticateToken` - no separate lookup needed.
 
 Deliberately **not** included: `jwtAccessSecret`, `jwtRefreshSecret`, or any other secret. A module authenticates users only via `authenticateToken`/`checkRole` — it never has a legitimate reason to verify or issue a token itself, so those never get handed out.
 
@@ -66,9 +70,13 @@ Passed to `register(coreApi)` in `frontend/index.js`.
   useAuth,                                  // hook - call as coreApi.useAuth() from within your OWN component, not here
   useRoles,                                 // hook - call as coreApi.useRoles(userData) from within your OWN component
   registerDashboardTab,                     // (moduleId, {key, label, component}) - embeds as a Dashboard tab
-  registerMenuPage                          // (moduleId, {key, label, path, component}) - own standalone page + sidebar entry
+  registerMenuPage,                         // (moduleId, {key, label, path, component}) - own standalone page + sidebar entry
+  getAllRoles,                              // () => Promise<string[]> - every role name that exists. The authoritative source for "what roles exist" - never hardcode/guess a roles list, call this.
+  getAllUsers                               // (params) => Promise<{success, items, total, page, pages, limit}> - thin pass-through to GET /users, admin-only (same permission gate as core's own admin UI - a non-admin caller gets the same 403). params: page, limit, sortBy, sortDir, search
 }
 ```
+
+Current user: `coreApi.useAuth().userData`, called inside your own component (it's a hook, already in this bundle) - no separate `getCurrentUser()`.
 
 **`useAuth`/`useRoles` are hooks, not pre-resolved values.** They can't be called inside `register()` itself (no component context exists yet at that point) — a component receiving `coreApi` as a prop calls `coreApi.useAuth()` / `coreApi.useRoles(userData)` itself, during its own render, same as calling any other hook. See `frontend/components/ExampleTab.js` for the pattern.
 

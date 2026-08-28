@@ -71,10 +71,32 @@ export function registerMenuPage(moduleId, entry) { menuPages.push({ moduleId, .
 export function getDashboardTabs() { return dashboardTabs; }
 export function getMenuPages() { return menuPages; }
 
+// Fixture stand-ins for core's real setup_roles/setup_users-backed
+// endpoints - matches dev/mockCoreApi.backend.js's fixtures, and the
+// shapes documented in docs/coreApi.md.
+const FIXTURE_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff', 'user'];
+const FIXTURE_USERS = [
+  { id: 1, username: 'devuser', email: 'devuser@example.test', first_name: 'Dev', last_name: 'User', status: 'active', roles: ['developer'] },
+  { id: 2, username: 'admin1', email: 'admin1@example.test', first_name: 'Admin', last_name: 'One', status: 'active', roles: ['administrator'] },
+  { id: 3, username: 'staff1', email: 'staff1@example.test', first_name: 'Staff', last_name: 'One', status: 'active', roles: ['facility_staff'] }
+];
+export async function getAllRoles() {
+  return FIXTURE_ROLES;
+}
+export async function getAllUsers({ page = 1, limit = 20, sortBy, sortDir, search } = {}) {
+  let items = FIXTURE_USERS;
+  if (search) {
+    const q = search.toLowerCase();
+    items = items.filter(u => u.username.includes(q) || u.email.includes(q));
+  }
+  return { success: true, items, total: items.length, page, pages: 1, limit };
+}
+
 const mockCoreApi = {
   api, apiGet, apiPost, apiPut, apiDelete,
   buildFileUrl, buildPublicAssetUrl,
   useAuth, useRoles,
-  registerDashboardTab, registerMenuPage
+  registerDashboardTab, registerMenuPage,
+  getAllRoles, getAllUsers
 };
 export default mockCoreApi;

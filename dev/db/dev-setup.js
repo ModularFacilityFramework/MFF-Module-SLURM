@@ -3,7 +3,7 @@
 // the exact spawnSync pattern from mff-core's App_backend/install/setup-database.js
 // (real argv arrays, not shell string interpolation - avoids the backtick/shell-
 // injection class of bug that pattern was specifically written to avoid).
-require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env.dev') });
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env.dev') });
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');

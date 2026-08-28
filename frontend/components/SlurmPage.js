@@ -1,20 +1,26 @@
-// The one and only module UI - a tab shell around 4 tabs, registered both
-// as the Dashboard tab and the sidebar page (frontend/index.js) so both
-// show identical content. Only ever touches core through the coreApi prop
-// passed down from frontend/index.js's register() call - never a direct
-// import of anything under an mff-core checkout. See docs/coreApi.md for
-// the contract.
+// The one and only module UI - a tab shell around 4 tabs (plus an
+// admin-only Page Access tab), registered both as the Dashboard tab and
+// the sidebar page (frontend/index.js) so both show identical content.
+// Only ever touches core through the coreApi prop passed down from
+// frontend/index.js's register() call - never a direct import of anything
+// under an mff-core checkout. See docs/coreApi.md for the contract.
 //
 // `embedded` (true for the Dashboard-tab registration) switches the outer
 // container: Dashboard's own content wrapper already applies padding:
 // 20px, so a component rendering there must not add its own on top of it,
-// per the Module UI Guide - the sidebar page has no such wrapper and needs
-// its own.
+// per docs/module-ui-guide.md - the sidebar page has no such wrapper and
+// needs its own.
+//
+// Which of the 4 real tabs a non-admin user actually sees is controlled by
+// slurm_page_access (backend/routes/pageAccessRoutes.js, edited via the
+// Page Access tab below) - a tab with no roles granted yet is visible only
+// to admin-tier users, deliberately closed by default until configured.
 import React, { useCallback, useEffect, useState } from 'react';
 import MonitorTab from './tabs/MonitorTab';
 import LogsTab from './tabs/LogsTab';
 import StatsTab from './tabs/StatsTab';
 import PartitionsTab from './tabs/PartitionsTab';
+import PageAccessTab from './PageAccessTab';
 import styles from '../styles/Slurm.module.css';
 
 const TABS = [
@@ -28,7 +34,7 @@ function SlurmPage({ coreApi, embedded }) {
   const containerClass = embedded ? styles.widgetContainer : styles.pageContainer;
   const { apiGet, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
-  const { hasRole } = useRoles(userData);
+  const { hasRole, roles: userRoles } = useRoles(userData);
   // 'developer' outranks 'administrator' in this system and implies every
   // admin capability - checking 'administrator' alone hid every admin
   // control from developer-only users, who are actually the top of the
@@ -41,6 +47,7 @@ function SlurmPage({ coreApi, embedded }) {
   const [stats, setStats] = useState(null);
   const [queueHistory, setQueueHistory] = useState([]);
   const [partitionHistory, setPartitionHistory] = useState([]);
+  const [pageAccess, setPageAccess] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -50,14 +57,16 @@ function SlurmPage({ coreApi, embedded }) {
       apiGet('/slurm/nodes'),
       apiGet('/slurm/partitions'),
       apiGet('/slurm/stats'),
-      apiGet('/slurm/stats/history?hours=24')
+      apiGet('/slurm/stats/history?hours=24'),
+      apiGet('/slurm/page-access')
     ])
-      .then(([nodesRes, partitionsRes, statsRes, historyRes]) => {
+      .then(([nodesRes, partitionsRes, statsRes, historyRes, pageAccessRes]) => {
         setNodes(nodesRes.data);
         setPartitions(partitionsRes.data);
         setStats(statsRes.data);
         setQueueHistory(historyRes.data.queue);
         setPartitionHistory(historyRes.data.partitions);
+        setPageAccess(pageAccessRes.data.access);
         setError('');
       })
       .catch(err => setError(err.response?.data?.message || err.message))
@@ -69,46 +78,60 @@ function SlurmPage({ coreApi, embedded }) {
   if (loading && !stats) return <div className={containerClass}><p className={styles.loading}>Loading...</p></div>;
   if (error) return <div className={containerClass}><p className={styles.errorBanner}>{error}</p></div>;
 
+  const visibleTabs = TABS.filter(
+    tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
+  );
+  if (isAdmin) visibleTabs.push({ key: 'page-access', label: 'Page Access' });
+
+  const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
+
   return (
     <div className={containerClass}>
       <h3>SLURM</h3>
 
-      <div className={styles.topTabBar}>
-        {TABS.map(tab => (
-          <button
-            key={tab.key}
-            className={`${styles.topTab} ${activeTab === tab.key ? styles.topTabActive : ''}`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {visibleTabs.length === 0 ? (
+        <p className={styles.empty}>You don't have access to any tab in this module.</p>
+      ) : (
+        <>
+          <div className={styles.topTabBar}>
+            {visibleTabs.map(tab => (
+              <button
+                key={tab.key}
+                className={`${styles.topTab} ${currentTabKey === tab.key ? styles.topTabActive : ''}`}
+                onClick={() => setActiveTab(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      {activeTab === 'monitor' && (
-        <MonitorTab
-          coreApi={coreApi}
-          isAdmin={isAdmin}
-          nodes={nodes}
-          partitions={partitions}
-          stats={stats}
-          queueHistory={queueHistory}
-          loading={loading}
-          refresh={refresh}
-        />
-      )}
-      {activeTab === 'logs' && <LogsTab coreApi={coreApi} isAdmin={isAdmin} />}
-      {activeTab === 'stats' && <StatsTab coreApi={coreApi} />}
-      {activeTab === 'partitions' && (
-        <PartitionsTab
-          coreApi={coreApi}
-          isAdmin={isAdmin}
-          partitions={partitions}
-          nodes={nodes}
-          partitionHistory={partitionHistory}
-          loading={loading}
-          refresh={refresh}
-        />
+          {currentTabKey === 'monitor' && (
+            <MonitorTab
+              coreApi={coreApi}
+              isAdmin={isAdmin}
+              nodes={nodes}
+              partitions={partitions}
+              stats={stats}
+              queueHistory={queueHistory}
+              loading={loading}
+              refresh={refresh}
+            />
+          )}
+          {currentTabKey === 'logs' && <LogsTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'stats' && <StatsTab coreApi={coreApi} />}
+          {currentTabKey === 'partitions' && (
+            <PartitionsTab
+              coreApi={coreApi}
+              isAdmin={isAdmin}
+              partitions={partitions}
+              nodes={nodes}
+              partitionHistory={partitionHistory}
+              loading={loading}
+              refresh={refresh}
+            />
+          )}
+          {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={isAdmin} />}
+        </>
       )}
     </div>
   );
