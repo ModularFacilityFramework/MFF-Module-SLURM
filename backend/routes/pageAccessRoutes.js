@@ -3,7 +3,7 @@
 // MFF-Module-template's page-access pattern.
 //
 // Which roles exist is never this module's call - coreApi.listRoles() is
-// the authoritative source (see docs/coreApi.md), so the grantable role
+// the authoritative source (see docs/MFF-Module-SLURM-coreApi.md), so the grantable role
 // list always comes straight from there, never hardcoded or guessed here.
 const express = require('express');
 

@@ -3,12 +3,12 @@
 // the sidebar page (frontend/index.js) so both show identical content.
 // Only ever touches core through the coreApi prop passed down from
 // frontend/index.js's register() call - never a direct import of anything
-// under an mff-core checkout. See docs/coreApi.md for the contract.
+// under an mff-core checkout. See docs/MFF-Module-SLURM-coreApi.md for the contract.
 //
 // `embedded` (true for the Dashboard-tab registration) switches the outer
 // container: Dashboard's own content wrapper already applies padding:
 // 20px, so a component rendering there must not add its own on top of it,
-// per docs/module-ui-guide.md - the sidebar page has no such wrapper and
+// per docs/MFF-Module-SLURM-module-ui-guide.md - the sidebar page has no such wrapper and
 // needs its own.
 //
 // Which of the 4 real tabs a non-admin user actually sees is controlled by

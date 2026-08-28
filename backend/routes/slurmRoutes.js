@@ -1,7 +1,7 @@
 // This module's real routes. Everything needed from core comes through
 // coreApi (passed into register() in ../index.js and down to here) - never
 // a direct import of anything under an mff-core checkout. See
-// docs/coreApi.md for the full contract.
+// docs/MFF-Module-SLURM-coreApi.md for the full contract.
 const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmRestart = require('../services/slurmRestart');

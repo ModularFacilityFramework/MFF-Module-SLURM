@@ -2,7 +2,7 @@
 
 This module's backend needs a few extra environment variables beyond the
 `MODULE_DB_*` ones mff-core's install/update flow writes automatically (see
-`docs/coreApi.md`'s database section). They go in the **same** module-root
+`docs/MFF-Module-SLURM-coreApi.md`'s database section). They go in the **same** module-root
 `.env` file (`<mff-core checkout>/App_frontend/src/core/slurm/.env`), added
 by hand after install - `backend/config/slurmConfig.js` reads them with the
 same `dotenv.parse` pattern as `backend/config/database.js`.
@@ -47,7 +47,7 @@ same `dotenv.parse` pattern as `backend/config/database.js`.
 
 Both of the above are the cluster administrator's responsibility, set up
 directly on the Slurm hosts - not something this repo can orchestrate (same
-reasoning as `docs/install.md`'s "no install script" section: infrastructure
+reasoning as `docs/MFF-Module-SLURM-install.md`'s "no install script" section: infrastructure
 provisioning belongs to whoever owns that infrastructure, not to code that
 merely uses it).
 

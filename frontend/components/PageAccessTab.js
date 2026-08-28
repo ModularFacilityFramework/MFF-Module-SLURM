@@ -2,7 +2,7 @@
 // which roles can see which of this module's other tabs. Follows
 // MFF-Module-template's page-access pattern, styled with this module's own
 // CSS Module (Slurm.module.css) rather than inline styles - both are
-// permitted by docs/module-ui-guide.md, and reusing the existing table/
+// permitted by docs/MFF-Module-SLURM-module-ui-guide.md, and reusing the existing table/
 // chip/button classes keeps this visually identical to the rest of the
 // module for free.
 import React, { useEffect, useState } from 'react';

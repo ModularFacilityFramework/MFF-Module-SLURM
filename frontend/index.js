@@ -1,6 +1,6 @@
 // Module entry point. mff-core's auto-loader (App_frontend/src/core/moduleLoader.js)
 // finds this file and calls register(coreApi) once at app startup - see
-// docs/coreApi.md for the full coreApi contract. This file is the ONLY place
+// docs/MFF-Module-SLURM-coreApi.md for the full coreApi contract. This file is the ONLY place
 // this module's frontend talks to core.
 //
 // One component, SlurmPage, registered both ways - the Dashboard tab and
