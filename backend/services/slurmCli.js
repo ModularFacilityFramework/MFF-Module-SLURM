@@ -6,7 +6,7 @@
 //
 // JSON shapes below were captured from `scontrol show node --json` /
 // `scontrol show partition --json` / `squeue --json` on Slurm 25.11 (see
-// docs/slurm-config.md). Slurm's CLI --json output has used this
+// docs/MFF-Module-SLURM-slurm-config.md). Slurm's CLI --json output has used this
 // data_parser-based schema since 21.08; field names have stayed stable
 // across releases, but a future Slurm major version could change them - if
 // parsing ever throws "unexpected ... JSON shape", check the actual output
@@ -182,11 +182,11 @@ async function getJobQueueSummary() {
 // of anything at the OS level. If the backend's own OS user isn't a
 // registered Slurm operator, this fails with "Invalid user id" regardless
 // of file permissions - confirmed directly. config.adminUser
-// (SLURM_ADMIN_USER, defaults to 'root' - see docs/slurm-config.md) names
+// (SLURM_ADMIN_USER, defaults to 'root' - see docs/MFF-Module-SLURM-slurm-config.md) names
 // the OS user this runs as instead, via a local `sudo -u`: root needs no
 // sacctmgr registration at all, Slurm always trusts uid 0. The backend's
 // own OS user needs passwordless sudo rights to run scontrol as that user
-// (see docs/slurm-config.md), same shape as the SSH restart commands'
+// (see docs/MFF-Module-SLURM-slurm-config.md), same shape as the SSH restart commands'
 // sudoers requirement, just local instead of remote.
 function resumeNode(nodeName) {
   const args = ['update', `NodeName=${nodeName}`, 'State=RESUME'];

@@ -1,13 +1,13 @@
 // Stand-in for the real backend coreApi (App_backend/src/core/services/moduleLoader.js
 // in a real mff-core checkout), used ONLY by dev/server.js so this module's backend
 // code can be run and hit with zero mff-core checkout present on disk. Shape must
-// match the real coreApi exactly - see docs/coreApi.md.
+// match the real coreApi exactly - see docs/MFF-Module-SLURM-coreApi.md.
 //
 // Anything that joins against real core data (e.g. a real setup_users row) can
 // only be smoke-tested against hand-seeded fixture rows in the throwaway
 // <id>_dev database this points at, never real integration behavior - see
-// docs/dev-setup.md. git clone this module into a real local mff-core
-// checkout's App_frontend/src/core/<id>/ (see docs/install.md) when you need that.
+// docs/MFF-Module-SLURM-dev-setup.md. git clone this module into a real local mff-core
+// checkout's App_frontend/src/core/<id>/ (see docs/MFF-Module-SLURM-install.md) when you need that.
 require('dotenv').config({ path: require('path').join(__dirname, '.env.dev') });
 const mariadb = require('mariadb');
 
@@ -54,7 +54,7 @@ const pool = mariadb.createPool({
 
 // Fixture stand-ins for core's real setup_roles/setup_users-backed
 // endpoints - no real core database to query here, so these are just
-// plausible fixed data, matching the documented shapes in docs/coreApi.md.
+// plausible fixed data, matching the documented shapes in docs/MFF-Module-SLURM-coreApi.md.
 const FIXTURE_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff', 'user'];
 const FIXTURE_USERS = [
   { id: 1, username: 'devuser', email: 'devuser@example.test', first_name: 'Dev', last_name: 'User', status: 'active', roles: ['developer'] },

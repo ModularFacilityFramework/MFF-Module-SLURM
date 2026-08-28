@@ -7,7 +7,7 @@
         "patterns": [
           {
             "group": ["**/mff-core/**", "**/MFF-core/**"],
-            "message": "This module repo must never import from an mff-core checkout directly. Everything this module needs from core comes through coreApi (see docs/coreApi.md) - if something's missing from it, that's a coreApi gap to raise, not a reason to reach across repos."
+            "message": "This module repo must never import from an mff-core checkout directly. Everything this module needs from core comes through coreApi (see docs/MFF-Module-SLURM-coreApi.md) - if something's missing from it, that's a coreApi gap to raise, not a reason to reach across repos."
           }
         ]
       }
