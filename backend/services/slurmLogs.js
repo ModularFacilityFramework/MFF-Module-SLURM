@@ -1,16 +1,16 @@
 // Fetches the tail of slurmctld's log from the controller, for the Logs
 // tab's one-click download. Read-only, but still goes through the same SSH
 // path as restarts (sshExec.js) and so needs the same SLURM_SSH_KEY_PATH -
-// this module never provisions that key, see docs/MFF-Module-SLURM-slurm-config.md.
+// this module never provisions that key, see docs/MFF-Module-SLURM_slurm-config.md.
 const config = require('../config/slurmConfig');
 const { sshExec } = require('./sshExec');
 
 function requireSshConfig() {
   if (!config.sshKeyPath) {
-    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM-slurm-config.md');
+    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM_slurm-config.md');
   }
   if (!config.controllerHost) {
-    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM-slurm-config.md');
+    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM_slurm-config.md');
   }
 }
 

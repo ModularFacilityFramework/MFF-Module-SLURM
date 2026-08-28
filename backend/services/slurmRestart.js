@@ -2,7 +2,7 @@
 // controller) over SSH, and drives the staged node-recovery flow. This
 // module never provisions the SSH key or the sudoers rule that lets the
 // restart command run without a password - that's the sysadmin's
-// responsibility (see docs/MFF-Module-SLURM-slurm-config.md). All this file does is:
+// responsibility (see docs/MFF-Module-SLURM_slurm-config.md). All this file does is:
 // validate the target is a real, currently-known host, then run one fixed
 // command over SSH (via sshExec.js, shared with slurmLogs.js).
 const config = require('../config/slurmConfig');
@@ -15,7 +15,7 @@ const RECOVER_RECHECK_DELAY_MS = 2000;
 
 function requireSshConfig() {
   if (!config.sshKeyPath) {
-    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM-slurm-config.md');
+    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM_slurm-config.md');
   }
 }
 
@@ -52,7 +52,7 @@ async function restartAllNodes() {
 async function restartMaster() {
   requireSshConfig();
   if (!config.controllerHost) {
-    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM-slurm-config.md');
+    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM_slurm-config.md');
   }
   return sshExec(config.controllerHost, config.restartMasterCmd);
 }
