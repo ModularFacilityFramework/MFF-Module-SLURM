@@ -10,7 +10,7 @@
 // (or `npm run dev`) after editing files under ../../frontend/ to see the
 // change reflected here. Good enough for manual/visual dev; real hot-reload
 // happens once this module is actually `git clone`d into a real mff-core
-// checkout's App_frontend/src/core/<id>/ (see docs/MFF-Module-SLURM-install.md) - a real
+// checkout's App_frontend/src/core/<id>/ (see docs/MFF-Core_module-database-provisioning.md) - a real
 // checkout, not this harness's own throwaway copy.
 const fs = require('fs');
 const path = require('path');

@@ -7,7 +7,7 @@ const dotenv = require('dotenv');
 // (never dotenv.config) so these never collide with or shadow core's own
 // process.env. The SLURM_* keys below aren't written by core's provisioner;
 // an admin adds them to the same file by hand after install (see
-// docs/MFF-Module-SLURM-slurm-config.md). Their absence must never crash the module - only
+// docs/MFF-Module-SLURM_slurm-config.md). Their absence must never crash the module - only
 // the restart routes need them, and those fail with a clear message instead.
 const envPath = path.join(__dirname, '..', '..', '.env');
 const env = fs.existsSync(envPath) ? dotenv.parse(fs.readFileSync(envPath)) : {};
@@ -25,7 +25,7 @@ module.exports = {
   logTailLines: Number(env.SLURM_LOG_TAIL_LINES) || 10000,
   // The OS/Slurm identity `scontrol update` (node resume) runs as - a
   // Slurm write, not a read, so it needs Slurm operator/admin privilege
-  // (see docs/MFF-Module-SLURM-slurm-config.md). Defaults to 'root': Slurm always trusts
+  // (see docs/MFF-Module-SLURM_slurm-config.md). Defaults to 'root': Slurm always trusts
   // uid 0 as privileged, with no sacctmgr registration needed, unlike any
   // other user - the standard way to run an ad hoc privileged Slurm
   // command. resumeNode() runs it locally via `sudo -u <adminUser>`.
