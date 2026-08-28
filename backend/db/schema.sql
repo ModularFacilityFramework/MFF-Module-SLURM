@@ -104,3 +104,13 @@ CREATE TABLE IF NOT EXISTS slurm_restart_log (
 -- once already applied), so this always runs, unguarded - unlike ADD
 -- COLUMN, MODIFY COLUMN has no IF NOT EXISTS form to guard it with anyway.
 ALTER TABLE slurm_restart_log MODIFY COLUMN action ENUM('node', 'all_nodes', 'master', 'all', 'node_resume') NOT NULL;
+
+-- Which roles can see which of this module's tabs (Page Access tab -
+-- backend/routes/pageAccessRoutes.js). No rows for a given page_key means
+-- nobody but an admin-tier user can see that tab - deliberately closed by
+-- default until an admin explicitly grants roles access.
+CREATE TABLE IF NOT EXISTS slurm_page_access (
+  page_key VARCHAR(100) NOT NULL,
+  role VARCHAR(50) NOT NULL,
+  PRIMARY KEY (page_key, role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

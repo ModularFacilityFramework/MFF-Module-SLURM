@@ -8,7 +8,7 @@
 // <id>_dev database this points at, never real integration behavior - see
 // docs/dev-setup.md. git clone this module into a real local mff-core
 // checkout's App_frontend/src/core/<id>/ (see docs/install.md) when you need that.
-require('dotenv').config({ path: require('path').join(__dirname, '..', '.env.dev') });
+require('dotenv').config({ path: require('path').join(__dirname, '.env.dev') });
 const mariadb = require('mariadb');
 
 // Always "logged in" as a fixed dev persona. Override roles per-request via a
@@ -52,12 +52,30 @@ const pool = mariadb.createPool({
   insertIdAsNumber: true
 });
 
+// Fixture stand-ins for core's real setup_roles/setup_users-backed
+// endpoints - no real core database to query here, so these are just
+// plausible fixed data, matching the documented shapes in docs/coreApi.md.
+const FIXTURE_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff', 'user'];
+const FIXTURE_USERS = [
+  { id: 1, username: 'devuser', email: 'devuser@example.test', first_name: 'Dev', last_name: 'User', status: 'active', roles: ['developer'] },
+  { id: 2, username: 'admin1', email: 'admin1@example.test', first_name: 'Admin', last_name: 'One', status: 'active', roles: ['administrator'] },
+  { id: 3, username: 'staff1', email: 'staff1@example.test', first_name: 'Staff', last_name: 'One', status: 'active', roles: ['facility_staff'] }
+];
+async function listRoles() {
+  return FIXTURE_ROLES;
+}
+async function listUsers() {
+  return FIXTURE_USERS;
+}
+
 module.exports = {
   authenticateToken,
   authenticateTokenFromHeaderOrQuery,
   checkRole,
   pool,
   apiBasePath: '/api',
+  listRoles,
+  listUsers,
   config: {
     apiBasePath: '/api',
     appName: 'Module Dev Harness',
