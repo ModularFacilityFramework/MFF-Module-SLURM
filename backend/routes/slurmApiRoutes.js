@@ -68,30 +68,24 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/external/jobs - submit a job on the calling user's
-  // behalf. Body: { scriptContent, inputFiles: [{filename, content}], jobName? }
-  // The calling user's own workspace is resolved here, via coreApi -
-  // provisioned entirely by core, never by this module or the calling
-  // module (see backend/services/slurmJobs.js) - the job's own working
-  // directory is created inside it. workspace.active === false means core
-  // has no usable workspace storage for this user right now (account
-  // never provisioned, storage backend down, etc.) - every such reason
-  // maps to the same 503, since a caller of this module's own API doesn't
-  // need core's internal reason vocabulary, just "not available right now".
+  // behalf. Body: { workDir, jobName? }. workDir is an already-prepared
+  // directory - containing a submit.sh script (backend/services/
+  // slurmJobs.js's SCRIPT_FILENAME) and any input files the job needs -
+  // that the CALLER supplies. This module never creates, writes into, or
+  // reads that directory itself; it only ever passes it straight through
+  // to `sbatch --chdir`. Provisioning it (and writing the script/input
+  // files there) is entirely the caller's/core's responsibility.
   router.post('/jobs', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
-    const { scriptContent, inputFiles, jobName } = req.body;
+    const { workDir, jobName } = req.body;
     try {
-      const workspace = await coreApi.getUserWorkspacePath(req.user);
-      if (!workspace.active) {
-        return res.status(503).json({ error: 'Workspace storage is not available for this user.' });
-      }
-      const result = await slurmJobs.submitJob({ userWorkspacePath: workspace.path, scriptContent, inputFiles, jobName });
+      const result = await slurmJobs.submitJob({ workDir, jobName });
       const conn = await coreApi.pool.getConnection();
       try {
         await conn.query(
           `INSERT INTO slurm_submitted_job
            (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir)
            VALUES (?, ?, ?, ?, ?)`,
-          [result.jobId, req.user.id, req.user.username, result.jobName, result.workDir]
+          [result.jobId, req.user.id, req.user.username, result.jobName, workDir]
         );
       } finally {
         conn.release();
@@ -110,7 +104,7 @@ module.exports = function buildRouter(coreApi) {
   // rather than duplicating the same 404/403 shape three times.
   async function loadOwnedJob(conn, jobId, req) {
     const rows = await conn.query(
-      'SELECT submitted_by_user_id AS submittedByUserId, work_dir AS workDir FROM slurm_submitted_job WHERE job_id = ?',
+      'SELECT submitted_by_user_id AS submittedByUserId FROM slurm_submitted_job WHERE job_id = ?',
       [jobId]
     );
     const submittedJob = rows[0];
@@ -156,45 +150,11 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // GET /api/slurm/external/jobs/:jobId/files - list files available for
-  // download from the job's own working directory (always includes
-  // slurm.out/slurm.err once the job has produced output, plus whatever
-  // else the job itself wrote there) - lets a caller present a picklist
-  // before choosing what to actually download.
-  router.get('/jobs/:jobId/files', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
-    const jobId = parseJobId(req, res);
-    if (jobId === null) return;
-    const conn = await coreApi.pool.getConnection();
-    try {
-      const job = await loadOwnedJob(conn, jobId, req);
-      res.json(slurmJobs.listJobFiles(job.workDir));
-    } catch (err) {
-      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
-      res.status(500).json({ error: 'Failed to list job files', message: err.message });
-    } finally {
-      conn.release();
-    }
-  });
-
-  // GET /api/slurm/external/jobs/:jobId/files/:filename - download one
-  // specific file the caller picked from the list above.
-  router.get('/jobs/:jobId/files/:filename', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
-    const jobId = parseJobId(req, res);
-    if (jobId === null) return;
-    const conn = await coreApi.pool.getConnection();
-    try {
-      const job = await loadOwnedJob(conn, jobId, req);
-      const content = slurmJobs.readJobFile(job.workDir, req.params.filename);
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${req.params.filename}"`);
-      res.send(content);
-    } catch (err) {
-      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
-      res.status(400).json({ error: 'Failed to download job file', message: err.message });
-    } finally {
-      conn.release();
-    }
-  });
+  // No file-listing/download routes here on purpose: this module never
+  // reads or serves files out of a job's working directory - it never
+  // touches that directory at all beyond handing its path straight to
+  // `sbatch --chdir` in submitJob() above. Whoever provisions workDir
+  // (core) owns serving its contents back to a caller, if that's needed.
 
   return router;
 };
