@@ -1,0 +1,191 @@
+// External, other-module-facing API surface - bridged through a future
+// coreApi.slurm.* wrapper core builds on its own side (modules never call
+// each other directly, same pattern as coreApi.listRoles()). Deliberately
+// separate from slurmRoutes.js, which is this module's own UI-facing
+// surface: different access model (see requireSlurmAccess below) and a
+// different, externally-committed contract - see the "External API for
+// other modules" section in docs/MFF-Module-SLURM_slurm-config.md.
+const express = require('express');
+const slurmCli = require('../services/slurmCli');
+const slurmJobs = require('../services/slurmJobs');
+const { getSlurmUsernames } = require('../services/slurmUsers');
+
+module.exports = function buildRouter(coreApi) {
+  const router = express.Router();
+
+  // Gates every route below on actual Slurm registration, not an mff-core
+  // role - a person can be a valid app user without ever having been
+  // provisioned a real cluster account, and vice versa. Distinct 403 from
+  // the mff-core role check above so callers (and ABCFold's UI) can tell
+  // "you're not a Slurm user" apart from "you're not allowed to see this
+  // specific job".
+  async function requireSlurmAccess(req, res, next) {
+    try {
+      const slurmUsernames = await getSlurmUsernames();
+      if (!slurmUsernames.includes(String(req.user.username || '').toLowerCase())) {
+        return res.status(403).json({
+          error: 'No Slurm access',
+          message: 'The current user does not have access to Slurm.'
+        });
+      }
+      next();
+    } catch (err) {
+      res.status(502).json({ error: 'Failed to verify Slurm access', message: err.message });
+    }
+  }
+
+  // GET /api/slurm/external/resource-profile?gpuCount=N - the admin-
+  // configured partition/gres/cpus/mem/time policy for a job requesting N
+  // GPUs (Job Profiles tab manages these rows). null if no profile has
+  // been configured for that exact count.
+  router.get('/resource-profile', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const gpuCount = Number(req.query.gpuCount);
+    if (!Number.isInteger(gpuCount) || gpuCount < 0) {
+      return res.status(400).json({ error: 'gpuCount query param must be a non-negative integer' });
+    }
+    const conn = await coreApi.pool.getConnection();
+    try {
+      const rows = await conn.query(
+        'SELECT gpu_count AS gpuCount, partition_name AS `partition`, gres, cpus_per_task AS cpusPerTask, mem, time FROM slurm_resource_profile WHERE gpu_count = ?',
+        [gpuCount]
+      );
+      res.json(rows[0] || null);
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch resource profile', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // GET /api/slurm/external/gpu-partitions - which partitions have GPUs,
+  // their model, and per-node count (see slurmCli.getGpuPartitions()).
+  router.get('/gpu-partitions', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    try {
+      res.json(await slurmCli.getGpuPartitions(coreApi.pool));
+    } catch (err) {
+      res.status(502).json({ error: 'Failed to query GPU partitions', message: err.message });
+    }
+  });
+
+  // POST /api/slurm/external/jobs - submit a job on the calling user's
+  // behalf. Body: { userWorkspacePath, scriptContent, inputFiles: [{filename, content}], jobName? }
+  // userWorkspacePath is the calling user's own workspace - provisioned by
+  // core, never by this module (see backend/services/slurmJobs.js) - the
+  // job's own working directory is created inside it.
+  router.post('/jobs', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const { userWorkspacePath, scriptContent, inputFiles, jobName } = req.body;
+    try {
+      const result = await slurmJobs.submitJob({ userWorkspacePath, scriptContent, inputFiles, jobName });
+      const conn = await coreApi.pool.getConnection();
+      try {
+        await conn.query(
+          `INSERT INTO slurm_submitted_job
+           (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir)
+           VALUES (?, ?, ?, ?, ?)`,
+          [result.jobId, req.user.id, req.user.username, result.jobName, result.workDir]
+        );
+      } finally {
+        conn.release();
+      }
+      res.json({ jobId: result.jobId });
+    } catch (err) {
+      res.status(400).json({ error: 'Failed to submit job', message: err.message });
+    }
+  });
+
+  // Shared ownership check for every /jobs/:jobId* route below - a job's
+  // original submitter or an mff-core admin, distinct from
+  // requireSlurmAccess above (that one asks "are you a Slurm user at all",
+  // this one asks "is this your job"). Throws an Error carrying
+  // statusCode/publicError for the route handler to turn into a response,
+  // rather than duplicating the same 404/403 shape three times.
+  async function loadOwnedJob(conn, jobId, req) {
+    const rows = await conn.query(
+      'SELECT submitted_by_user_id AS submittedByUserId, work_dir AS workDir FROM slurm_submitted_job WHERE job_id = ?',
+      [jobId]
+    );
+    const submittedJob = rows[0];
+    if (!submittedJob) {
+      const err = new Error(`No job submitted through this API with id ${jobId}`);
+      err.statusCode = 404;
+      err.publicError = 'Unknown job';
+      throw err;
+    }
+    const roles = req.user.roles || [];
+    const isAdmin = roles.includes('administrator') || roles.includes('developer');
+    if (submittedJob.submittedByUserId !== req.user.id && !isAdmin) {
+      const err = new Error('You may only access jobs you submitted.');
+      err.statusCode = 403;
+      err.publicError = 'Not your job';
+      throw err;
+    }
+    return submittedJob;
+  }
+
+  function parseJobId(req, res) {
+    const jobId = Number(req.params.jobId);
+    if (!Number.isInteger(jobId) || jobId <= 0) {
+      res.status(400).json({ error: 'jobId must be a positive integer' });
+      return null;
+    }
+    return jobId;
+  }
+
+  // GET /api/slurm/external/jobs/:jobId - status of a previously-submitted job.
+  router.get('/jobs/:jobId', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const jobId = parseJobId(req, res);
+    if (jobId === null) return;
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await loadOwnedJob(conn, jobId, req);
+      res.json(await slurmJobs.getJobStatus(jobId));
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
+      res.status(502).json({ error: 'Failed to fetch job status', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // GET /api/slurm/external/jobs/:jobId/files - list files available for
+  // download from the job's own working directory (always includes
+  // slurm.out/slurm.err once the job has produced output, plus whatever
+  // else the job itself wrote there) - lets a caller present a picklist
+  // before choosing what to actually download.
+  router.get('/jobs/:jobId/files', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const jobId = parseJobId(req, res);
+    if (jobId === null) return;
+    const conn = await coreApi.pool.getConnection();
+    try {
+      const job = await loadOwnedJob(conn, jobId, req);
+      res.json(slurmJobs.listJobFiles(job.workDir));
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
+      res.status(500).json({ error: 'Failed to list job files', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // GET /api/slurm/external/jobs/:jobId/files/:filename - download one
+  // specific file the caller picked from the list above.
+  router.get('/jobs/:jobId/files/:filename', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const jobId = parseJobId(req, res);
+    if (jobId === null) return;
+    const conn = await coreApi.pool.getConnection();
+    try {
+      const job = await loadOwnedJob(conn, jobId, req);
+      const content = slurmJobs.readJobFile(job.workDir, req.params.filename);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${req.params.filename}"`);
+      res.send(content);
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
+      res.status(400).json({ error: 'Failed to download job file', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  return router;
+};

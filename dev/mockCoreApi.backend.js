@@ -13,11 +13,15 @@ const mariadb = require('mariadb');
 
 // Always "logged in" as a fixed dev persona. Override roles per-request via a
 // header for permission testing: curl -H "x-mock-roles: developer,administrator" ...
+// x-mock-username similarly overrides the username - useful for exercising
+// requireSlurmAccess's rejection path (backend/routes/slurmApiRoutes.js)
+// against dev/mockSlurmCli/sacctmgr's fixed user list, e.g.
+// curl -H "x-mock-username: nobody" ...
 function authenticateToken(req, res, next) {
   const rolesHeader = req.headers['x-mock-roles'];
   req.user = {
     id: 1,
-    username: 'devuser',
+    username: req.headers['x-mock-username'] || 'devuser',
     roles: rolesHeader ? rolesHeader.split(',').map(r => r.trim()) : ['developer']
   };
   next();

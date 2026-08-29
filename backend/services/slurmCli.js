@@ -48,19 +48,22 @@ function unwrapNumber(wrapped) {
   return wrapped.number;
 }
 
-// Sums GPU counts out of a node's gres/gres_used string, e.g.
+// Parses a node's gres/gres_used string into per-model counts, e.g.
 // 'gpu:quadro_rtx_5000:8(S:0-1)' or 'gpu:rtxpro6000:8' (no socket suffix)
-// or '' (no GPUs). A node can list multiple GRES types comma-separated
-// (mixed-generation cards, or non-GPU GRES like licenses) - only entries
-// starting with 'gpu:' are counted, and their counts are summed.
-function sumGpuCount(gresString) {
-  if (!gresString) return 0;
+// or '' (no GPUs) -> [{model: 'quadro_rtx_5000', count: 8}]. A node can
+// list multiple GRES types comma-separated (mixed-generation cards, or
+// non-GPU GRES like licenses) - only entries starting with 'gpu:' count.
+function parseGpuModels(gresString) {
+  if (!gresString) return [];
   return gresString
     .split(',')
-    .reduce((total, entry) => {
-      const match = entry.trim().match(/^gpu:[^:]*:(\d+)/);
-      return match ? total + Number(match[1]) : total;
-    }, 0);
+    .map(entry => entry.trim().match(/^gpu:([^:]+):(\d+)/))
+    .filter(Boolean)
+    .map(m => ({ model: m[1], count: Number(m[2]) }));
+}
+
+function sumGpuCount(gresString) {
+  return parseGpuModels(gresString).reduce((total, g) => total + g.count, 0);
 }
 
 async function getNodes() {
@@ -77,6 +80,7 @@ async function getNodes() {
     cpusAlloc: n.alloc_cpus ?? null,
     memTotalMb: n.real_memory ?? null,
     memAllocMb: n.alloc_memory ?? null,
+    gres: n.gres || '',
     gpusTotal: sumGpuCount(n.gres),
     gpusAlloc: sumGpuCount(n.gres_used)
   }));
@@ -172,6 +176,53 @@ async function getJobQueueSummary() {
   return { running, pending, other, byPartition };
 }
 
+// GPU-aware partition list for the external API (backend/routes/
+// slurmApiRoutes.js) - other modules (e.g. ABCFold) need to know which
+// partitions actually have GPUs and what they are, to pick where to submit
+// a job. Slurm's own data has no GPU memory size anywhere (confirmed
+// directly - gres/gres_used only ever give model name + count), so that
+// piece comes from the admin-entered slurm_gpu_model table (Job Profiles
+// tab) instead - joined in here, `null` for any model with no row yet.
+async function getGpuPartitions(pool) {
+  const [partitions, nodes] = await Promise.all([getPartitions(), getNodes()]);
+  const conn = await pool.getConnection();
+  let gpuModelRows;
+  try {
+    gpuModelRows = await conn.query('SELECT model, memory_gb AS memoryGb FROM slurm_gpu_model');
+  } finally {
+    conn.release();
+  }
+  const memoryByModel = new Map(gpuModelRows.map(r => [r.model, r.memoryGb]));
+
+  return partitions
+    .map(p => {
+      const gpuNodes = nodes.filter(n => n.partitions.includes(p.name) && n.gpusTotal > 0);
+      if (gpuNodes.length === 0) return null;
+      // Dominant GPU model across this partition's nodes, by total count -
+      // the representative model/gres string handed back to a caller that
+      // just wants "the" GPU type for this partition. A partition mixing
+      // GPU generations across nodes is unusual but not impossible; ties
+      // break by whichever model was encountered first.
+      const modelCounts = new Map();
+      for (const n of gpuNodes) {
+        for (const { model, count } of parseGpuModels(n.gres)) {
+          modelCounts.set(model, (modelCounts.get(model) || 0) + count);
+        }
+      }
+      const ranked = [...modelCounts.entries()].sort((a, b) => b[1] - a[1]);
+      const dominantModel = ranked.length ? ranked[0][0] : null;
+      return {
+        name: p.name,
+        totalGpuNodes: gpuNodes.length,
+        gpusPerNode: Math.max(...gpuNodes.map(n => n.gpusTotal)),
+        gpuModel: dominantModel,
+        gres: dominantModel ? `gpu:${dominantModel}:1` : null,
+        gpuMemoryGB: dominantModel ? (memoryByModel.get(dominantModel) ?? null) : null
+      };
+    })
+    .filter(Boolean);
+}
+
 // Clears a DOWN/DRAIN/UNKNOWN node back into service - a normal
 // control-plane update, still no SSH/daemon restart involved. Node name is
 // validated against the live node list by the caller
@@ -201,4 +252,4 @@ function resumeNode(nodeName) {
   });
 }
 
-module.exports = { getNodes, getPartitions, getJobQueueSummary, isProblemState, resumeNode };
+module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode };

@@ -255,6 +255,15 @@
 .btnTeal { background-color: #17a2b8; }
 .btnGray { background-color: #6c757d; }
 
+/* --- Form inputs (add-row forms, e.g. Job Profiles tab) --- */
+
+.input {
+  padding: 4px 8px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
 /* --- Misc small text (result lines, etc.) --- */
 
 .resultLine {
