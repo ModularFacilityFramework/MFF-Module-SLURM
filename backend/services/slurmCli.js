@@ -213,7 +213,12 @@ async function getGpuPartitions(pool) {
       const dominantModel = ranked.length ? ranked[0][0] : null;
       return {
         name: p.name,
-        totalGpuNodes: gpuNodes.length,
+        // Node count for this GPU partition specifically (getGpuPartitions
+        // already only returns partitions that have GPU nodes at all) -
+        // named 'nodes' to match ABCFold's coreApi.slurm.listPartitions()
+        // contract exactly, so core's wrapper can pass this through with
+        // no reshaping.
+        nodes: gpuNodes.length,
         gpusPerNode: Math.max(...gpuNodes.map(n => n.gpusTotal)),
         gpuModel: dominantModel,
         gres: dominantModel ? `gpu:${dominantModel}:1` : null,
