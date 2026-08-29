@@ -5,12 +5,14 @@
 // fresh per-job working directory, then handed to sbatch for real.
 //
 // The per-job directory lives inside the CALLING USER'S OWN workspace -
-// userWorkspacePath, passed in on every request. Provisioning and owning
-// that workspace is core's job, not this module's - same "we only ever
-// requires it, never provisions it" boundary as SLURM_SSH_KEY_PATH (see
-// docs/MFF-Module-SLURM_slurm-config.md). This module only ever creates
-// its own JOB_SUBDIR inside it, to keep its own job directories separate
-// from anything else already living in that user's space.
+// userWorkspacePath, resolved by the route handler (backend/routes/
+// slurmApiRoutes.js) via coreApi.getUserWorkspacePath(req.user) before
+// calling submitJob() - never something a caller passes in directly, and
+// never something this module provisions or owns itself, same "we only
+// ever require it, never provision it" boundary as SLURM_SSH_KEY_PATH
+// (see docs/MFF-Module-SLURM_slurm-config.md). This module only ever
+// creates its own JOB_SUBDIR inside it, to keep its own job directories
+// separate from anything else already living in that user's space.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

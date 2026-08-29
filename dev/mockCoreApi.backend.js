@@ -8,7 +8,9 @@
 // <id>_dev database this points at, never real integration behavior - see
 // docs/MFF-Module-template_dev-setup.md. git clone this module into a real local mff-core
 // checkout's App_frontend/src/core/<id>/ (see docs/MFF-Core_module-database-provisioning.md) when you need that.
-require('dotenv').config({ path: require('path').join(__dirname, '.env.dev') });
+const path = require('path');
+const fs = require('fs');
+require('dotenv').config({ path: path.join(__dirname, '.env.dev') });
 const mariadb = require('mariadb');
 
 // Always "logged in" as a fixed dev persona. Override roles per-request via a
@@ -16,13 +18,16 @@ const mariadb = require('mariadb');
 // x-mock-username similarly overrides the username - useful for exercising
 // requireSlurmAccess's rejection path (backend/routes/slurmApiRoutes.js)
 // against dev/mockSlurmCli/sacctmgr's fixed user list, e.g.
-// curl -H "x-mock-username: nobody" ...
+// curl -H "x-mock-username: nobody" ... x-mock-workspace-inactive: true makes
+// getUserWorkspacePath() below report no workspace available, to exercise
+// POST /jobs' 503 path.
 function authenticateToken(req, res, next) {
   const rolesHeader = req.headers['x-mock-roles'];
   req.user = {
     id: 1,
     username: req.headers['x-mock-username'] || 'devuser',
-    roles: rolesHeader ? rolesHeader.split(',').map(r => r.trim()) : ['developer']
+    roles: rolesHeader ? rolesHeader.split(',').map(r => r.trim()) : ['developer'],
+    _mockWorkspaceInactive: req.headers['x-mock-workspace-inactive'] === 'true'
   };
   next();
 }
@@ -72,6 +77,23 @@ async function listUsers() {
   return FIXTURE_USERS;
 }
 
+// Stand-in for core's real per-user workspace storage - the SLURM
+// module's POST /external/jobs route (backend/routes/slurmApiRoutes.js)
+// resolves this itself via coreApi.getUserWorkspacePath(req.user), never
+// expects a caller to supply the path. Returns a throwaway directory
+// under dev/ (gitignored), created on first use, so
+// backend/services/slurmJobs.js's real code can be exercised in the
+// harness without a real core-provisioned workspace.
+const WORKSPACE_ROOT = path.join(__dirname, 'tmp-workspaces');
+async function getUserWorkspacePath(user) {
+  if (user && user._mockWorkspaceInactive) {
+    return { active: false };
+  }
+  const workspacePath = path.join(WORKSPACE_ROOT, String(user.username || user.id));
+  fs.mkdirSync(workspacePath, { recursive: true });
+  return { active: true, path: workspacePath };
+}
+
 module.exports = {
   authenticateToken,
   authenticateTokenFromHeaderOrQuery,
@@ -80,6 +102,7 @@ module.exports = {
   apiBasePath: '/api',
   listRoles,
   listUsers,
+  getUserWorkspacePath,
   config: {
     apiBasePath: '/api',
     appName: 'Module Dev Harness',

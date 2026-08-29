@@ -68,14 +68,23 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/external/jobs - submit a job on the calling user's
-  // behalf. Body: { userWorkspacePath, scriptContent, inputFiles: [{filename, content}], jobName? }
-  // userWorkspacePath is the calling user's own workspace - provisioned by
-  // core, never by this module (see backend/services/slurmJobs.js) - the
-  // job's own working directory is created inside it.
+  // behalf. Body: { scriptContent, inputFiles: [{filename, content}], jobName? }
+  // The calling user's own workspace is resolved here, via coreApi -
+  // provisioned entirely by core, never by this module or the calling
+  // module (see backend/services/slurmJobs.js) - the job's own working
+  // directory is created inside it. workspace.active === false means core
+  // has no usable workspace storage for this user right now (account
+  // never provisioned, storage backend down, etc.) - every such reason
+  // maps to the same 503, since a caller of this module's own API doesn't
+  // need core's internal reason vocabulary, just "not available right now".
   router.post('/jobs', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
-    const { userWorkspacePath, scriptContent, inputFiles, jobName } = req.body;
+    const { scriptContent, inputFiles, jobName } = req.body;
     try {
-      const result = await slurmJobs.submitJob({ userWorkspacePath, scriptContent, inputFiles, jobName });
+      const workspace = await coreApi.getUserWorkspacePath(req.user);
+      if (!workspace.active) {
+        return res.status(503).json({ error: 'Workspace storage is not available for this user.' });
+      }
+      const result = await slurmJobs.submitJob({ userWorkspacePath: workspace.path, scriptContent, inputFiles, jobName });
       const conn = await coreApi.pool.getConnection();
       try {
         await conn.query(
