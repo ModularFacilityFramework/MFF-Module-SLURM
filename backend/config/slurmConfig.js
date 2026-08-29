@@ -10,7 +10,15 @@ const dotenv = require('dotenv');
 // docs/MFF-Module-SLURM_slurm-config.md). Their absence must never crash the module - only
 // the restart routes need them, and those fail with a clear message instead.
 const envPath = path.join(__dirname, '..', '..', '.env');
-const env = fs.existsSync(envPath) ? dotenv.parse(fs.readFileSync(envPath)) : {};
+// Same fallback pattern as ./database.js: a real install's .env always
+// wins if present; dev/.env.dev (gitignored, throwaway) is read only when
+// it's the only one there, i.e. running under the dev harness (dev/server.js).
+const devEnvPath = path.join(__dirname, '..', '..', 'dev', '.env.dev');
+const usingRealEnv = fs.existsSync(envPath);
+const isDevHarness = !usingRealEnv && fs.existsSync(devEnvPath);
+const env = usingRealEnv
+  ? dotenv.parse(fs.readFileSync(envPath))
+  : (isDevHarness ? dotenv.parse(fs.readFileSync(devEnvPath)) : {});
 
 module.exports = {
   sshUser: env.SLURM_SSH_USER || 'slurm',
@@ -33,5 +41,15 @@ module.exports = {
   // preferred; set to an empty string to run as the backend's own OS user
   // with no sudo hop at all (only correct if that user is itself a
   // registered Slurm operator already).
-  adminUser: env.SLURM_ADMIN_USER === '' ? null : (env.SLURM_ADMIN_USER || 'root')
+  adminUser: env.SLURM_ADMIN_USER === '' ? null : (env.SLURM_ADMIN_USER || 'root'),
+  // Under the dev harness, with no real Slurm cluster on disk, default to
+  // the small stand-in script at dev/mockSlurmCli/sacctmgr (covers just
+  // `show user --json`) instead of a real 'sacctmgr' that would just
+  // ENOENT - lets backend/services/slurmUsers.js's real code, and
+  // therefore requireSlurmAccess (backend/routes/slurmApiRoutes.js), be
+  // exercised in the harness. A real install (or an explicit override in
+  // dev/.env.dev) always takes precedence.
+  sacctmgrBin: env.SLURM_BIN_SACCTMGR || (isDevHarness ? path.join(__dirname, '..', '..', 'dev', 'mockSlurmCli', 'sacctmgr') : 'sacctmgr'),
+  sacctBin: env.SLURM_BIN_SACCT || 'sacct',
+  sbatchBin: env.SLURM_BIN_SBATCH || 'sbatch'
 };

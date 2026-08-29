@@ -209,6 +209,105 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // GET /api/slurm/gpu-models - admin-entered GPU memory sizes (Job
+  // Profiles tab) - Slurm itself exposes no memory-per-model data anywhere.
+  router.get('/gpu-models', coreApi.authenticateToken, admin, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      res.json(await conn.query('SELECT model, memory_gb AS memoryGb FROM slurm_gpu_model ORDER BY model'));
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch GPU models', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // POST /api/slurm/gpu-models - upsert one {model, memoryGb} row
+  router.post('/gpu-models', coreApi.authenticateToken, admin, async (req, res) => {
+    const { model, memoryGb } = req.body;
+    if (!model || typeof model !== 'string' || !Number.isFinite(Number(memoryGb))) {
+      return res.status(400).json({ error: 'model (string) and memoryGb (number) are required' });
+    }
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await conn.query(
+        'INSERT INTO slurm_gpu_model (model, memory_gb) VALUES (?, ?) ON DUPLICATE KEY UPDATE memory_gb = VALUES(memory_gb)',
+        [model, Number(memoryGb)]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to save GPU model', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // DELETE /api/slurm/gpu-models/:model
+  router.delete('/gpu-models/:model', coreApi.authenticateToken, admin, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await conn.query('DELETE FROM slurm_gpu_model WHERE model = ?', [req.params.model]);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to delete GPU model', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // GET /api/slurm/resource-profiles - admin-configured per-GPU-count
+  // policy (partition/gres/cpus/mem/time), handed to other modules via the
+  // external API's GET /external/resource-profile?gpuCount=N.
+  router.get('/resource-profiles', coreApi.authenticateToken, admin, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      res.json(await conn.query(
+        `SELECT gpu_count AS gpuCount, partition_name AS \`partition\`, gres, cpus_per_task AS cpusPerTask, mem, time
+         FROM slurm_resource_profile ORDER BY gpu_count`
+      ));
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch resource profiles', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // POST /api/slurm/resource-profiles - upsert one profile row
+  router.post('/resource-profiles', coreApi.authenticateToken, admin, async (req, res) => {
+    const { gpuCount, partition, gres, cpusPerTask, mem, time } = req.body;
+    if (!Number.isInteger(Number(gpuCount)) || !partition || !gres || !Number.isInteger(Number(cpusPerTask)) || !mem || !time) {
+      return res.status(400).json({ error: 'gpuCount, partition, gres, cpusPerTask, mem, and time are all required' });
+    }
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await conn.query(
+        `INSERT INTO slurm_resource_profile (gpu_count, partition_name, gres, cpus_per_task, mem, time)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE partition_name = VALUES(partition_name), gres = VALUES(gres),
+           cpus_per_task = VALUES(cpus_per_task), mem = VALUES(mem), time = VALUES(time)`,
+        [Number(gpuCount), partition, gres, Number(cpusPerTask), mem, time]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to save resource profile', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // DELETE /api/slurm/resource-profiles/:gpuCount
+  router.delete('/resource-profiles/:gpuCount', coreApi.authenticateToken, admin, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await conn.query('DELETE FROM slurm_resource_profile WHERE gpu_count = ?', [Number(req.params.gpuCount)]);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to delete resource profile', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
   // POST /api/slurm/restart/all - restart every node then the controller
   router.post('/restart/all', coreApi.authenticateToken, admin, async (req, res) => {
     try {

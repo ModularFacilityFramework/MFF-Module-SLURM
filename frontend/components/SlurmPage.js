@@ -21,6 +21,7 @@ import LogsTab from './tabs/LogsTab';
 import StatsTab from './tabs/StatsTab';
 import PartitionsTab from './tabs/PartitionsTab';
 import PageAccessTab from './PageAccessTab';
+import JobProfilesTab from './JobProfilesTab';
 import styles from '../styles/Slurm.module.css';
 
 const TABS = [
@@ -81,7 +82,7 @@ function SlurmPage({ coreApi, embedded }) {
   const visibleTabs = TABS.filter(
     tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
   );
-  if (isAdmin) visibleTabs.push({ key: 'page-access', label: 'Page Access' });
+  if (isAdmin) visibleTabs.push({ key: 'page-access', label: 'Page Access' }, { key: 'job-profiles', label: 'Job Profiles' });
 
   const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
 
@@ -131,6 +132,7 @@ function SlurmPage({ coreApi, embedded }) {
             />
           )}
           {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
         </>
       )}
     </div>

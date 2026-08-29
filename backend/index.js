@@ -6,6 +6,7 @@ const manifest = require('../module.manifest.json');
 const modulePool = require('./config/database');
 const buildSlurmRouter = require('./routes/slurmRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
+const buildSlurmApiRouter = require('./routes/slurmApiRoutes');
 const { startPolling } = require('./services/slurmPoller');
 
 module.exports = function register(coreApi) {
@@ -14,6 +15,9 @@ module.exports = function register(coreApi) {
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));
+  // External, other-module-facing surface (see backend/routes/slurmApiRoutes.js)
+  // - own path prefix so it's obviously distinct from this module's own UI routes.
+  router.use('/external', buildSlurmApiRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,

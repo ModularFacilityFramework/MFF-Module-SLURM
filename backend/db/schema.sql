@@ -114,3 +114,42 @@ CREATE TABLE IF NOT EXISTS slurm_page_access (
   role VARCHAR(50) NOT NULL,
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- GPU memory size per model, admin-entered (Job Profiles tab). Slurm
+-- itself exposes no GPU memory data anywhere - scontrol's gres/gres_used
+-- strings only ever give model name + count (e.g. "gpu:quadro_rtx_5000:8")
+-- - confirmed directly against the real cluster. Model name must match
+-- exactly what appears in that gres string.
+CREATE TABLE IF NOT EXISTS slurm_gpu_model (
+  model VARCHAR(255) NOT NULL PRIMARY KEY,
+  memory_gb INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Admin-configured facility policy: for a job requesting N GPUs, which
+-- partition/gres/cpus/mem/time to hand back to a requesting module (e.g.
+-- ABCFold's coreApi.slurm.getResourceProfile()). Genuinely a policy
+-- decision, not derivable from live Slurm state - "sensible CPU:GPU
+-- ratio" and "default/max walltime willing to grant" are facility
+-- choices, not Slurm facts.
+CREATE TABLE IF NOT EXISTS slurm_resource_profile (
+  gpu_count INT NOT NULL PRIMARY KEY,
+  partition_name VARCHAR(255) NOT NULL,
+  gres VARCHAR(255) NOT NULL,
+  cpus_per_task INT NOT NULL,
+  mem VARCHAR(50) NOT NULL,
+  time VARCHAR(50) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Audit trail + ownership record for every job submitted through this
+-- module's external API (backend/routes/slurmApiRoutes.js) on behalf of
+-- another module (e.g. ABCFold) - lets the status-check route restrict
+-- "can this caller see this job" to its own submitter or an admin.
+CREATE TABLE IF NOT EXISTS slurm_submitted_job (
+  job_id BIGINT NOT NULL PRIMARY KEY,
+  submitted_by_user_id BIGINT NOT NULL,
+  submitted_by_username VARCHAR(255) NOT NULL,
+  job_name VARCHAR(255),
+  work_dir VARCHAR(500),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_submitted_by (submitted_by_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
