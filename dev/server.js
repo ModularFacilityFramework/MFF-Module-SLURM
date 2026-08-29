@@ -21,7 +21,7 @@ app.use((req, res, next) => {
   if (origin && /^http:\/\/localhost:\d+$/.test(origin)) {
     res.header('Access-Control-Allow-Origin', origin);
   }
-  res.header('Access-Control-Allow-Headers', 'Content-Type, x-mock-roles, x-mock-username');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, x-mock-roles, x-mock-username, x-mock-workspace-inactive');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
