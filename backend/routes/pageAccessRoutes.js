@@ -17,7 +17,7 @@ const KNOWN_PAGES = [
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const admin = coreApi.checkRole(['administrator']);
+  const admin = coreApi.checkRole(['developer', 'administrator']);
 
   // GET /api/slurm/page-access - any authenticated user (the frontend
   // needs this to decide which tabs to even show)
