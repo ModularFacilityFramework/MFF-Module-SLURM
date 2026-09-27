@@ -1,9 +1,67 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
-  "frontendEntry": "frontend/index.js"
+  "frontendEntry": "frontend/index.js",
+  "config": [
+    {
+      "key": "SLURM_SSH_USER",
+      "description": "SSH user this module connects as to restart daemons (default 'slurm')"
+    },
+    {
+      "key": "SLURM_SSH_KEY_PATH",
+      "description": "Path to the private key used for SSH daemon restarts - required only to use the restart features, not for monitoring"
+    },
+    {
+      "key": "SLURM_CONTROLLER_HOST",
+      "description": "Hostname of the node running slurmctld - required only to restart the controller"
+    },
+    {
+      "key": "SLURM_POLL_INTERVAL_MS",
+      "description": "How often nodes/partitions/queue are snapshotted into this module's history tables (default 300000 = 5 min)"
+    },
+    {
+      "key": "SLURM_RESTART_NODE_CMD",
+      "description": "Command run over SSH on a compute node to restart slurmd (default 'sudo systemctl restart slurmd')"
+    },
+    {
+      "key": "SLURM_RESTART_MASTER_CMD",
+      "description": "Command run over SSH on the controller to restart slurmctld (default 'sudo systemctl restart slurmctld')"
+    },
+    {
+      "key": "SLURM_BIN_SQUEUE",
+      "description": "Override if 'squeue' isn't on PATH"
+    },
+    {
+      "key": "SLURM_BIN_SCONTROL",
+      "description": "Override if 'scontrol' isn't on PATH"
+    },
+    {
+      "key": "SLURM_CTLD_LOG_PATH",
+      "description": "Path on the controller the Logs tab's download button tails (default /var/log/slurm/slurmctld.log)"
+    },
+    {
+      "key": "SLURM_LOG_TAIL_LINES",
+      "description": "How many lines of that log get downloaded (default 10000)"
+    },
+    {
+      "key": "SLURM_ADMIN_USER",
+      "description": "OS user the node-recovery resume command runs as via local sudo -u (default 'root'); set to '' to run as the backend's own OS user with no sudo hop"
+    },
+    {
+      "key": "SLURM_BIN_SACCTMGR",
+      "description": "Override if 'sacctmgr' isn't on PATH - used by the external API's Slurm-access gate"
+    },
+    {
+      "key": "SLURM_BIN_SACCT",
+      "description": "Override if 'sacct' isn't on PATH - used by the external API's job-status route"
+    },
+    {
+      "key": "SLURM_BIN_SBATCH",
+      "description": "Override if 'sbatch' isn't on PATH - used by the external API's job-submission route"
+    }
+  ]
 }
