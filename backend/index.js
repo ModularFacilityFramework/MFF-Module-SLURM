@@ -3,7 +3,7 @@
 // for the full coreApi contract. This file is the ONLY place this module talks to core.
 const express = require('express');
 const manifest = require('../module.manifest.json');
-const modulePool = require('./config/database');
+const { createPool } = require('./config/database');
 const slurmConfig = require('./config/slurmConfig');
 const buildSlurmRouter = require('./routes/slurmRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
@@ -11,11 +11,13 @@ const buildSlurmApiRouter = require('./routes/slurmApiRoutes');
 const { startPolling } = require('./services/slurmPoller');
 
 module.exports = function register(coreApi) {
-  // Must run before anything below reads a single backend/config/
-  // slurmConfig.js value (startPolling's timer, and every route) - see
-  // that file for why this module.manifest.json "config"-provisioned
-  // values, not a locally-read .env file, are the source of truth here.
-  slurmConfig.init(coreApi);
+  // Exactly one coreApi.getModuleConfig() call for this whole module - DB
+  // credentials and every SLURM_* setting come back in this same object,
+  // prefix stripped, and get shared below rather than each config module
+  // fetching it separately.
+  const moduleConfig = coreApi.getModuleConfig() || {};
+  slurmConfig.init(moduleConfig);
+  const modulePool = createPool(moduleConfig);
   const moduleApi = { ...coreApi, pool: modulePool };
   startPolling(modulePool);
   const router = express.Router();

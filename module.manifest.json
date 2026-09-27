@@ -1,12 +1,16 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "config": [
+    {
+      "key": "DB_CONNECTION_LIMIT",
+      "description": "Max connections in this module's own DB pool (default 5) - own database only, provisioned automatically"
+    },
     {
       "key": "SLURM_SSH_USER",
       "description": "SSH user this module connects as to restart daemons (default 'slurm')"
