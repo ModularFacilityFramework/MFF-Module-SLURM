@@ -1,28 +1,26 @@
-const fs = require('fs');
-const path = require('path');
-const dotenv = require('dotenv');
-
-// Same file/parsing pattern as ./database.js: this module's root .env,
-// written by mff-core's install/update flow for MODULE_DB_* - dotenv.parse
-// (never dotenv.config) so these never collide with or shadow core's own
-// process.env. The SLURM_* keys below aren't written by core's provisioner;
-// an admin adds them to the same file by hand after install (see
-// docs/MFF-Module-SLURM_slurm-config.md). Their absence must never crash the module - only
-// the restart routes need them, and those fail with a clear message instead.
-const envPath = path.join(__dirname, '..', '..', '.env');
-const env = fs.existsSync(envPath) ? dotenv.parse(fs.readFileSync(envPath)) : {};
-
-module.exports = {
-  sshUser: env.SLURM_SSH_USER || 'slurm',
-  sshKeyPath: env.SLURM_SSH_KEY_PATH || null,
-  controllerHost: env.SLURM_CONTROLLER_HOST || null,
-  pollIntervalMs: Number(env.SLURM_POLL_INTERVAL_MS) || 300000,
-  restartNodeCmd: env.SLURM_RESTART_NODE_CMD || 'sudo systemctl restart slurmd',
-  restartMasterCmd: env.SLURM_RESTART_MASTER_CMD || 'sudo systemctl restart slurmctld',
-  squeueBin: env.SLURM_BIN_SQUEUE || 'squeue',
-  scontrolBin: env.SLURM_BIN_SCONTROL || 'scontrol',
-  ctldLogPath: env.SLURM_CTLD_LOG_PATH || '/var/log/slurm/slurmctld.log',
-  logTailLines: Number(env.SLURM_LOG_TAIL_LINES) || 10000,
+// This module's own (non-database) config, provisioned by core via
+// module.manifest.json's "config" array and read back through
+// coreApi.getModuleConfig() - see docs/MFF-Core_module-manifest.md's
+// "config" field and docs/MFF-Core_env-policy.md. Never a locally-read
+// .env file for these - core writes App_backend/.env on Install/Update
+// and hands values back with the MODULE_SLURM_ prefix already stripped.
+//
+// Exported as a single mutable object (not a factory) so every existing
+// `const config = require('../config/slurmConfig')` call site keeps
+// working unchanged - init(coreApi) below, called once from
+// backend/index.js's register(coreApi), populates it in place before
+// anything else reads from it.
+const config = {
+  sshUser: 'slurm',
+  sshKeyPath: null,
+  controllerHost: null,
+  pollIntervalMs: 300000,
+  restartNodeCmd: 'sudo systemctl restart slurmd',
+  restartMasterCmd: 'sudo systemctl restart slurmctld',
+  squeueBin: 'squeue',
+  scontrolBin: 'scontrol',
+  ctldLogPath: '/var/log/slurm/slurmctld.log',
+  logTailLines: 10000,
   // The OS/Slurm identity `scontrol update` (node resume) runs as - a
   // Slurm write, not a read, so it needs Slurm operator/admin privilege
   // (see docs/MFF-Module-SLURM_slurm-config.md). Defaults to 'root': Slurm always trusts
@@ -33,8 +31,34 @@ module.exports = {
   // preferred; set to an empty string to run as the backend's own OS user
   // with no sudo hop at all (only correct if that user is itself a
   // registered Slurm operator already).
-  adminUser: env.SLURM_ADMIN_USER === '' ? null : (env.SLURM_ADMIN_USER || 'root'),
-  sacctmgrBin: env.SLURM_BIN_SACCTMGR || 'sacctmgr',
-  sacctBin: env.SLURM_BIN_SACCT || 'sacct',
-  sbatchBin: env.SLURM_BIN_SBATCH || 'sbatch'
+  adminUser: 'root',
+  sacctmgrBin: 'sacctmgr',
+  sacctBin: 'sacct',
+  sbatchBin: 'sbatch'
 };
+
+function init(coreApi) {
+  const moduleConfig = coreApi.getModuleConfig() || {};
+
+  if (moduleConfig.SLURM_SSH_USER) config.sshUser = moduleConfig.SLURM_SSH_USER;
+  if (moduleConfig.SLURM_SSH_KEY_PATH) config.sshKeyPath = moduleConfig.SLURM_SSH_KEY_PATH;
+  if (moduleConfig.SLURM_CONTROLLER_HOST) config.controllerHost = moduleConfig.SLURM_CONTROLLER_HOST;
+  if (moduleConfig.SLURM_POLL_INTERVAL_MS) config.pollIntervalMs = Number(moduleConfig.SLURM_POLL_INTERVAL_MS);
+  if (moduleConfig.SLURM_RESTART_NODE_CMD) config.restartNodeCmd = moduleConfig.SLURM_RESTART_NODE_CMD;
+  if (moduleConfig.SLURM_RESTART_MASTER_CMD) config.restartMasterCmd = moduleConfig.SLURM_RESTART_MASTER_CMD;
+  if (moduleConfig.SLURM_BIN_SQUEUE) config.squeueBin = moduleConfig.SLURM_BIN_SQUEUE;
+  if (moduleConfig.SLURM_BIN_SCONTROL) config.scontrolBin = moduleConfig.SLURM_BIN_SCONTROL;
+  if (moduleConfig.SLURM_CTLD_LOG_PATH) config.ctldLogPath = moduleConfig.SLURM_CTLD_LOG_PATH;
+  if (moduleConfig.SLURM_LOG_TAIL_LINES) config.logTailLines = Number(moduleConfig.SLURM_LOG_TAIL_LINES);
+  // '' is a deliberate, meaningful override (no sudo hop) - only fall back
+  // to the 'root' default when the key is genuinely absent, not just falsy.
+  if (moduleConfig.SLURM_ADMIN_USER !== undefined) {
+    config.adminUser = moduleConfig.SLURM_ADMIN_USER === '' ? null : moduleConfig.SLURM_ADMIN_USER;
+  }
+  if (moduleConfig.SLURM_BIN_SACCTMGR) config.sacctmgrBin = moduleConfig.SLURM_BIN_SACCTMGR;
+  if (moduleConfig.SLURM_BIN_SACCT) config.sacctBin = moduleConfig.SLURM_BIN_SACCT;
+  if (moduleConfig.SLURM_BIN_SBATCH) config.sbatchBin = moduleConfig.SLURM_BIN_SBATCH;
+}
+
+module.exports = config;
+module.exports.init = init;
