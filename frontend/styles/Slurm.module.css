@@ -6,13 +6,7 @@
    This module uses its own CSS Module (this file) with the same values,
    which the guide explicitly allows as an alternative to inline styles. */
 
-/* --- Page-level containers --- */
-
-/* registerMenuPage's own standalone page - not wrapped by Dashboard's own
-   padding, so it provides its own. */
-.pageContainer {
-  padding: 20px;
-}
+/* --- Page-level container --- */
 
 /* registerDashboardTab's widget renders inside Dashboard's content
    wrapper, which already applies padding: 20px - adding another layer here
