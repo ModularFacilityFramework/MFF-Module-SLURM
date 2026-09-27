@@ -1,15 +1,18 @@
-// This module's own (non-database) config, provisioned by core via
-// module.manifest.json's "config" array and read back through
-// coreApi.getModuleConfig() - see docs/MFF-Core_module-manifest.md's
+// This module's own settings - part of the exact same config mechanism as
+// backend/config/database.js's DB credentials, no distinction between
+// them: every key here is declared in module.manifest.json's "config"
+// array and comes back from the same coreApi.getModuleConfig() object as
+// DB_HOST/DB_USER/DB_PASSWORD/DB_NAME - see docs/MFF-Core_module-manifest.md's
 // "config" field and docs/MFF-Core_env-policy.md. Never a locally-read
-// .env file for these - core writes App_backend/.env on Install/Update
-// and hands values back with the MODULE_SLURM_ prefix already stripped.
+// .env file for these.
 //
 // Exported as a single mutable object (not a factory) so every existing
 // `const config = require('../config/slurmConfig')` call site keeps
-// working unchanged - init(coreApi) below, called once from
-// backend/index.js's register(coreApi), populates it in place before
-// anything else reads from it.
+// working unchanged - init(moduleConfig) below, called once from
+// backend/index.js's register(coreApi) with the one already-fetched
+// getModuleConfig() result (shared with backend/config/database.js's
+// createPool(), never fetched a second time), populates it in place
+// before anything else reads from it.
 const config = {
   sshUser: 'slurm',
   sshKeyPath: null,
@@ -37,9 +40,7 @@ const config = {
   sbatchBin: 'sbatch'
 };
 
-function init(coreApi) {
-  const moduleConfig = coreApi.getModuleConfig() || {};
-
+function init(moduleConfig) {
   if (moduleConfig.SLURM_SSH_USER) config.sshUser = moduleConfig.SLURM_SSH_USER;
   if (moduleConfig.SLURM_SSH_KEY_PATH) config.sshKeyPath = moduleConfig.SLURM_SSH_KEY_PATH;
   if (moduleConfig.SLURM_CONTROLLER_HOST) config.controllerHost = moduleConfig.SLURM_CONTROLLER_HOST;
