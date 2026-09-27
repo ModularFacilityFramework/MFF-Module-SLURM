@@ -1,15 +1,13 @@
 // The one and only module UI - a tab shell around 4 tabs (plus an
-// admin-only Page Access tab), registered both as the Dashboard tab and
-// the sidebar page (frontend/index.js) so both show identical content.
-// Only ever touches core through the coreApi prop passed down from
-// frontend/index.js's register() call - never a direct import of anything
-// under an mff-core checkout. See docs/MFF-Core_module-core-api.md for the contract.
-//
-// `embedded` (true for the Dashboard-tab registration) switches the outer
-// container: Dashboard's own content wrapper already applies padding:
-// 20px, so a component rendering there must not add its own on top of it,
-// per docs/MFF-Core_module-ui-guide.md - the sidebar page has no such wrapper and
-// needs its own.
+// admin-only Page Access tab), registered as a single Dashboard tab with
+// sidebarEntry: true (frontend/index.js) - the sidebar button and the
+// Dashboard tab are the same registration, so this always renders inside
+// Dashboard's own content wrapper (which already applies padding: 20px -
+// this component must never add its own on top of that, per
+// docs/MFF-Core_module-ui-guide.md). Only ever touches core through the
+// coreApi prop passed down from frontend/index.js's register() call -
+// never a direct import of anything under an mff-core checkout. See
+// docs/MFF-Core_module-core-api.md for the contract.
 //
 // Which of the 4 real tabs a non-admin user actually sees is controlled by
 // slurm_page_access (backend/routes/pageAccessRoutes.js, edited via the
@@ -31,8 +29,7 @@ const TABS = [
   { key: 'partitions', label: 'Partitions' }
 ];
 
-function SlurmPage({ coreApi, embedded }) {
-  const containerClass = embedded ? styles.widgetContainer : styles.pageContainer;
+function SlurmPage({ coreApi }) {
   const { apiGet, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { hasRole, roles: userRoles } = useRoles(userData);
@@ -76,8 +73,8 @@ function SlurmPage({ coreApi, embedded }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  if (loading && !stats) return <div className={containerClass}><p className={styles.loading}>Loading...</p></div>;
-  if (error) return <div className={containerClass}><p className={styles.errorBanner}>{error}</p></div>;
+  if (loading && !stats) return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
+  if (error) return <div className={styles.widgetContainer}><p className={styles.errorBanner}>{error}</p></div>;
 
   const visibleTabs = TABS.filter(
     tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
@@ -87,7 +84,7 @@ function SlurmPage({ coreApi, embedded }) {
   const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
 
   return (
-    <div className={containerClass}>
+    <div className={styles.widgetContainer}>
       <h3>SLURM</h3>
 
       {visibleTabs.length === 0 ? (
