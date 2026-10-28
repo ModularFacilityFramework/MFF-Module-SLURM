@@ -37,7 +37,8 @@ const config = {
   adminUser: 'root',
   sacctmgrBin: 'sacctmgr',
   sacctBin: 'sacct',
-  sbatchBin: 'sbatch'
+  sbatchBin: 'sbatch',
+  scancelBin: 'scancel'
 };
 
 function init(moduleConfig) {
@@ -59,6 +60,7 @@ function init(moduleConfig) {
   if (moduleConfig.SLURM_BIN_SACCTMGR) config.sacctmgrBin = moduleConfig.SLURM_BIN_SACCTMGR;
   if (moduleConfig.SLURM_BIN_SACCT) config.sacctBin = moduleConfig.SLURM_BIN_SACCT;
   if (moduleConfig.SLURM_BIN_SBATCH) config.sbatchBin = moduleConfig.SLURM_BIN_SBATCH;
+  if (moduleConfig.SLURM_BIN_SCANCEL) config.scancelBin = moduleConfig.SLURM_BIN_SCANCEL;
 }
 
 module.exports = config;

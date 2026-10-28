@@ -150,6 +150,29 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // POST /api/slurm/external/jobs/:jobId/cancel - scancel a previously-
+  // submitted job. Same access checks, in the same order, as the status
+  // route above. 409 (and no scancel) if the job already reached a
+  // terminal state.
+  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+    const jobId = parseJobId(req, res);
+    if (jobId === null) return;
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await loadOwnedJob(conn, jobId, req);
+      const result = await slurmJobs.cancelJob(jobId);
+      if (result.alreadyFinished) {
+        return res.status(409).json({ error: 'Job already finished', state: result.state });
+      }
+      res.json({ jobId: result.jobId, state: result.state });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
+      res.status(502).json({ error: 'Failed to cancel job', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
   // No file-listing/download routes here on purpose: this module never
   // reads or serves files out of a job's working directory - it never
   // touches that directory at all beyond handing its path straight to

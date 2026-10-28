@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -66,6 +66,10 @@
     {
       "key": "SLURM_BIN_SBATCH",
       "description": "Override if 'sbatch' isn't on PATH - used by the external API's job-submission route"
+    },
+    {
+      "key": "SLURM_BIN_SCANCEL",
+      "description": "Override if 'scancel' isn't on PATH - used by the external API's job-cancel route"
     }
   ]
 }
