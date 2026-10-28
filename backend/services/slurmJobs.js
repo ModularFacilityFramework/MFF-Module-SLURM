@@ -74,4 +74,34 @@ async function getJobStatus(jobId) {
   };
 }
 
-module.exports = { submitJob, getJobStatus, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
+// Terminal Slurm job states - once a job is in any of these, scancel has
+// nothing left to do. Matched against each '+'-joined component of
+// getJobStatus().state.
+const TERMINAL_STATES = new Set([
+  'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT', 'NODE_FAIL', 'OUT_OF_MEMORY',
+  'PREEMPTED', 'BOOT_FAIL', 'DEADLINE', 'REVOKED'
+]);
+
+function isTerminalState(state) {
+  return String(state).split('+').some(s => TERMINAL_STATES.has(s));
+}
+
+// Cancels one job. Refuses (returns { alreadyFinished: true, state }) when
+// the job is already in a terminal state, so scancel never runs against a
+// finished job. Otherwise runs `scancel <jobId>` - jobId is validated as a
+// positive integer and passed as its own argv entry, never a shell string.
+async function cancelJob(jobId) {
+  const status = await getJobStatus(jobId);
+  if (isTerminalState(status.state)) {
+    return { alreadyFinished: true, state: status.state };
+  }
+  await new Promise((resolve, reject) => {
+    execFile(config.scancelBin, [String(jobId)], (err, stdout, stderr) => {
+      if (err) return reject(new Error(`scancel failed: ${(stderr || err.message).trim()}`));
+      resolve();
+    });
+  });
+  return { alreadyFinished: false, jobId, state: 'CANCELLED' };
+}
+
+module.exports = { submitJob, getJobStatus, cancelJob, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
