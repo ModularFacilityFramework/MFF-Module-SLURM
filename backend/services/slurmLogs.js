@@ -4,14 +4,11 @@
 // this module never provisions that key, see docs/MFF-Module-SLURM_slurm-config.md.
 const config = require('../config/slurmConfig');
 const { sshExec } = require('./sshExec');
+const { sshProblem } = require('./sshSetup');
 
 function requireSshConfig() {
-  if (!config.sshKeyPath) {
-    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM_slurm-config.md');
-  }
-  if (!config.controllerHost) {
-    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM_slurm-config.md');
-  }
+  const problem = sshProblem({ needController: true, checkFile: true });
+  if (problem) throw new Error(problem.message);
 }
 
 async function fetchControllerLog() {
