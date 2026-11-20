@@ -51,7 +51,15 @@ const config = {
   // How long to wait for slurmctld and every previously-healthy node to
   // look healthy again after a config change, before auto-rollback.
   healthTimeoutMs: 180000,
-  healthPollMs: 5000
+  healthPollMs: 5000,
+  // Node "Recover" (slurmRecover.js): remote commands, slurmd's own log and
+  // port, and how long to wait for slurmctld to see the node healthy.
+  restartMungeCmd: 'sudo -n systemctl restart munge',
+  enableNodeCmd: 'sudo -n systemctl enable slurmd',
+  slurmdLogPath: '/var/log/slurm/slurmd.log',
+  slurmdPort: 6818,
+  recoverTimeoutMs: 90000,
+  recoverPollMs: 3000
 };
 
 function init(moduleConfig) {
@@ -82,6 +90,11 @@ function init(moduleConfig) {
   if (moduleConfig.SLURM_CONF_READ_CMD) config.confReadCmd = moduleConfig.SLURM_CONF_READ_CMD;
   if (moduleConfig.SLURM_CONF_WRITE_CMD) config.confWriteCmd = moduleConfig.SLURM_CONF_WRITE_CMD;
   if (moduleConfig.SLURM_HEALTH_TIMEOUT_MS) config.healthTimeoutMs = Number(moduleConfig.SLURM_HEALTH_TIMEOUT_MS);
+  if (moduleConfig.SLURM_RESTART_MUNGE_CMD) config.restartMungeCmd = moduleConfig.SLURM_RESTART_MUNGE_CMD;
+  if (moduleConfig.SLURM_ENABLE_NODE_CMD) config.enableNodeCmd = moduleConfig.SLURM_ENABLE_NODE_CMD;
+  if (moduleConfig.SLURM_SLURMD_LOG_PATH) config.slurmdLogPath = moduleConfig.SLURM_SLURMD_LOG_PATH;
+  if (moduleConfig.SLURM_SLURMD_PORT) config.slurmdPort = Number(moduleConfig.SLURM_SLURMD_PORT);
+  if (moduleConfig.SLURM_RECOVER_TIMEOUT_MS) config.recoverTimeoutMs = Number(moduleConfig.SLURM_RECOVER_TIMEOUT_MS);
 }
 
 module.exports = config;

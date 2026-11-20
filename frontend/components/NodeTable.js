@@ -2,12 +2,14 @@ import React from 'react';
 import NodeRecovery from './NodeRecovery';
 import styles from '../styles/Slurm.module.css';
 
-// Mirrors backend/services/slurmCli.js's isProblemState - kept as a small,
+// Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING
+// (backend/services/slurmRecover.js's isUnhealthy) - kept as a small,
 // independent copy since the frontend never imports backend code (only
 // coreApi crosses that boundary). If the backend's definition changes,
-// update this one too.
+// update this one too. A node that is IDLE but NOT_RESPONDING is not
+// usable, so it is a problem state here too (red chip, Recover offered).
 export function isProblemState(state) {
-  return state.includes('DOWN') || state.includes('DRAIN') || state.includes('UNK');
+  return state.includes('DOWN') || state.includes('DRAIN') || state.includes('UNK') || state.includes('NOT_RESPONDING');
 }
 
 function chipClass(state) {

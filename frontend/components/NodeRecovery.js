@@ -1,95 +1,158 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isProblemState } from './NodeTable';
 import styles from '../styles/Slurm.module.css';
 
-// Staged, status-checked recovery for one down/drained/unknown node -
-// deliberately not "fire every fix and hope": each stage only appears once
-// the previous one ran and the node is still unhealthy afterwards.
-//   1. Recover  - scontrol resume (safe, no confirm - see backend/services/
-//      slurmRestart.js's recoverNode). Backend re-checks the node's state
-//      itself and reports whether it actually cleared the problem. Green,
-//      per the guide's "positive/non-destructive action" convention.
-//   2. Restart node - SSH-restarts slurmd on just this node (existing
-//      restart endpoint) - only offered if stage 1 didn't fix it. Red
-//      (destructive), like every restart action in this module.
-//   3. Restart controller - SSH-restarts slurmctld cluster-wide (existing
-//      restart endpoint) - only offered if stage 2 also didn't fix it, with
-//      its own confirm since it's no longer scoped to this one node. Red.
-function NodeRecovery({ coreApi, node, onChanged }) {
-  const { apiPost } = coreApi;
-  const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState({ resume: false, restartNode: false });
-  const [lastResult, setLastResult] = useState(null);
-  const [error, setError] = useState('');
+// Node recovery for one down / drained / unknown / not-responding node.
+//   Recover  - one click starts the backend's recovery run (see backend/
+//      services/slurmRecover.js): it checks the node over SSH (munge,
+//      config against the controller, slurmd), starts or restarts what is
+//      down, resumes the node and waits for slurmctld to see it healthy. The
+//      run is polled here so every step's result shows as it finishes, and
+//      a run that fails ends with the real reason and the log excerpts.
+//   Restart node / Restart controller - the blunt fallbacks, only offered
+//      after a Recover that did not fix it (controller restart affects the
+//      WHOLE cluster, so it keeps its own confirm).
+const POLL_MS = 1500;
 
+const MARK = {
+  ok: ['OK', styles.stepOk],
+  fixed: ['FIXED', styles.stepFixed],
+  warn: ['WARN', styles.stepWarn],
+  failed: ['FAILED', styles.stepFailed],
+  skipped: ['skipped', styles.stepMuted],
+  info: ['info', styles.stepMuted],
+  running: ['...', styles.stepMuted]
+};
+
+function NodeRecovery({ coreApi, node, onChanged }) {
+  const { apiGet, apiPost } = coreApi;
+  const [starting, setStarting] = useState(false);
+  const [run, setRun] = useState(null);
+  const [triedRecover, setTriedRecover] = useState(false);
+  const [restartBusy, setRestartBusy] = useState(false);
+  const [restartResult, setRestartResult] = useState(null);
+  const [error, setError] = useState('');
+  const mounted = useRef(true);
+
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  const running = !!run && run.status === 'running';
   const stillProblem = isProblemState(node.state);
 
-  async function run(stageKey, action) {
-    setBusy(true);
+  // Poll the run until it finishes.
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiGet(`/slurm/nodes/${node.name}/recover/${run.runId}`);
+        if (!mounted.current) return;
+        setRun(res.data);
+        if (res.data.status === 'done') onChanged && onChanged();
+      } catch (err) {
+        if (!mounted.current) return;
+        setError(err.response?.data?.message || err.message);
+        setRun(r => (r ? { ...r, status: 'done', recovered: false } : r));
+      }
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [running, run, node.name, apiGet, onChanged]);
+
+  async function recover() {
+    setStarting(true);
+    setError('');
+    setRestartResult(null);
+    try {
+      const res = await apiPost(`/slurm/nodes/${node.name}/recover`);
+      setRun(res.data);
+      setTriedRecover(true);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function restart(url, label) {
+    if (!window.confirm(label)) return;
+    setRestartBusy(true);
     setError('');
     try {
-      const result = await action();
-      setLastResult(result);
-      setTried(t => ({ ...t, [stageKey]: true }));
+      const res = await apiPost(url);
+      setRestartResult(res.data);
       onChanged && onChanged();
     } catch (err) {
       setError(err.response?.data?.message || err.message);
     } finally {
-      setBusy(false);
+      setRestartBusy(false);
     }
   }
 
-  const recover = () => run('resume', async () => {
-    const res = await apiPost(`/slurm/nodes/${node.name}/recover`);
-    return { kind: 'resume', ...res.data };
-  });
-
-  const restartNode = () => {
-    if (!window.confirm(`Restart slurmd on node '${node.name}'?`)) return;
-    return run('restartNode', async () => {
-      const res = await apiPost(`/slurm/restart/node/${node.name}`);
-      return { kind: 'restart', ...res.data };
-    });
-  };
-
-  const restartMaster = () => {
-    if (!window.confirm(`Restart slurmctld on the controller? This affects the WHOLE cluster, not just '${node.name}'.`)) return;
-    return run('restartMaster', async () => {
-      const res = await apiPost('/slurm/restart/master');
-      return { kind: 'restart', ...res.data };
-    });
-  };
+  const busy = starting || running || restartBusy;
 
   return (
     <div>
       <div className={styles.actionRow}>
-        {stillProblem && (
+        {(stillProblem || running) && (
           <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={recover}>
-            {busy ? '…' : 'Recover'}
+            {starting || running ? 'Recovering…' : 'Recover'}
           </button>
         )}
-        {stillProblem && tried.resume && (
-          <button className={`${styles.btn} ${styles.btnRed}`} disabled={busy} onClick={restartNode}>
-            {busy ? '…' : 'Restart node'}
+        {stillProblem && triedRecover && !running && (
+          <button
+            className={`${styles.btn} ${styles.btnRed}`}
+            disabled={busy}
+            onClick={() => restart(`/slurm/restart/node/${node.name}`, `Restart slurmd on node '${node.name}'?`)}
+          >
+            Restart node
           </button>
         )}
-        {stillProblem && tried.restartNode && (
-          <button className={`${styles.btn} ${styles.btnRed}`} disabled={busy} onClick={restartMaster}>
-            {busy ? '…' : 'Restart controller'}
+        {stillProblem && triedRecover && !running && run && run.status === 'done' && !run.recovered && (
+          <button
+            className={`${styles.btn} ${styles.btnRed}`}
+            disabled={busy}
+            onClick={() => restart('/slurm/restart/master', `Restart slurmctld on the controller? This affects the WHOLE cluster, not just '${node.name}'.`)}
+          >
+            Restart controller
           </button>
         )}
       </div>
 
-      {lastResult && lastResult.kind === 'resume' && (
-        <div className={`${styles.resultLine} ${lastResult.recovered ? styles.resultOk : styles.resultFail}`}>
-          {lastResult.before.state} → {lastResult.after.state}
-          {lastResult.recovered ? ' (recovered)' : ' (still down)'}
-          {!lastResult.commandSuccess && lastResult.commandDetail ? ` - ${lastResult.commandDetail}` : ''}
+      {run && (
+        <ul className={styles.recoverSteps}>
+          {run.steps.map(step => {
+            const [label, cls] = MARK[step.status] || MARK.info;
+            return (
+              <li key={step.id} className={styles.recoverStep}>
+                <span className={`${styles.recoverStepTitle} ${cls}`}>[{label}]</span> {step.title}
+                {step.detail && <div className={styles.recoverStepDetail}>{step.detail}</div>}
+              </li>
+            );
+          })}
+          {running && <li className={`${styles.recoverStep} ${styles.stepMuted}`}>working…</li>}
+        </ul>
+      )}
+      {run && run.status === 'done' && run.recovered && (
+        <div className={`${styles.resultLine} ${styles.resultOk}`}>
+          {run.before.state} → {run.after ? run.after.state : '?'} (recovered)
         </div>
       )}
-      {lastResult && lastResult.kind === 'restart' && (
-        <div className={`${styles.resultLine} ${lastResult.success ? styles.resultOk : styles.resultFail}`}>
-          {lastResult.success ? 'Restart command OK' : `Restart failed: ${lastResult.detail}`}
+      {run && run.status === 'done' && !run.recovered && (
+        <div className={styles.recoverReason}>
+          Not recovered ({run.before.state} → {run.after ? run.after.state : '?'}).
+          {run.failureReason ? `\nReason: ${run.failureReason}` : ''}
+        </div>
+      )}
+      {run && run.logs && (run.logs.slurmd || run.logs.controller) && (
+        <details>
+          <summary>Logs</summary>
+          {run.logs.slurmd && <pre className={styles.recoverLog}>{run.logs.slurmd}</pre>}
+          {run.logs.controller && <pre className={styles.recoverLog}>{run.logs.controller}</pre>}
+        </details>
+      )}
+
+      {restartResult && (
+        <div className={`${styles.resultLine} ${restartResult.success ? styles.resultOk : styles.resultFail}`}>
+          {restartResult.success ? 'Restart command OK' : `Restart failed: ${restartResult.detail}`}
         </div>
       )}
       {error && <div className={styles.errorBanner}>{error}</div>}

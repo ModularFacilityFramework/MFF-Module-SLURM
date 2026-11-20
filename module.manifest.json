@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.34",
+  "version": "0.1.35",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -94,6 +94,26 @@
     {
       "key": "SLURM_HEALTH_TIMEOUT_MS",
       "description": "How long the Config tab waits for slurmctld and every previously-healthy node to look healthy after a change before rolling it back (default 180000)"
+    },
+    {
+      "key": "SLURM_RESTART_MUNGE_CMD",
+      "description": "Command run over SSH on a node by Recover to restart munge when it is not running (default 'sudo -n systemctl restart munge')"
+    },
+    {
+      "key": "SLURM_ENABLE_NODE_CMD",
+      "description": "Command run over SSH on a node by Recover when slurmd is disabled at boot (default 'sudo -n systemctl enable slurmd')"
+    },
+    {
+      "key": "SLURM_SLURMD_LOG_PATH",
+      "description": "slurmd's log file on the compute nodes, tailed by Recover to explain a failure (default /var/log/slurm/slurmd.log)"
+    },
+    {
+      "key": "SLURM_SLURMD_PORT",
+      "description": "slurmd's TCP port, checked by Recover when a node stays unresponsive (default 6818)"
+    },
+    {
+      "key": "SLURM_RECOVER_TIMEOUT_MS",
+      "description": "How long Recover waits for slurmctld to see the node healthy again after fixing it (default 90000)"
     }
   ]
 }
