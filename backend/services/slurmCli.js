@@ -257,4 +257,4 @@ function resumeNode(nodeName) {
   });
 }
 
-module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode };
+module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode, runJson };

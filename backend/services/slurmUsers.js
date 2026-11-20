@@ -4,29 +4,14 @@
 // mff-core role says nothing about whether that person has ever been
 // provisioned a real cluster account, and vice versa. sacctmgr is the
 // authoritative source - confirmed directly against the real cluster.
-const { execFile } = require('child_process');
-const config = require('../config/slurmConfig');
+//
+// The check itself lives in slurmAccounting.getSlurmAccess(), which also
+// says WHY a user was refused (not a Slurm user / no association /
+// blocked) so the 403 can name the user it checked.
+const { getUsers, getSlurmAccess } = require('./slurmAccounting');
 
-function getSlurmUsernames() {
-  return new Promise((resolve, reject) => {
-    execFile(config.sacctmgrBin, ['show', 'user', '--json'], { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        if (err.code === 'ENOENT') {
-          return reject(new Error(`Slurm CLI not found: '${config.sacctmgrBin}' is not on PATH`));
-        }
-        return reject(new Error(`'${config.sacctmgrBin} show user --json' failed: ${stderr || err.message}`));
-      }
-      try {
-        const data = JSON.parse(stdout);
-        if (!Array.isArray(data.users)) {
-          throw new Error(`unexpected 'sacctmgr show user --json' shape - no 'users' array`);
-        }
-        resolve(data.users.map(u => String(u.name || '').toLowerCase()).filter(Boolean));
-      } catch (parseErr) {
-        reject(new Error(`'${config.sacctmgrBin} show user --json' returned unexpected output: ${parseErr.message}`));
-      }
-    });
-  });
+async function getSlurmUsernames() {
+  return (await getUsers()).map(u => u.name.toLowerCase());
 }
 
-module.exports = { getSlurmUsernames };
+module.exports = { getSlurmUsernames, getSlurmAccess };

@@ -1,0 +1,127 @@
+// Shared test helpers: stub `sacctmgr` / `scontrol` executables that serve
+// canned JSON for reads and just record argv for writes, plus builders for
+// the JSON shapes Slurm 25.11 emits (captured from the real cluster).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const wrap = (number, set = true) => ({ set, infinite: !set, number: set ? number : 0 });
+
+function assoc({ user = '', account, parent = 'root', isDefault = false, gpu, cpu, maxJobs, maxSubmit, qos = ['normal'], partition = '' }) {
+  const total = [];
+  if (gpu !== undefined) total.push({ type: 'gres', name: 'gpu', id: 1001, count: gpu });
+  if (cpu !== undefined) total.push({ type: 'cpu', name: '', id: 1, count: cpu });
+  return {
+    account, user, partition, parent_account: parent, is_default: isDefault, qos,
+    default: { qos: '' },
+    max: {
+      jobs: {
+        per: { count: wrap(maxJobs, maxJobs !== undefined), submitted: wrap(maxSubmit, maxSubmit !== undefined) },
+        active: wrap(0, false), total: wrap(0, false)
+      },
+      tres: { total, per: { job: [] } }
+    }
+  };
+}
+
+const user = (name, account, level = 'None') => ({ name, default: { account }, administrator_level: [level], associations: [] });
+
+const FIXTURE = {
+  user: { users: [user('alice', 'labA'), user('bob', 'labB'), user('carol', 'labA'), user('root', 'root', 'Administrator')] },
+  account: { accounts: [{ name: 'labA', description: 'labA', organization: 'x' }, { name: 'labB', description: 'labB', organization: 'x' }] },
+  qos: { qos: [{ name: 'normal', description: 'n', priority: wrap(0) }, { name: 'high', description: 'h', priority: wrap(100) }] },
+  assoc: {
+    associations: [
+      assoc({ account: 'root', parent: '' }),
+      assoc({ account: 'labA', gpu: 8 }),
+      assoc({ account: 'labB', gpu: 4 }),
+      assoc({ user: 'alice', account: 'labA', isDefault: true, gpu: 4, cpu: 64, maxJobs: 10 }),
+      assoc({ user: 'alice', account: 'labB', gpu: 2 }),
+      assoc({ user: 'bob', account: 'labB', isDefault: true, maxSubmit: 0 })
+    ]
+  }
+};
+
+const NODES = {
+  nodes: [
+    { name: 'n1', state: ['IDLE'], reason: '', partitions: ['cpu', 'gpu'], cpus: 8, gres: 'gpu:a:2', gres_used: 'gpu:a:0' },
+    { name: 'n2', state: ['ALLOCATED'], reason: '', partitions: ['cpu'], cpus: 8, gres: '', gres_used: '' },
+    { name: 'n3', state: ['DOWN'], reason: 'broken', partitions: ['cpu'], cpus: 8, gres: '', gres_used: '' }
+  ]
+};
+const PARTITIONS = {
+  partitions: [
+    { name: 'cpu', partition: { state: ['UP'] }, maximums: { time: wrap(0, false) }, nodes: { total: 3 }, cpus: { total: 24 } },
+    { name: 'gpu', partition: { state: ['UP'] }, maximums: { time: wrap(1440) }, nodes: { total: 1 }, cpus: { total: 8 } }
+  ]
+};
+
+function setupStubs(overrides = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mff-slurm-test-'));
+  const log = path.join(dir, 'calls.log');
+  const data = { ...FIXTURE, ...overrides };
+  for (const [name, json] of Object.entries(data)) fs.writeFileSync(path.join(dir, `sacctmgr-${name}.json`), JSON.stringify(json));
+  fs.writeFileSync(path.join(dir, 'scontrol-node.json'), JSON.stringify(overrides.nodes || NODES));
+  fs.writeFileSync(path.join(dir, 'scontrol-partition.json'), JSON.stringify(overrides.partitions || PARTITIONS));
+  const sacctmgr = path.join(dir, 'sacctmgr');
+  const scontrol = path.join(dir, 'scontrol');
+  const getent = path.join(dir, 'getent');
+  fs.writeFileSync(getent, `#!/bin/bash\ncase "$2" in ghost*) exit 2;; *) echo "$2:x:1000:1000::/home/$2:/bin/bash";; esac\n`, { mode: 0o755 });
+  fs.writeFileSync(sacctmgr, `#!/bin/bash
+D="${dir}"
+if [ "$1" = show ]; then echo "show $2" >> "$D/shows.log"; cat "$D/sacctmgr-$2.json"; exit 0; fi
+(IFS='|'; echo "$*") >> "${log}"
+if [ -n "$STUB_FAIL_MATCH" ] && echo "$*" | grep -q -- "$STUB_FAIL_MATCH"; then echo "stub: refused" >&2; exit 1; fi
+echo ok
+`, { mode: 0o755 });
+  fs.writeFileSync(scontrol, `#!/bin/bash
+D="${dir}"
+if [ "$1" = show ] && [ "$2" = node ]; then cat "$D/scontrol-node.json"; exit 0; fi
+if [ "$1" = show ] && [ "$2" = partition ]; then cat "$D/scontrol-partition.json"; exit 0; fi
+(IFS='|'; echo "$*") >> "${log}"
+if [ -n "$STUB_FAIL_MATCH" ] && echo "$*" | grep -q -- "$STUB_FAIL_MATCH"; then echo "stub: refused" >&2; exit 1; fi
+echo ok
+`, { mode: 0o755 });
+  return {
+    dir, sacctmgr, scontrol, getent,
+    calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []),
+    shows: () => (fs.existsSync(path.join(dir, 'shows.log')) ? fs.readFileSync(path.join(dir, 'shows.log'), 'utf8').trim().split('\n') : []),
+    cleanup: () => fs.rmSync(dir, { recursive: true, force: true })
+  };
+}
+
+// Minimal in-memory stand-in for the mariadb pool, covering the queries
+// the module issues. Rows are plain objects keyed by table.
+function fakePool() {
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [] };
+  const conn = {
+    release() {},
+    async query(sql, params = []) {
+      const s = sql.replace(/\s+/g, ' ').trim();
+      if (/^INSERT INTO slurm_user_block/.test(s)) {
+        tables.slurm_user_block.set(params[0], { previousState: params[1], by: params[3] });
+        return { affectedRows: 1 };
+      }
+      if (/^SELECT previous_state AS previousState FROM slurm_user_block/.test(s)) {
+        const row = tables.slurm_user_block.get(params[0]);
+        return row ? [{ previousState: row.previousState }] : [];
+      }
+      if (/^DELETE FROM slurm_user_block/.test(s)) { tables.slurm_user_block.delete(params[0]); return { affectedRows: 1 }; }
+      if (/^INSERT INTO slurm_config_change/.test(s)) {
+        const row = { id: tables.slurm_config_change.length + 1, file: params[0], action: params[1], user: params[3], before: params[4], after: params[5], status: 'applying', steps: null, detail: null };
+        tables.slurm_config_change.push(row);
+        return { insertId: BigInt(row.id) };
+      }
+      if (/^UPDATE slurm_config_change SET status/.test(s)) {
+        const row = tables.slurm_config_change.find(r => r.id === params[3]);
+        Object.assign(row, { status: params[0], steps: params[1], detail: params[2] });
+        return { affectedRows: 1 };
+      }
+      if (/^INSERT INTO slurm_admin_audit/.test(s)) { tables.slurm_admin_audit.push(params); return { affectedRows: 1 }; }
+      throw new Error(`fakePool: unhandled query: ${s}`);
+    }
+  };
+  return { tables, async getConnection() { return conn; } };
+}
+
+module.exports = { setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap };

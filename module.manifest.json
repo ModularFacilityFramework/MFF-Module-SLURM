@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -70,6 +70,30 @@
     {
       "key": "SLURM_BIN_SCANCEL",
       "description": "Override if 'scancel' isn't on PATH - used by the external API's job-cancel route"
+    },
+    {
+      "key": "SLURM_BIN_GETENT",
+      "description": "Override if 'getent' isn't on PATH - used to check that a new Slurm user has a Unix account before creating them"
+    },
+    {
+      "key": "SLURM_CONF_DIR",
+      "description": "Directory holding the editable Slurm config files on the controller and every node (default /etc/slurm) - Config tab"
+    },
+    {
+      "key": "SLURM_CONF_FILES",
+      "description": "Comma-separated file names the Config tab may edit (default slurm.conf,gres.conf). slurmdbd.conf is never editable from the app"
+    },
+    {
+      "key": "SLURM_CONF_READ_CMD",
+      "description": "Remote command (over SSH) that prints one config file; {path} is replaced (default 'cat {path}')"
+    },
+    {
+      "key": "SLURM_CONF_WRITE_CMD",
+      "description": "Remote command (over SSH) that writes stdin to one config file; {path} is replaced (default 'sudo -n /usr/bin/install -m 0644 /dev/stdin {path}')"
+    },
+    {
+      "key": "SLURM_HEALTH_TIMEOUT_MS",
+      "description": "How long the Config tab waits for slurmctld and every previously-healthy node to look healthy after a change before rolling it back (default 180000)"
     }
   ]
 }

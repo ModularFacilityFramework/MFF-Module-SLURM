@@ -8,7 +8,7 @@
 const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
-const { getSlurmUsernames } = require('../services/slurmUsers');
+const { getSlurmAccess } = require('../services/slurmUsers');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
@@ -19,26 +19,41 @@ module.exports = function buildRouter(coreApi) {
   // the mff-core role check above so callers (and ABCFold's UI) can tell
   // "you're not a Slurm user" apart from "you're not allowed to see this
   // specific job".
-  async function requireSlurmAccess(req, res, next) {
-    try {
-      const slurmUsernames = await getSlurmUsernames();
-      if (!slurmUsernames.includes(String(req.user.username || '').toLowerCase())) {
-        return res.status(403).json({
-          error: 'No Slurm access',
-          message: 'The current user does not have access to Slurm.'
+  //
+  // The 403 names the MFF user name that was actually checked, both in
+  // `message` (so callers like ABCFold can show it unchanged) and as a
+  // separate `username` field, plus a machine-readable `reason`:
+  // not_slurm_user | no_association | blocked (blocked only for POST /jobs).
+  function requireSlurmAccess(options = {}) {
+    return async (req, res, next) => {
+      try {
+        const access = await getSlurmAccess(req.user && req.user.username, options);
+        if (!access.ok) {
+          return res.status(403).json({
+            error: 'No Slurm access',
+            reason: access.reason,
+            username: access.username,
+            message: access.message
+          });
+        }
+        next();
+      } catch (err) {
+        res.status(502).json({
+          error: 'Failed to verify Slurm access',
+          username: String((req.user && req.user.username) || ''),
+          message: `Could not check Slurm access for MFF user '${(req.user && req.user.username) || ''}': ${err.message}`
         });
       }
-      next();
-    } catch (err) {
-      res.status(502).json({ error: 'Failed to verify Slurm access', message: err.message });
-    }
+    };
   }
+  const slurmAccess = requireSlurmAccess();
+  const slurmAccessForSubmit = requireSlurmAccess({ forSubmit: true });
 
   // GET /api/slurm/external/resource-profile?gpuCount=N - the admin-
   // configured partition/gres/cpus/mem/time policy for a job requesting N
   // GPUs (Job Profiles tab manages these rows). null if no profile has
   // been configured for that exact count.
-  router.get('/resource-profile', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+  router.get('/resource-profile', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     const gpuCount = Number(req.query.gpuCount);
     if (!Number.isInteger(gpuCount) || gpuCount < 0) {
       return res.status(400).json({ error: 'gpuCount query param must be a non-negative integer' });
@@ -59,7 +74,7 @@ module.exports = function buildRouter(coreApi) {
 
   // GET /api/slurm/external/gpu-partitions - which partitions have GPUs,
   // their model, and per-node count (see slurmCli.getGpuPartitions()).
-  router.get('/gpu-partitions', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+  router.get('/gpu-partitions', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     try {
       res.json(await slurmCli.getGpuPartitions(coreApi.pool));
     } catch (err) {
@@ -75,7 +90,7 @@ module.exports = function buildRouter(coreApi) {
   // reads that directory itself; it only ever passes it straight through
   // to `sbatch --chdir`. Provisioning it (and writing the script/input
   // files there) is entirely the caller's/core's responsibility.
-  router.post('/jobs', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+  router.post('/jobs', coreApi.authenticateToken, slurmAccessForSubmit, async (req, res) => {
     const { workDir, jobName } = req.body;
     try {
       const result = await slurmJobs.submitJob({ workDir, jobName });
@@ -135,7 +150,7 @@ module.exports = function buildRouter(coreApi) {
   }
 
   // GET /api/slurm/external/jobs/:jobId - status of a previously-submitted job.
-  router.get('/jobs/:jobId', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+  router.get('/jobs/:jobId', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     const conn = await coreApi.pool.getConnection();
@@ -154,7 +169,7 @@ module.exports = function buildRouter(coreApi) {
   // submitted job. Same access checks, in the same order, as the status
   // route above. 409 (and no scancel) if the job already reached a
   // terminal state.
-  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, requireSlurmAccess, async (req, res) => {
+  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     const conn = await coreApi.pool.getConnection();
