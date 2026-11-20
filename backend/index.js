@@ -8,6 +8,8 @@ const slurmConfig = require('./config/slurmConfig');
 const buildSlurmRouter = require('./routes/slurmRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSlurmApiRouter = require('./routes/slurmApiRoutes');
+const buildSlurmAdminRouter = require('./routes/slurmAdminRoutes');
+const { markInterrupted } = require('./services/slurmConfigApply');
 const { startPolling } = require('./services/slurmPoller');
 
 module.exports = function register(coreApi) {
@@ -20,9 +22,15 @@ module.exports = function register(coreApi) {
   const modulePool = createPool(moduleConfig);
   const moduleApi = { ...coreApi, pool: modulePool };
   startPolling(modulePool);
+  // A config change left 'applying' by a crashed/stopped backend must not
+  // look in-progress forever - flag it for a human instead.
+  markInterrupted(modulePool);
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));
+  // Admin-only management: Slurm users/accounts, runtime partition/node
+  // changes, persistent config editor (see backend/routes/slurmAdminRoutes.js).
+  router.use(buildSlurmAdminRouter(moduleApi));
   // External, other-module-facing surface (see backend/routes/slurmApiRoutes.js)
   // - own path prefix so it's obviously distinct from this module's own UI routes.
   router.use('/external', buildSlurmApiRouter(moduleApi));

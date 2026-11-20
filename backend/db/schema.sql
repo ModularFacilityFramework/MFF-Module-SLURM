@@ -153,3 +153,58 @@ CREATE TABLE IF NOT EXISTS slurm_submitted_job (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_submitted_by (submitted_by_user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Audit trail for every admin change made through the Users / Accounts /
+-- Runtime / Config tabs (backend/routes/slurmAdminRoutes.js): who, what,
+-- the exact commands that ran, the state they changed, and the result.
+CREATE TABLE IF NOT EXISTS slurm_admin_audit (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  category VARCHAR(32) NOT NULL,
+  action VARCHAR(64) NOT NULL,
+  target VARCHAR(255) NOT NULL,
+  commands MEDIUMTEXT,
+  before_state MEDIUMTEXT,
+  success BOOLEAN NOT NULL,
+  detail MEDIUMTEXT,
+  user_id BIGINT NOT NULL,
+  username VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_created (created_at),
+  KEY idx_category (category, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- What a user's associations looked like before "Block" set MaxSubmitJobs=0
+-- on them, so "Unblock" can restore exactly that. A row exists only while
+-- the user is blocked through this module.
+CREATE TABLE IF NOT EXISTS slurm_user_block (
+  username VARCHAR(255) NOT NULL PRIMARY KEY,
+  previous_state TEXT NOT NULL,
+  blocked_by_user_id BIGINT NOT NULL,
+  blocked_by_username VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every slurm.conf / gres.conf change made from the Config tab
+-- (backend/services/slurmConfigApply.js): the full previous and new file
+-- content (the backup), the diff, each step with its result, and the
+-- outcome. 'applying' that never finished (backend stopped mid-change) is
+-- flipped to 'interrupted' on the next start.
+CREATE TABLE IF NOT EXISTS slurm_config_change (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  file_name VARCHAR(64) NOT NULL,
+  status ENUM('applying', 'applied', 'rolled_back', 'rollback_failed', 'interrupted') NOT NULL,
+  action VARCHAR(20) NOT NULL,
+  user_id BIGINT NOT NULL,
+  username VARCHAR(255) NOT NULL,
+  before_content MEDIUMTEXT,
+  after_content MEDIUMTEXT,
+  before_sha CHAR(64) NOT NULL,
+  after_sha CHAR(64) NOT NULL,
+  diff_text MEDIUMTEXT,
+  steps MEDIUMTEXT,
+  detail MEDIUMTEXT,
+  parent_change_id BIGINT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  finished_at TIMESTAMP NULL,
+  KEY idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

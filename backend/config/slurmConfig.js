@@ -38,7 +38,20 @@ const config = {
   sacctmgrBin: 'sacctmgr',
   sacctBin: 'sacct',
   sbatchBin: 'sbatch',
-  scancelBin: 'scancel'
+  scancelBin: 'scancel',
+  getentBin: 'getent',
+  // Persistent config editor (Config tab). Files are read from and written
+  // to the controller AND every compute node over SSH (SLURM_SSH_USER),
+  // with the remote command templates below. {path} is only ever replaced
+  // by confDir + one of the allowlisted file names - never request input.
+  confDir: '/etc/slurm',
+  confFiles: ['slurm.conf', 'gres.conf'],
+  confReadCmd: 'cat {path}',
+  confWriteCmd: 'sudo -n /usr/bin/install -m 0644 /dev/stdin {path}',
+  // How long to wait for slurmctld and every previously-healthy node to
+  // look healthy again after a config change, before auto-rollback.
+  healthTimeoutMs: 180000,
+  healthPollMs: 5000
 };
 
 function init(moduleConfig) {
@@ -61,6 +74,14 @@ function init(moduleConfig) {
   if (moduleConfig.SLURM_BIN_SACCT) config.sacctBin = moduleConfig.SLURM_BIN_SACCT;
   if (moduleConfig.SLURM_BIN_SBATCH) config.sbatchBin = moduleConfig.SLURM_BIN_SBATCH;
   if (moduleConfig.SLURM_BIN_SCANCEL) config.scancelBin = moduleConfig.SLURM_BIN_SCANCEL;
+  if (moduleConfig.SLURM_BIN_GETENT) config.getentBin = moduleConfig.SLURM_BIN_GETENT;
+  if (moduleConfig.SLURM_CONF_DIR) config.confDir = moduleConfig.SLURM_CONF_DIR;
+  if (moduleConfig.SLURM_CONF_FILES) {
+    config.confFiles = String(moduleConfig.SLURM_CONF_FILES).split(',').map(s => s.trim()).filter(Boolean);
+  }
+  if (moduleConfig.SLURM_CONF_READ_CMD) config.confReadCmd = moduleConfig.SLURM_CONF_READ_CMD;
+  if (moduleConfig.SLURM_CONF_WRITE_CMD) config.confWriteCmd = moduleConfig.SLURM_CONF_WRITE_CMD;
+  if (moduleConfig.SLURM_HEALTH_TIMEOUT_MS) config.healthTimeoutMs = Number(moduleConfig.SLURM_HEALTH_TIMEOUT_MS);
 }
 
 module.exports = config;
