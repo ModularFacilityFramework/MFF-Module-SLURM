@@ -1,0 +1,225 @@
+// Admin-only. Every Slurm user with accounts, limits, QOS and admin level,
+// cross-checked against the MFF users: MFF users who have no Slurm user
+// (with a one-click "Add to Slurm"), and Slurm users who have no MFF user.
+// All changes go through the same dry-run -> confirm dialog -> audit flow.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import styles from '../../styles/Slurm.module.css';
+import FormModal from '../admin/FormModal';
+import LimitsForm from '../admin/LimitsForm';
+import useChangeFlow from '../admin/useChangeFlow';
+import { errorText } from '../admin/ConfirmChange';
+
+function limitSummary(a) {
+  const parts = [];
+  if (a.grpTres) parts.push(a.grpTres);
+  if (a.maxTres) parts.push(`per job ${a.maxTres}`);
+  if (a.maxJobs !== null && a.maxJobs !== undefined) parts.push(`${a.maxJobs} running`);
+  if (a.maxSubmitJobs !== null && a.maxSubmitJobs !== undefined) parts.push(`${a.maxSubmitJobs} submitted`);
+  if (a.grpJobs !== null && a.grpJobs !== undefined) parts.push(`${a.grpJobs} group`);
+  return parts.join(', ');
+}
+
+function AddToAccountForm({ user, accounts, onSubmit, onCancel, lockUser }) {
+  const [name, setName] = useState(user || '');
+  const [account, setAccount] = useState(accounts[0] || '');
+  const [makeDefault, setMakeDefault] = useState(false);
+  return (
+    <FormModal title="Add user to a Slurm account" submitDisabled={!name || !account}
+      onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, makeDefault })} onCancel={onCancel}>
+      <div className={styles.formGrid}>
+        <label htmlFor="add-user">Linux / MFF user name</label>
+        <input id="add-user" className={styles.inputWide} value={name} disabled={lockUser} onChange={e => setName(e.target.value)} />
+        <label htmlFor="add-account">Account</label>
+        <select id="add-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+          {accounts.map(a => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <label htmlFor="add-default">Make it the default account</label>
+        <input id="add-default" type="checkbox" checked={makeDefault} onChange={e => setMakeDefault(e.target.checked)} />
+      </div>
+      <p className={styles.mutedText}>A brand-new Slurm user gets their first account as default automatically.</p>
+    </FormModal>
+  );
+}
+
+function DefaultAccountForm({ user, onSubmit, onCancel }) {
+  const mine = [...new Set(user.accounts.map(a => a.account))];
+  const [account, setAccount] = useState(mine.find(a => a !== user.defaultAccount) || mine[0] || '');
+  return (
+    <FormModal title={`Default account of ${user.name}`} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
+      <div className={styles.formGrid}>
+        <label htmlFor="def-account">Default account</label>
+        <select id="def-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+          {mine.map(a => <option key={a} value={a}>{a}{a === user.defaultAccount ? ' (current)' : ''}</option>)}
+        </select>
+      </div>
+    </FormModal>
+  );
+}
+
+function PickAccountForm({ user, onPick, onCancel }) {
+  const mine = user.accounts.filter(a => !a.partition);
+  const [account, setAccount] = useState(mine[0] ? mine[0].account : '');
+  return (
+    <FormModal title={`Limits of ${user.name}: which account?`} submitLabel="Next" submitDisabled={!account} onSubmit={() => onPick(account)} onCancel={onCancel}>
+      <div className={styles.formGrid}>
+        <label htmlFor="pick-account">Account</label>
+        <select id="pick-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+          {mine.map(a => <option key={a.account} value={a.account}>{a.account}</option>)}
+        </select>
+      </div>
+      <p className={styles.mutedText}>Limits are set on one user-in-account association at a time.</p>
+    </FormModal>
+  );
+}
+
+function UsersTab({ coreApi, isAdmin }) {
+  const { apiGet } = coreApi;
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('');
+  const [form, setForm] = useState(null);
+
+  const refresh = useCallback(() => {
+    apiGet('/slurm/admin/users')
+      .then(res => { setData(res.data); setError(''); })
+      .catch(err => setError(errorText(err)));
+  }, [apiGet]);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const flow = useChangeFlow(coreApi, refresh);
+
+  const shown = useMemo(() => {
+    if (!data) return [];
+    const f = filter.trim().toLowerCase();
+    return data.slurmUsers.filter(u => !f || u.name.toLowerCase().includes(f)
+      || u.accounts.some(a => a.account.toLowerCase().includes(f))
+      || (u.mff && (u.mff.email || '').toLowerCase().includes(f)));
+  }, [data, filter]);
+
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm users.</p>;
+  if (error) return <p className={styles.errorBanner}>{error}</p>;
+  if (!data) return <p className={styles.loading}>Loading...</p>;
+
+  function submitForm(url, body, title) {
+    setForm(null);
+    flow.propose(url, body, title);
+  }
+
+  const blockedCount = data.slurmUsers.filter(u => u.blocked).length;
+
+  return (
+    <div>
+      {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
+      {flow.dialog}
+      {form && form.type === 'add' && (
+        <AddToAccountForm user={form.user} lockUser={!!form.user} accounts={data.accounts} onCancel={() => setForm(null)}
+          onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body, 'Add user to account')} />
+      )}
+      {form && form.type === 'default' && (
+        <DefaultAccountForm user={form.user} onCancel={() => setForm(null)}
+          onSubmit={body => submitForm('/slurm/admin/users/default-account', body, 'Change default account')} />
+      )}
+      {form && form.type === 'pick' && (
+        <PickAccountForm user={form.user} onCancel={() => setForm(null)} onPick={account => setForm({ type: 'limits', user: form.user, account })} />
+      )}
+      {form && form.type === 'limits' && (
+        <LimitsForm
+          title={`Limits and QOS of ${form.user.name} in ${form.account}`}
+          initial={form.user.accounts.find(a => a.account === form.account && !a.partition)}
+          qosOptions={data.qos}
+          onCancel={() => setForm(null)}
+          onSubmit={payload => submitForm('/slurm/admin/users/limits', { user: form.user.name, account: form.account, ...payload }, 'Change limits / QOS')}
+        />
+      )}
+
+      <div className={styles.statsRow}>
+        <div className={styles.statTile}><strong>{data.slurmUsers.length}</strong><br />Slurm users</div>
+        <div className={styles.statTile}><strong>{data.mffAvailable ? data.mffWithoutSlurm.length : '?'}</strong><br />MFF users without Slurm</div>
+        <div className={styles.statTile}><strong>{data.mffAvailable ? data.slurmWithoutMff.length : '?'}</strong><br />Slurm users without MFF</div>
+        <div className={styles.statTile}><strong>{data.withoutAssociation.length}</strong><br />without any account</div>
+        <div className={styles.statTile}><strong>{blockedCount}</strong><br />blocked</div>
+      </div>
+
+      {data.mffError && <p className={styles.warningBanner}>Could not read MFF users, so the cross-check is unavailable: {data.mffError}</p>}
+
+      {data.mffAvailable && data.mffWithoutSlurm.length > 0 && (
+        <div className={styles.section}>
+          <div className={styles.tabHeader}><h4>MFF users with no Slurm user</h4></div>
+          <p className={styles.metaText}>
+            These people can log in to the app but cannot submit jobs: Slurm refuses them with
+            "MFF user '...' is not a Slurm user". The MFF user name is used as the Slurm (Linux) user name.
+          </p>
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead><tr><th>MFF user</th><th>Name</th><th>Email</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                {data.mffWithoutSlurm.map(u => (
+                  <tr key={u.id}>
+                    <td>{u.username}</td><td>{u.name}</td><td>{u.email}</td><td>{u.status}</td>
+                    <td><button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <div className={styles.section}>
+        <div className={styles.tabHeader}>
+          <h4>Slurm users</h4>
+          <div>
+            <input className={styles.filterInput} placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
+            <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: '' })}>Add user...</button>
+            <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
+          </div>
+        </div>
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr><th>User</th><th>MFF</th><th>Default account</th><th>Accounts and limits</th><th>QOS</th><th>Admin level</th><th>State</th><th></th></tr>
+            </thead>
+            <tbody>
+              {shown.map(u => (
+                <tr key={u.name}>
+                  <td>{u.name}</td>
+                  <td>
+                    {u.mff === undefined ? '?' : u.mff
+                      ? <span title={u.mff.email}>{u.mff.status || 'yes'}</span>
+                      : <span className={`${styles.chip} ${styles.chipWarning}`}>no MFF user</span>}
+                  </td>
+                  <td>{u.defaultAccount}</td>
+                  <td>
+                    {u.accounts.length === 0 && <span className={`${styles.chip} ${styles.chipRed}`}>no association</span>}
+                    {u.accounts.map(a => (
+                      <div key={`${a.account}/${a.partition}`}>
+                        <strong>{a.account}</strong>{a.partition ? ` [${a.partition}]` : ''}{a.isDefault ? ' (default)' : ''}
+                        {limitSummary(a) && <span className={styles.mutedText}> - {limitSummary(a)}</span>}
+                      </div>
+                    ))}
+                  </td>
+                  <td>{[...new Set(u.accounts.flatMap(a => a.qos))].join(', ')}</td>
+                  <td>{u.adminLevel}</td>
+                  <td>{u.blocked ? <span className={`${styles.chip} ${styles.chipRed}`}>blocked</span> : <span className={`${styles.chip} ${styles.chipGreen}`}>active</span>}</td>
+                  <td>
+                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: u.name })}>Add to account</button>
+                    <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => setForm({ type: 'default', user: u })}>Default</button>
+                    <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => setForm({ type: 'pick', user: u })}>Limits</button>
+                    {u.blocked
+                      ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/users/unblock', { user: u.name }, 'Unblock user')}>Unblock</button>
+                      : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0} onClick={() => flow.propose('/slurm/admin/users/block', { user: u.name }, 'Block user')}>Block</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {data.mffAvailable && data.slurmWithoutMff.length > 0 && (
+          <p className={styles.metaText}>Slurm users with no MFF user: {data.slurmWithoutMff.join(', ')}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default UsersTab;

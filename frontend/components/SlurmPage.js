@@ -1,5 +1,6 @@
-// The one and only module UI - a tab shell around 4 tabs (plus an
-// admin-only Page Access tab), registered as a single Dashboard tab with
+// The one and only module UI - a tab shell around 4 tabs (plus the
+// admin-only Users, Accounts, Runtime, Config, Audit, Page Access and Job
+// Profiles tabs), registered as a single Dashboard tab with
 // sidebarEntry: true (frontend/index.js) - the sidebar button and the
 // Dashboard tab are the same registration, so this always renders inside
 // Dashboard's own content wrapper (which already applies padding: 20px -
@@ -20,6 +21,11 @@ import StatsTab from './tabs/StatsTab';
 import PartitionsTab from './tabs/PartitionsTab';
 import PageAccessTab from './PageAccessTab';
 import JobProfilesTab from './JobProfilesTab';
+import UsersTab from './tabs/UsersTab';
+import AccountsTab from './tabs/AccountsTab';
+import RuntimeTab from './tabs/RuntimeTab';
+import ConfigTab from './tabs/ConfigTab';
+import AuditTab from './tabs/AuditTab';
 import styles from '../styles/Slurm.module.css';
 
 const TABS = [
@@ -79,7 +85,20 @@ function SlurmPage({ coreApi }) {
   const visibleTabs = TABS.filter(
     tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
   );
-  if (isAdmin) visibleTabs.push({ key: 'page-access', label: 'Page Access' }, { key: 'job-profiles', label: 'Job Profiles' });
+  // Admin-only tabs: never governed by Page Access (a role grant can't
+  // hand out Slurm write power) - the backend routes behind them also
+  // require the administrator role.
+  if (isAdmin) {
+    visibleTabs.push(
+      { key: 'users', label: 'Users' },
+      { key: 'accounts', label: 'Accounts' },
+      { key: 'runtime', label: 'Runtime' },
+      { key: 'config', label: 'Config' },
+      { key: 'audit', label: 'Audit' },
+      { key: 'page-access', label: 'Page Access' },
+      { key: 'job-profiles', label: 'Job Profiles' }
+    );
+  }
 
   const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
 
@@ -128,6 +147,11 @@ function SlurmPage({ coreApi }) {
               refresh={refresh}
             />
           )}
+          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
         </>
