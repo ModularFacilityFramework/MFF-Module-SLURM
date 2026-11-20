@@ -281,6 +281,7 @@
 .stepFailed { color: #dc3545; }
 .stepMuted { color: #888; }
 .recoverReason { margin-top: 6px; padding: 6px 8px; border: 1px solid #dc3545; border-radius: 4px; color: #842029; background: #f8d7da; font-size: 12px; white-space: pre-wrap; }
+.recoverSetup { margin-top: 6px; padding: 6px 8px; border: 1px solid #ffc107; border-radius: 4px; color: #664d03; background: #fff3cd; font-size: 12px; white-space: pre-wrap; }
 .recoverLog { max-height: 220px; overflow: auto; font-family: monospace; font-size: 11px; background: #f6f8fa; padding: 6px; border-radius: 4px; white-space: pre-wrap; }
 
 .metaText {

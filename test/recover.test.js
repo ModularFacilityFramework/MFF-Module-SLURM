@@ -86,6 +86,7 @@ function makeSim(over = {}) {
     },
     sleep: async ms => { sim.t += ms; },
     now: () => sim.t,
+    keyReadable: () => true,
     tcpCheck: async () => sim.port
   };
   return sim;
@@ -164,11 +165,23 @@ test('no SSH key configured: only the Slurm resume is attempted and the UI is to
   config.sshKeyPath = null;
   const sim = makeSim({ baseState: 'DOWN', slurmd: 'active' });
   const r = await run(sim);
-  assert.strictEqual(stepOf(r, 'ssh').status, 'skipped');
+  assert.strictEqual(stepOf(r, 'ssh').status, 'failed');
   assert.match(stepOf(r, 'ssh').detail, /SLURM_SSH_KEY_PATH is not set/);
+  assert.match(stepOf(r, 'ssh').detail, /MODULE_SLURM_SLURM_SSH_KEY_PATH=.*App_backend\/\.env|App_backend\/\.env.*MODULE_SLURM_SLURM_SSH_KEY_PATH/);
+  assert.strictEqual(r.setup.code, 'no_key');
+  assert.match(r.setup.message, /restart the backend/);
   assert.strictEqual(sim.calls.length, 0, 'no ssh call at all');
   assert.strictEqual(sim.resumed, 1);
   assert.strictEqual(r.recovered, true);
+});
+
+test('SSH key file missing or unreadable is reported as a setup problem, not as a half-run', async () => {
+  const sim = makeSim({ baseState: 'DOWN', slurmd: 'active' });
+  sim.deps.keyReadable = () => false;
+  const r = await run(sim);
+  assert.strictEqual(r.setup.code, 'key_unreadable');
+  assert.match(stepOf(r, 'ssh').detail, /does not exist or the backend's OS user cannot read it/);
+  assert.strictEqual(sim.calls.length, 0);
 });
 
 test('a healthy node with everything in place is left alone', async () => {
@@ -296,5 +309,17 @@ test('routes: admin only, unknown node and unknown run are clean errors', async 
     assert.strictEqual(unknown.status, 400);
     assert.match(unknown.body.message, /unknown node 'ghost'/);
     assert.strictEqual((await call('GET', '/nodes/n3/recover/doesnotexist')).status, 404);
+  });
+});
+
+test('routes: Restart node without SSH set up says exactly what to configure', async () => {
+  await withServer(async () => {
+    current = { id: 1, username: 'root-admin', roles: ['administrator'] };
+    const res = await call('POST', '/restart/node/n1');
+    assert.strictEqual(res.status, 400);
+    assert.match(res.body.message, /SLURM_SSH_KEY_PATH is not set/);
+    assert.match(res.body.message, /App_backend\/\.env/);
+    assert.match(res.body.message, /MODULE_SLURM_SLURM_SSH_KEY_PATH/);
+    assert.match(res.body.message, /restart the backend/);
   });
 });

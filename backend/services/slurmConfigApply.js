@@ -27,6 +27,7 @@ const parser = require('./slurmConfigParser');
 const slurmCli = require('./slurmCli');
 const { runFile, runAdmin } = require('./slurmExec');
 const { sshExec } = require('./sshExec');
+const { sshProblem } = require('./sshSetup');
 
 const MAX_PARALLEL = 5;
 const FILE_RE = /^[A-Za-z0-9_.-]{1,64}\.conf$/;
@@ -68,8 +69,8 @@ function remoteCommand(template, file) {
 }
 
 function requireSsh() {
-  if (!config.sshKeyPath) throw new ConfigError('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM_slurm-config.md', 503);
-  if (!config.controllerHost) throw new ConfigError('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM_slurm-config.md', 503);
+  const problem = sshProblem({ needController: true });
+  if (problem) throw new ConfigError(problem.message, 503);
 }
 
 async function readRemote(d, host, file) {

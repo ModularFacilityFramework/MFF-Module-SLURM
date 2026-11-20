@@ -29,6 +29,7 @@ const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const configApply = require('./slurmConfigApply');
 const { sshExec } = require('./sshExec');
+const { sshProblem } = require('./sshSetup');
 
 const NODE_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const MAX_KEPT_RUNS = 30;
@@ -93,6 +94,7 @@ function snapshot(run) {
     after: run.after || null,
     recovered: run.recovered === true,
     failureReason: run.failureReason || '',
+    setup: run.setup || null,
     steps: run.steps.map(s => ({ id: s.id, title: s.title, status: s.status, detail: s.detail })),
     logs: run.logs
   };
@@ -109,7 +111,8 @@ function trimRuns() {
 async function executeRecovery(run, d) {
   const node = run.node;
   const ctx = { sshOk: false, mungeRestarted: false, configPushed: false, slurmdFailed: false, acted: false, causes: [] };
-  const hasSsh = !!config.sshKeyPath;
+  const setupProblem = sshProblem({ checkFile: true, readable: d.keyReadable });
+  const hasSsh = !setupProblem;
 
   function begin(id, title) {
     const s = { id, title, status: 'running', detail: '' };
@@ -144,7 +147,8 @@ async function executeRecovery(run, d) {
   {
     const s = begin('ssh', 'Reach the node over SSH');
     if (!hasSsh) {
-      end(s, 'skipped', 'SLURM_SSH_KEY_PATH is not set, so nothing on the node can be checked or restarted; only the Slurm resume below is possible');
+      run.setup = { code: setupProblem.code, message: setupProblem.message };
+      end(s, 'failed', `${setupProblem.message}\nUntil that is done only the Slurm resume below is possible - munge, config and slurmd on the node cannot be checked or restarted.`, setupProblem.message);
     } else {
       const res = await ssh(node, 'echo mff-ok', { timeout: 20000 });
       if (res.success && /mff-ok/.test(res.stdout)) {

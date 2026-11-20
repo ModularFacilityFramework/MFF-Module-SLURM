@@ -117,6 +117,12 @@ function NodeRecovery({ coreApi, node, onChanged }) {
         )}
       </div>
 
+      {run && run.setup && (
+        <div className={styles.recoverSetup}>
+          <strong>Setup needed before this can fully work:</strong>
+          {`\n${run.setup.message}`}
+        </div>
+      )}
       {run && (
         <ul className={styles.recoverSteps}>
           {run.steps.map(step => {

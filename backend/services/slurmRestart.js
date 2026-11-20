@@ -8,14 +8,14 @@
 const config = require('../config/slurmConfig');
 const { sshExec } = require('./sshExec');
 const slurmCli = require('./slurmCli');
+const { sshProblem } = require('./sshSetup');
 const { getNodes } = slurmCli;
 
 const MAX_PARALLEL_RESTARTS = 5;
 
 function requireSshConfig() {
-  if (!config.sshKeyPath) {
-    throw new Error('SLURM_SSH_KEY_PATH is not set - see docs/MFF-Module-SLURM_slurm-config.md');
-  }
+  const problem = sshProblem({ checkFile: true });
+  if (problem) throw new Error(problem.message);
 }
 
 async function restartInBatches(hosts, command) {
@@ -46,9 +46,8 @@ async function restartAllNodes() {
 
 async function restartMaster() {
   requireSshConfig();
-  if (!config.controllerHost) {
-    throw new Error('SLURM_CONTROLLER_HOST is not set - see docs/MFF-Module-SLURM_slurm-config.md');
-  }
+  const problem = sshProblem({ needController: true });
+  if (problem) throw new Error(problem.message);
   return sshExec(config.controllerHost, config.restartMasterCmd);
 }
 
