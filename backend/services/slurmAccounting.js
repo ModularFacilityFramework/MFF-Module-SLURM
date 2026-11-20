@@ -283,7 +283,19 @@ async function requireUnixAccount(name) {
   }
 }
 
-async function planAddUserToAccount({ user, account, makeDefault }) {
+// gpuQuota (optional, whole number >= 0) is the user's GrpTRES gres/gpu limit
+// in that account, set in the same sacctmgr command that creates the
+// association.
+function gpuQuotaValue(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  if (typeof value === 'boolean' || !Number.isInteger(n) || n < 0 || n > 100000) {
+    throw new V.ValidationError('GPU quota must be a whole number of GPUs (0 or more)');
+  }
+  return n;
+}
+
+async function planAddUserToAccount({ user, account, makeDefault, gpuQuota }) {
   const u = V.name(user, 'user').toLowerCase();
   const acct = V.name(account, 'account');
   const [assocs, accounts, users] = await Promise.all([getAssociations(), getAccounts(), getUsers()]);
@@ -291,14 +303,18 @@ async function planAddUserToAccount({ user, account, makeDefault }) {
   const existingUser = users.find(x => x.name.toLowerCase() === u);
   const existing = findUserAssoc(assocs, u, acct);
   if (!existingUser) await requireUnixAccount(u);
-  if (existing && !makeDefault) throw new V.ValidationError(`'${u}' already belongs to account '${acct}'`);
+  const quota = gpuQuotaValue(gpuQuota);
+  if (existing && !makeDefault && quota === null) throw new V.ValidationError(`'${u}' already belongs to account '${acct}'`);
   const commands = [];
-  if (!existing) commands.push(cmd('add', 'user', u, `Account=${acct}`));
+  if (!existing) commands.push(cmd('add', 'user', u, `Account=${acct}`, ...(quota !== null ? [`GrpTRES=gres/gpu=${quota}`] : [])));
+  else if (quota !== null) commands.push(cmd('modify', 'user', 'where', `name=${u}`, `account=${acct}`, 'set', `GrpTRES=gres/gpu=${quota}`));
   // A brand-new Slurm user gets their first account as default
   // automatically; for an existing user it only changes on request.
   if (makeDefault) commands.push(cmd('modify', 'user', 'where', `name=${u}`, 'set', `DefaultAccount=${acct}`));
+  const gpus = quota === null ? '' : ` with a quota of ${quota} GPU${quota === 1 ? '' : 's'}`;
   const parts = [];
-  if (!existing) parts.push(existingUser ? `Add Slurm user '${u}' to account '${acct}'` : `Create Slurm user '${u}' in account '${acct}'`);
+  if (!existing) parts.push(`${existingUser ? 'Add Slurm user' : 'Create Slurm user'} '${u}' in account '${acct}'${gpus}`);
+  else if (quota !== null) parts.push(`Set the GPU quota of '${u}' in account '${acct}' to ${quota}`);
   if (makeDefault) parts.push(`make '${acct}' their default account`);
   return {
     action: 'user_add_to_account',

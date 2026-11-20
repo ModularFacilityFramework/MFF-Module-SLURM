@@ -17,7 +17,7 @@ const TRES_FIELDS = [
 
 const show = v => (v === null || v === undefined ? '' : String(v));
 
-function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel }) {
+function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error }) {
   const [values, setValues] = useState({
     grpTres: show(initial.grpTres), maxTres: show(initial.maxTres),
     maxJobs: show(initial.maxJobs), maxSubmitJobs: show(initial.maxSubmitJobs), grpJobs: show(initial.grpJobs)
@@ -58,7 +58,7 @@ function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel }) {
   }
 
   return (
-    <FormModal title={title} onSubmit={submit} onCancel={onCancel}>
+    <FormModal title={title} onSubmit={submit} onCancel={onCancel} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
       {problem && <p className={styles.warningBanner}>{problem}</p>}
       <div className={styles.formGrid}>
         {TRES_FIELDS.map(([key, label]) => (

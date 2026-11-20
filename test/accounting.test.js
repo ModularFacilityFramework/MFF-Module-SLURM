@@ -80,6 +80,15 @@ test('add user: exact commands, duplicates and unknown accounts refused', async 
   await assert.rejects(acc.planAddUserToAccount({ user: 'dave; x', account: 'labA' }), V.ValidationError);
   // a mistyped name with no Unix account must not become a Slurm user
   await assert.rejects(acc.planAddUserToAccount({ user: 'ghostly', account: 'labA' }), /no Unix account on this host/);
+  // GPU quota is set in the same add command (one command, one sacctmgr call)
+  const q = await acc.planAddUserToAccount({ user: 'dave', account: 'labA', gpuQuota: 4 });
+  assert.deepStrictEqual(q.commands.map(c => c.args), [['-i', 'add', 'user', 'dave', 'Account=labA', 'GrpTRES=gres/gpu=4']]);
+  assert.match(q.summary, /Create Slurm user 'dave' in account 'labA' with a quota of 4 GPUs/);
+  assert.deepStrictEqual((await acc.planAddUserToAccount({ user: 'dave', account: 'labA', gpuQuota: '0' })).commands[0].args.slice(-1), ['GrpTRES=gres/gpu=0']);
+  for (const bad of [-1, 1.5, 'lots', true]) await assert.rejects(acc.planAddUserToAccount({ user: 'dave', account: 'labA', gpuQuota: bad }), /GPU quota/);
+  // an existing member can have just their quota changed
+  const requota = await acc.planAddUserToAccount({ user: 'alice', account: 'labA', gpuQuota: 2 });
+  assert.deepStrictEqual(requota.commands[0].args, ['-i', 'modify', 'user', 'where', 'name=alice', 'account=labA', 'set', 'GrpTRES=gres/gpu=2']);
   // existing user into a second account, not default
   const second = await acc.planAddUserToAccount({ user: 'carol', account: 'labB' });
   assert.deepStrictEqual(second.commands.map(c => c.args), [['-i', 'add', 'user', 'carol', 'Account=labB']]);

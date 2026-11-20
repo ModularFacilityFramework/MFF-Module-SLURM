@@ -7,6 +7,7 @@ import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
 import LimitsForm from '../admin/LimitsForm';
 import useChangeFlow from '../admin/useChangeFlow';
+import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/ConfirmChange';
 
 function limitSummary(a) {
@@ -19,33 +20,35 @@ function limitSummary(a) {
   return parts.join(', ');
 }
 
-function AddToAccountForm({ user, accounts, onSubmit, onCancel, lockUser }) {
+// One simple form: who, which account, how many GPUs. One button does it all.
+function AddToAccountForm({ user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
   const [name, setName] = useState(user || '');
-  const [account, setAccount] = useState(accounts[0] || '');
-  const [makeDefault, setMakeDefault] = useState(false);
+  const [account, setAccount] = useState(defaultAccount || accounts[0] || '');
+  const [gpus, setGpus] = useState('1');
+  const validGpus = /^\d+$/.test(gpus.trim());
   return (
-    <FormModal title="Add user to a Slurm account" submitDisabled={!name || !account}
-      onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, makeDefault })} onCancel={onCancel}>
+    <FormModal title="Add user to Slurm" submitLabel="Add user" busyLabel="Adding..." busy={busy} error={error}
+      submitDisabled={!name.trim() || !account || !validGpus}
+      onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, gpuQuota: Number(gpus) })} onCancel={onCancel}>
       <div className={styles.formGrid}>
-        <label htmlFor="add-user">Linux / MFF user name</label>
+        <label htmlFor="add-user">User name</label>
         <input id="add-user" className={styles.inputWide} value={name} disabled={lockUser} onChange={e => setName(e.target.value)} />
         <label htmlFor="add-account">Account</label>
         <select id="add-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
           {accounts.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
-        <label htmlFor="add-default">Make it the default account</label>
-        <input id="add-default" type="checkbox" checked={makeDefault} onChange={e => setMakeDefault(e.target.checked)} />
+        <label htmlFor="add-gpus">GPU quota (number of GPUs)</label>
+        <input id="add-gpus" className={styles.inputWide} type="number" min="0" step="1" value={gpus} onChange={e => setGpus(e.target.value)} />
       </div>
-      <p className={styles.mutedText}>A brand-new Slurm user gets their first account as default automatically.</p>
     </FormModal>
   );
 }
 
-function DefaultAccountForm({ user, onSubmit, onCancel }) {
+function DefaultAccountForm({ user, onSubmit, onCancel, busy, error }) {
   const mine = [...new Set(user.accounts.map(a => a.account))];
   const [account, setAccount] = useState(mine.find(a => a !== user.defaultAccount) || mine[0] || '');
   return (
-    <FormModal title={`Default account of ${user.name}`} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
+    <FormModal title={`Default account of ${user.name}`} submitLabel="Save" busyLabel="Saving..." busy={busy} error={error} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
       <div className={styles.formGrid}>
         <label htmlFor="def-account">Default account</label>
         <select id="def-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
@@ -87,6 +90,7 @@ function UsersTab({ coreApi, isAdmin }) {
   useEffect(() => { refresh(); }, [refresh]);
 
   const flow = useChangeFlow(coreApi, refresh);
+  const direct = useDirectAction(coreApi, refresh);
 
   const shown = useMemo(() => {
     if (!data) return [];
@@ -100,10 +104,17 @@ function UsersTab({ coreApi, isAdmin }) {
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 
-  function submitForm(url, body, title) {
-    setForm(null);
-    flow.propose(url, body, title);
+  // Add / default account / limits change things straight away: the form
+  // closes on success (banner shows the result), stays open with the error otherwise.
+  function submitForm(url, body) {
+    direct.run(url, body).then(ok => { if (ok) setForm(null); });
   }
+  const closeForm = () => { setForm(null); direct.clearError(); };
+
+  // Most common default account = the sensible pre-selection for a new user.
+  const counts = {};
+  data.slurmUsers.forEach(u => { if (u.defaultAccount) counts[u.defaultAccount] = (counts[u.defaultAccount] || 0) + 1; });
+  const commonAccount = Object.keys(counts).sort((x, y) => counts[y] - counts[x])[0] || data.accounts[0] || '';
 
   const blockedCount = data.slurmUsers.filter(u => u.blocked).length;
 
@@ -111,13 +122,15 @@ function UsersTab({ coreApi, isAdmin }) {
     <div>
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
       {flow.dialog}
+      {direct.notice}
       {form && form.type === 'add' && (
-        <AddToAccountForm user={form.user} lockUser={!!form.user} accounts={data.accounts} onCancel={() => setForm(null)}
-          onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body, 'Add user to account')} />
+        <AddToAccountForm user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
+          busy={direct.busy} error={direct.error} onCancel={closeForm}
+          onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body)} />
       )}
       {form && form.type === 'default' && (
-        <DefaultAccountForm user={form.user} onCancel={() => setForm(null)}
-          onSubmit={body => submitForm('/slurm/admin/users/default-account', body, 'Change default account')} />
+        <DefaultAccountForm user={form.user} busy={direct.busy} error={direct.error} onCancel={closeForm}
+          onSubmit={body => submitForm('/slurm/admin/users/default-account', body)} />
       )}
       {form && form.type === 'pick' && (
         <PickAccountForm user={form.user} onCancel={() => setForm(null)} onPick={account => setForm({ type: 'limits', user: form.user, account })} />
@@ -127,8 +140,9 @@ function UsersTab({ coreApi, isAdmin }) {
           title={`Limits and QOS of ${form.user.name} in ${form.account}`}
           initial={form.user.accounts.find(a => a.account === form.account && !a.partition)}
           qosOptions={data.qos}
-          onCancel={() => setForm(null)}
-          onSubmit={payload => submitForm('/slurm/admin/users/limits', { user: form.user.name, account: form.account, ...payload }, 'Change limits / QOS')}
+          onCancel={closeForm}
+          submitLabel="Save" busyLabel="Saving..." busy={direct.busy} error={direct.error}
+          onSubmit={payload => submitForm('/slurm/admin/users/limits', { user: form.user.name, account: form.account, ...payload })}
         />
       )}
 

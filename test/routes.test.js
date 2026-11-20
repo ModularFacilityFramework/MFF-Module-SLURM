@@ -161,6 +161,24 @@ test('invalid input is a 400 and never reaches sacctmgr', async () => {
   assert.strictEqual(pool.tables.slurm_admin_audit.length, 0);
 });
 
+test('add user with a GPU quota: one request, one sacctmgr command, one audit row', async () => {
+  current = { id: 1, username: 'root-admin', roles: ['administrator'] };
+  const res = await call('POST', '/admin/users/add-to-account', { user: 'dave', account: 'labA', gpuQuota: 4 });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.strictEqual(res.body.success, true);
+  assert.match(res.body.plan.summary, /'dave'.*'labA'.*4 GPUs/);
+  const writes = stubs.calls().filter(c => /add\|user|add user/.test(c));
+  assert.strictEqual(writes.length, 1, stubs.calls().join('\n'));
+  assert.match(writes[0], /GrpTRES=gres\/gpu=4/);
+  assert.strictEqual(pool.tables.slurm_admin_audit.length, 1);
+  assert.strictEqual(pool.tables.slurm_admin_audit[0][5], true);
+  assert.strictEqual(pool.tables.slurm_admin_audit[0][8], 'root-admin');
+  // a refusal is reported with its message and is not a half-done change
+  const bad = await call('POST', '/admin/users/add-to-account', { user: 'dave', account: 'labA', gpuQuota: -3 });
+  assert.strictEqual(bad.status, 400);
+  assert.match(bad.body.message, /GPU quota/);
+});
+
 test('block then unblock through the routes stores and restores state', async () => {
   current = { id: 1, username: 'root-admin', roles: ['administrator'] };
   assert.strictEqual((await call('POST', '/admin/users/block', { user: 'alice' })).status, 200);
