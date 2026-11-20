@@ -231,7 +231,7 @@ async function getGpuPartitions(pool) {
 // Clears a DOWN/DRAIN/UNKNOWN node back into service - a normal
 // control-plane update, still no SSH/daemon restart involved. Node name is
 // validated against the live node list by the caller
-// (slurmRestart.recoverNode) before this runs.
+// (slurmRecover.startRecovery) before this runs.
 //
 // Unlike reads (sinfo/squeue/scontrol show), this is a Slurm *write* -
 // Slurm enforces its own operator/admin authorization for it, independent

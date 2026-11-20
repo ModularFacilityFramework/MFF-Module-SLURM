@@ -6,6 +6,8 @@ const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmRestart = require('../services/slurmRestart');
 const slurmLogs = require('../services/slurmLogs');
+const slurmRecover = require('../services/slurmRecover');
+const { logAdmin } = require('../services/slurmAudit');
 
 // Whitelisted, never interpolated from anything other than this table, so
 // there's no SQL-injection surface even though granularity comes from a
@@ -151,24 +153,37 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // POST /api/slurm/nodes/:nodeName/recover - stage 1 of node recovery
-  // (scontrol resume, no SSH needed) - see backend/services/slurmRestart.js
+  // POST /api/slurm/nodes/:nodeName/recover - starts the multi-step node
+  // recovery (SSH checks of munge/config/slurmd, restart or start what is
+  // down, resume, wait) in the background and returns the run at once; the
+  // UI polls GET .../recover/:runId for each step's result. See
+  // backend/services/slurmRecover.js. The finished run is written to the
+  // Audit tab (slurm_admin_audit).
   router.post('/nodes/:nodeName/recover', coreApi.authenticateToken, admin, async (req, res) => {
     const { nodeName } = req.params;
     try {
-      const result = await slurmRestart.recoverNode(nodeName);
-      await logRestart(coreApi.pool, {
-        action: 'node_resume',
-        target: nodeName,
+      const { run, alreadyRunning } = await slurmRecover.startRecovery(nodeName, {
         user: req.user,
-        success: result.recovered,
-        detail: `${result.before.state} -> ${result.after.state} (command: ${result.commandSuccess ? 'ok' : 'failed'} - ${result.commandDetail})`
+        onFinish: finished => logAdmin(coreApi.pool, {
+          category: 'runtime', action: 'node_recover', target: finished.node,
+          commands: finished.steps.map(s => `${s.status.toUpperCase()} ${s.title}: ${s.detail}`),
+          before: { before: finished.before, configBackups: finished.configBackups },
+          success: finished.recovered,
+          detail: `${finished.before.state} -> ${finished.after ? finished.after.state : 'unknown'}${finished.recovered ? ' (recovered)' : `: ${finished.failureReason}`}`,
+          user: finished.user || req.user
+        })
       });
-      res.json(result);
+      res.status(202).json({ ...slurmRecover.snapshot(run), alreadyRunning });
     } catch (err) {
-      await logRestart(coreApi.pool, { action: 'node_resume', target: nodeName, user: req.user, success: false, detail: err.message });
       res.status(400).json({ error: 'Failed to recover node', message: err.message });
     }
+  });
+
+  // GET /api/slurm/nodes/:nodeName/recover/:runId - the run so far
+  router.get('/nodes/:nodeName/recover/:runId', coreApi.authenticateToken, admin, (req, res) => {
+    const run = slurmRecover.getRun(req.params.nodeName, req.params.runId);
+    if (!run) return res.status(404).json({ error: 'Unknown recovery run', message: 'No such recovery run (the backend may have restarted) - click Recover again' });
+    res.json(slurmRecover.snapshot(run));
   });
 
   // POST /api/slurm/restart/node/:nodeName - restart slurmd on one node
