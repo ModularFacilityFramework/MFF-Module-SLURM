@@ -119,3 +119,32 @@ test('GPU capacity for finance: totals from the nodes, any finance role, no Slur
   assert.strictEqual(down.status, 502);
   assert.strictEqual(down.body.success, false);
 });
+
+test('GPU capacity is a manifest publicRoute (no slurm module grant needed) but still refuses anonymous callers', async () => {
+  const manifest = require('../module.manifest.json');
+  assert.ok(manifest.publicRoutes.some(r => r.method === 'GET' && r.path === '/external/gpu-capacity'),
+    'core lets the route past the module access gate only if it is listed');
+  assert.deepStrictEqual(manifest.publicRoutes.map(r => r.path), ['/external/gpu-capacity'], 'nothing else is made public');
+  // A strict authenticateToken like core's: 401 without a valid bearer token.
+  const coreApi = {
+    pool: fakePool(),
+    authenticateToken: (req, res, next) => {
+      if (req.headers.authorization === 'Bearer good') { req.user = { id: 9, username: 'fin', roles: ['facility_staff'] }; return next(); }
+      return res.status(401).json({ error: 'unauthorized' });
+    },
+    checkRole: roles => (req, res, next) => (roles.some(r => (req.user.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' }))
+  };
+  const app = express();
+  app.use('/external', require('../backend/routes/slurmApiRoutes')(coreApi));
+  const srv = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}/external/gpu-capacity`;
+    assert.strictEqual((await fetch(url)).status, 401, 'no token');
+    assert.strictEqual((await fetch(url, { headers: { Authorization: 'Bearer bad' } })).status, 401, 'bad token');
+    fs.writeFileSync(path.join(stubs.dir, 'scontrol-node.json'), JSON.stringify({ nodes: [{ name: 'g1', state: ['IDLE'], partitions: ['gpu'], gres: 'gpu:a:2', gres_used: '' }] }));
+    config.scontrolBin = stubs.scontrol || config.scontrolBin;
+    const ok = await fetch(url, { headers: { Authorization: 'Bearer good' } });
+    assert.strictEqual(ok.status, 200, 'a valid finance user gets through');
+    assert.strictEqual((await ok.json()).totalGpus, 2);
+  } finally { srv.close(); }
+});
