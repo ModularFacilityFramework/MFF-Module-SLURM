@@ -256,6 +256,18 @@ test("sync asks finance for today's date and accepts its full answer (extra fiel
   assert.strictEqual(res.view.unassigned.length, 1);
 });
 
+test('finance placeholder names (groupNameKnown false) are not names: shown as group N, never matched', () => {
+  const parsed = A.parseLines({ lines: [
+    { id: 1, groupId: 3, groupName: 'Group #3', groupNameKnown: false, gpus: 2, startDate: '2026-08-01', endDate: null, label: null },
+    { id: 2, groupId: 4, groupName: 'labA', groupNameKnown: true, gpus: 1, startDate: '2026-08-01', endDate: null, label: null }
+  ] });
+  assert.deepStrictEqual(parsed.lines.map(l => l.groupName), ['', 'labA']);
+  const v = A.computeView({ ...parsed, mappings: [], accounts: [{ name: 'Group #3', grpTres: '' }, { name: 'labA', grpTres: '' }], today: TODAY });
+  assert.strictEqual(v.groups.find(g => g.groupId === 3).status, 'unmapped');
+  assert.strictEqual(v.groups.find(g => g.groupId === 3).groupName, 'group 3');
+  assert.strictEqual(v.groups.find(g => g.groupId === 4).account, 'labA');
+});
+
 test("finance's own group totals must agree with ours, else that account is not touched", async () => {
   const data = {
     schema: 1, date: TODAY,
