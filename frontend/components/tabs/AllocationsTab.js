@@ -27,7 +27,8 @@ function GroupRow({ g, accountNames, onMap, busy }) {
       <tr>
         <td>
           <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => setOpen(o => !o)} aria-label={`lines of ${g.groupName}`}>{open ? '-' : '+'}</button>{' '}
-          {g.groupName}
+          {g.groupName}{!g.nameKnown && <span className={styles.mutedText}> (name not known yet)</span>}
+          {g.datesAssumed && <span className={`${styles.chip} ${styles.chipWarning}`} title="Some lines have no real dates in finance; they are read as their whole financial year. Correct them in finance.">dates assumed</span>}
         </td>
         <td>
           <select aria-label={`Slurm account for ${g.groupName}`} className={styles.input} disabled={busy} value={value}
@@ -53,7 +54,7 @@ function GroupRow({ g, accountNames, onMap, busy }) {
                   {g.lines.map(l => (
                     <tr key={l.id}>
                       <td>#{l.id}</td><td>{l.gpus}</td><td>{l.startDate}</td><td>{l.endDate || 'open'}</td>
-                      <td>{LINE_STATE[l.state]}</td><td>{l.label}</td>
+                      <td>{LINE_STATE[l.state]}</td><td>{l.label}{l.datesAssumed ? ' (dates assumed - correct in finance)' : ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -105,7 +106,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
 
   const mapGroup = (g, value) => act(async () => {
     await apiPost('/slurm/admin/allocations/mapping', {
-      groupId: g.groupId, groupName: g.groupName,
+      groupId: g.groupId, groupName: g.nameKnown ? g.groupName : '',
       account: value === '__auto' || value === '__ignore' ? null : value,
       ignored: value === '__ignore'
     });

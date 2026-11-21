@@ -76,13 +76,23 @@ function parseLines(data) {
       gpus: why.length ? null : gpus,
       startDate: raw ? raw.startDate : null,
       endDate: raw && raw.endDate ? raw.endDate : null,
-      label: raw && typeof raw.label === 'string' ? raw.label.slice(0, 200) : ''
+      label: raw && typeof raw.label === 'string' ? raw.label.slice(0, 200) : '',
+      datesAssumed: !!(raw && raw.datesAssumed === true)
     };
     if (groupId === null) { unassigned.push({ id, reason: 'no core group', gpus: raw ? raw.gpus : null }); continue; }
     if (why.length) { problems.push({ id, groupId, groupName: line.groupName, reason: why.join('; ') }); continue; }
     lines.push(line);
   }
-  return { lines, problems, unassigned };
+  // finance also totals each group for the date it was asked about; kept to
+  // cross-check our own arithmetic (see computeView).
+  const financeTotals = {};
+  if (Array.isArray(data.groups)) {
+    for (const g of data.groups) {
+      if (g && Number.isInteger(g.groupId) && g.groupId > 0 && Number.isInteger(g.activeGpus)) financeTotals[g.groupId] = g.activeGpus;
+    }
+  }
+  const financeDate = typeof data.date === 'string' ? data.date : null;
+  return { lines, problems, unassigned, financeTotals, financeDate };
 }
 
 function activeOn(line, day) {
@@ -135,7 +145,7 @@ function grpTresWithGpu(grpTres, quota) {
 
 // Pure: finance lines + stored mappings + Slurm accounts -> what every group
 // maps to, what it gets today, and what each account would change to.
-function computeView({ lines, problems = [], unassigned = [], mappings = [], accounts = [], today }) {
+function computeView({ lines, problems = [], unassigned = [], mappings = [], accounts = [], today, financeTotals = {}, financeDate = null }) {
   const accountByLower = new Map();
   for (const a of accounts) accountByLower.set(a.name.toLowerCase(), a);
   const accountByName = new Map(accounts.map(a => [a.name, a]));
@@ -143,13 +153,18 @@ function computeView({ lines, problems = [], unassigned = [], mappings = [], acc
 
   const groupIds = new Set([...lines.map(l => l.groupId), ...problems.map(p => p.groupId), ...mappings.map(m => m.groupId)]);
   const names = new Map();
-  for (const m of mappings) names.set(m.groupId, m.groupName);
+  // Finance's name (the group's current core name) wins; the name stored with
+  // a mapping is only a fallback. A group whose name nobody knows (finance
+  // sends null until core can list groups) is shown as "group <id>" and is
+  // never matched to an account by name.
+  for (const m of mappings) if (m.groupName) names.set(m.groupId, m.groupName);
   for (const l of lines) if (l.groupName) names.set(l.groupId, l.groupName);
   for (const p of problems) if (p.groupName && !names.has(p.groupId)) names.set(p.groupId, p.groupName);
   const badGroups = new Set(problems.map(p => p.groupId));
 
   const groups = [...groupIds].map(groupId => {
     const own = lines.filter(l => l.groupId === groupId);
+    const nameKnown = names.has(groupId);
     const groupName = names.get(groupId) || `group ${groupId}`;
     const stored = mapByGroup.get(groupId) || null;
     let status;
@@ -164,10 +179,17 @@ function computeView({ lines, problems = [], unassigned = [], mappings = [], acc
       account = stored.account;
       status = accountByName.has(account) ? 'mapped' : 'account_missing';
     } else {
-      const same = accountByLower.get(groupName.toLowerCase());
+      const same = nameKnown ? accountByLower.get(groupName.toLowerCase()) : null;
       if (same) { account = same.name; source = 'name'; status = 'mapped'; suggestion = same.name; } else status = 'unmapped';
     }
-    if (badGroups.has(groupId) && status === 'mapped') status = 'data_problem';
+    const quotaToday = quotaAt(own, today);
+    const problemList = problems.filter(p => p.groupId === groupId);
+    // Finance totals the same lines for the same day; a different figure
+    // means the two sides read the data differently - do not apply it.
+    if (financeDate === today && financeTotals[groupId] !== undefined && financeTotals[groupId] !== quotaToday && !badGroups.has(groupId)) {
+      problemList.push({ id: '-', groupId, groupName, reason: `finance reports ${financeTotals[groupId]} GPUs active today for this group but its lines add up to ${quotaToday}` });
+    }
+    if (problemList.length && status === 'mapped') status = 'data_problem';
     const sorted = [...own].sort((a, b) => a.startDate.localeCompare(b.startDate) || String(a.id).localeCompare(String(b.id)));
     return {
       groupId,
@@ -176,10 +198,12 @@ function computeView({ lines, problems = [], unassigned = [], mappings = [], acc
       source,
       account,
       suggestion,
-      quotaToday: quotaAt(own, today),
+      nameKnown,
+      quotaToday,
       nextChange: nextChange(own, today),
-      problems: problems.filter(p => p.groupId === groupId),
-      lines: sorted.map(l => ({ id: l.id, label: l.label, gpus: l.gpus, startDate: l.startDate, endDate: l.endDate, state: lineState(l, today) }))
+      problems: problemList,
+      datesAssumed: own.some(l => l.datesAssumed),
+      lines: sorted.map(l => ({ id: l.id, label: l.label, gpus: l.gpus, startDate: l.startDate, endDate: l.endDate, state: lineState(l, today), datesAssumed: l.datesAssumed }))
     };
   }).sort((a, b) => a.groupName.localeCompare(b.groupName));
 
@@ -192,7 +216,7 @@ function computeView({ lines, problems = [], unassigned = [], mappings = [], acc
     const e = byAccount.get(g.account);
     e.quota += g.quotaToday;
     e.groupIds.push(g.groupId);
-    if (g.status === 'data_problem') e.blocked = `unusable allocation line(s) for '${g.groupName}': ${g.problems.map(p => `#${p.id} ${p.reason}`).join(' | ')}`;
+    if (g.status === 'data_problem') e.blocked = `unusable allocation line(s) for '${g.groupName}': ${g.problems.map(p => `${p.id === '-' ? '' : `#${p.id} `}${p.reason}`).join(' | ')}`;
   }
   const accountRows = [...byAccount.values()].map(e => {
     const slurm = accountByName.get(e.account);
@@ -294,9 +318,9 @@ async function listRuns(pool, limit = 20) {
 
 // Asks the finance module for its allocation lines. `callModuleAsUser` is
 // coreApi's: it never throws and returns {ok,status,data,error[,refused,reason]}.
-async function fetchAllocations(callModuleAsUser, userId) {
+async function fetchAllocations(callModuleAsUser, userId, date = ymd()) {
   if (!userId) throw new Error('no administrator is set to act for the scheduled run - open the Allocations tab and press Sync now once');
-  const res = await callModuleAsUser(userId, 'finance', 'GET', config.allocationsPath, { timeoutMs: 20000 });
+  const res = await callModuleAsUser(userId, 'finance', 'GET', config.allocationsPath, { params: { date }, timeoutMs: 20000 });
   if (!res) throw new Error('core did not answer');
   if (res.refused) throw new Error(`core refused the call to finance (${res.reason}${res.error ? `: ${res.error}` : ''})`);
   if (!res.ok) throw new Error(`finance answered ${res.status || 'nothing'}: ${res.error || (res.data && res.data.message) || 'no detail'} - is the finance module installed, updated and allowed (requires/actsAsUsers)?`);
@@ -324,7 +348,7 @@ async function runSync({ pool, callModuleAsUser, trigger, actor, dryRun = false,
 
   let fetched;
   try {
-    fetched = await fetchAllocations(callModuleAsUser, actor.id);
+    fetched = await fetchAllocations(callModuleAsUser, actor.id, today);
   } catch (err) {
     return finish('error', `Nothing was changed: ${err.message}`);
   }
