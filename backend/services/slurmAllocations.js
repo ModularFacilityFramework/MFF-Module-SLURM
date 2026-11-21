@@ -72,7 +72,9 @@ function parseLines(data) {
     const line = {
       id,
       groupId,
-      groupName: raw && typeof raw.groupName === 'string' ? raw.groupName : '',
+      // finance sends "Group #<id>" with groupNameKnown:false until core can
+      // list groups: that is a placeholder, not a name to match or store.
+      groupName: raw && typeof raw.groupName === 'string' && raw.groupNameKnown !== false ? raw.groupName : '',
       gpus: why.length ? null : gpus,
       startDate: raw ? raw.startDate : null,
       endDate: raw && raw.endDate ? raw.endDate : null,
