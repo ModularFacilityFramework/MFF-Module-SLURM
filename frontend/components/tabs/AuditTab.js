@@ -42,7 +42,7 @@ function AuditTab({ coreApi, isAdmin }) {
               <React.Fragment key={r.id}>
                 <tr>
                   <td>{new Date(r.createdAt).toLocaleString()}</td>
-                  <td>{r.username}</td>
+                  <td>{r.usernameLabel || r.username}</td>
                   <td>{r.category} / {r.action}</td>
                   <td>{r.target}</td>
                   <td><span className={`${styles.chip} ${r.success ? styles.chipGreen : styles.chipRed}`}>{r.success ? 'ok' : 'failed'}</span></td>
