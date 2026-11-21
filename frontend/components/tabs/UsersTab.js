@@ -9,6 +9,7 @@ import LimitsForm from '../admin/LimitsForm';
 import useChangeFlow from '../admin/useChangeFlow';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/ConfirmChange';
+import { usePageState, useForget } from '../usePageState';
 
 function limitSummary(a) {
   const parts = [];
@@ -21,10 +22,14 @@ function limitSummary(a) {
 }
 
 // One simple form: who, which account, how many GPUs. One button does it all.
+const addDraftKeys = user => ['name', 'account', 'gpus'].map(f => `users.add.${user || '_new'}.${f}`);
+
 function AddToAccountForm({ user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
-  const [name, setName] = useState(user || '');
-  const [account, setAccount] = useState(defaultAccount || accounts[0] || '');
-  const [gpus, setGpus] = useState('1');
+  // Unsaved values are kept (per user) until the form is cancelled or done.
+  const [kName, kAccount, kGpus] = addDraftKeys(user);
+  const [name, setName] = usePageState(kName, user || '', v => typeof v === 'string');
+  const [account, setAccount] = usePageState(kAccount, defaultAccount || accounts[0] || '', v => accounts.includes(v));
+  const [gpus, setGpus] = usePageState(kGpus, '1', v => typeof v === 'string');
   const validGpus = /^\d+$/.test(gpus.trim());
   return (
     <FormModal title="Add user to Slurm" submitLabel="Add user" busyLabel="Adding..." busy={busy} error={error}
@@ -79,8 +84,13 @@ function UsersTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('');
-  const [form, setForm] = useState(null);
+  const [filter, setFilter] = usePageState('users.filter', '', v => typeof v === 'string');
+  // The open form is kept as plain names (not the user object) so it can be
+  // restored after a reload; it is looked up again in the fresh data below.
+  const [formState, setFormState] = usePageState('users.form', null,
+    v => v === null || (v && typeof v === 'object' && typeof v.type === 'string'));
+  const forget = useForget();
+  const setForm = f => setFormState(f ? { type: f.type, user: f.user && typeof f.user === 'object' ? f.user.name : (f.user || ''), account: f.account || '' } : null);
 
   const refresh = useCallback(() => {
     apiGet('/slurm/admin/users')
@@ -100,6 +110,19 @@ function UsersTab({ coreApi, isAdmin }) {
       || (u.mff && (u.mff.email || '').toLowerCase().includes(f)));
   }, [data, filter]);
 
+  // A saved form whose user (or account) no longer exists is dropped quietly.
+  const form = useMemo(() => {
+    if (!formState || !data) return null;
+    if (formState.type === 'add') return { type: 'add', user: formState.user };
+    const user = data.slurmUsers.find(u => u.name === formState.user);
+    if (!user) return null;
+    if (formState.type === 'limits') {
+      return user.accounts.some(a => a.account === formState.account && !a.partition) ? { type: 'limits', user, account: formState.account } : null;
+    }
+    if (formState.type === 'default' || formState.type === 'pick') return { type: formState.type, user };
+    return null;
+  }, [formState, data]);
+
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm users.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
@@ -107,9 +130,9 @@ function UsersTab({ coreApi, isAdmin }) {
   // Add / default account / limits change things straight away: the form
   // closes on success (banner shows the result), stays open with the error otherwise.
   function submitForm(url, body) {
-    direct.run(url, body).then(ok => { if (ok) setForm(null); });
+    direct.run(url, body).then(ok => { if (ok) { if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget); setForm(null); } });
   }
-  const closeForm = () => { setForm(null); direct.clearError(); };
+  const closeForm = () => { if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget); setForm(null); direct.clearError(); };
 
   // Most common default account = the sensible pre-selection for a new user.
   const counts = {};
@@ -138,6 +161,7 @@ function UsersTab({ coreApi, isAdmin }) {
       {form && form.type === 'limits' && (
         <LimitsForm
           title={`Limits and QOS of ${form.user.name} in ${form.account}`}
+          draftKey={`users.limits.${form.user.name}.${form.account}`}
           initial={form.user.accounts.find(a => a.account === form.account && !a.partition)}
           qosOptions={data.qos}
           onCancel={closeForm}

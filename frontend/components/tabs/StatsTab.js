@@ -5,6 +5,7 @@
 // different query granularity entirely.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
+import { usePageState } from '../usePageState';
 
 const GRANULARITIES = ['day', 'month', 'year'];
 
@@ -22,7 +23,7 @@ function formatAvg(value) {
 }
 
 function StatsTab({ coreApi }) {
-  const [granularity, setGranularity] = useState('day');
+  const [granularity, setGranularity] = usePageState('stats.granularity', 'day', v => GRANULARITIES.includes(v));
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

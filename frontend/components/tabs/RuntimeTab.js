@@ -7,21 +7,26 @@ import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
 import useChangeFlow from '../admin/useChangeFlow';
 import { errorText } from '../admin/ConfirmChange';
+import { usePageState, useForget } from '../usePageState';
 
 function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
-  const [state, setState] = useState(partition.state);
-  const [maxTime, setMaxTime] = useState(partition.maxTime);
-  const [nodes, setNodes] = useState(partition.nodes);
+  const forget = useForget();
+  const keys = ['state', 'maxTime', 'nodes'].map(f => `runtime.partition.${partition.name}.${f}`);
+  const forgetDraft = () => keys.forEach(forget);
+  const [state, setState] = usePageState(keys[0], partition.state, v => typeof v === 'string');
+  const [maxTime, setMaxTime] = usePageState(keys[1], partition.maxTime, v => typeof v === 'string');
+  const [nodes, setNodes] = usePageState(keys[2], partition.nodes, v => Array.isArray(v) && v.every(n => allNodes.some(x => x.name === n)));
   const toggle = name => setNodes(n => (n.includes(name) ? n.filter(x => x !== name) : [...n, name]));
   function submit() {
     const body = { partition: partition.name };
     if (state !== partition.state) body.state = state;
     if (maxTime.trim().toUpperCase() !== partition.maxTime) body.maxTime = maxTime.trim();
     if ([...nodes].sort().join(',') !== [...partition.nodes].sort().join(',')) body.nodes = nodes;
+    forgetDraft();
     onSubmit(body);
   }
   return (
-    <FormModal title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} onSubmit={submit} onCancel={onCancel}>
+    <FormModal title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="part-state">State</label>
         <select id="part-state" className={styles.inputWide} value={state} onChange={e => setState(e.target.value)}>
@@ -42,9 +47,12 @@ function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
 }
 
 function DrainForm({ node, onSubmit, onCancel }) {
-  const [reason, setReason] = useState('');
+  const forget = useForget();
+  const key = `runtime.drain.${node.name}.reason`;
+  const [reason, setReason] = usePageState(key, '', v => typeof v === 'string');
   return (
-    <FormModal title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3} onSubmit={() => onSubmit({ node: node.name, reason: reason.trim() })} onCancel={onCancel}>
+    <FormModal title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3}
+      onSubmit={() => { forget(key); onSubmit({ node: node.name, reason: reason.trim() }); }} onCancel={() => { forget(key); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="drain-reason">Reason</label>
         <input id="drain-reason" className={styles.inputWide} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. replacing a GPU" />
@@ -58,7 +66,15 @@ function RuntimeTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState(null);
+  const [formState, setFormState] = usePageState('runtime.form', null,
+    v => v === null || (v && typeof v === 'object' && (v.type === 'partition' || v.type === 'drain') && typeof v.name === 'string'));
+  const setForm = f => setFormState(f ? { type: f.type, name: f.type === 'partition' ? f.partition.name : f.node.name } : null);
+  // Looked up again in the fresh data; a partition or node that is gone closes the form.
+  let form = null;
+  if (formState && data) {
+    if (formState.type === 'partition') { const partition = data.partitions.find(x => x.name === formState.name); if (partition) form = { type: 'partition', partition }; }
+    else { const node = data.nodes.find(x => x.name === formState.name); if (node) form = { type: 'drain', node }; }
+  }
 
   const refresh = useCallback(() => {
     apiGet('/slurm/admin/runtime')

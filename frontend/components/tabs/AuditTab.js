@@ -2,14 +2,15 @@
 // Config tabs: the exact commands, the state before, and the result.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
+import { usePageState } from '../usePageState';
 import { errorText } from '../admin/ConfirmChange';
 
 function AuditTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
-  const [category, setCategory] = useState('');
-  const [open, setOpen] = useState(null);
+  const [category, setCategory] = usePageState('audit.category', '', v => ['', 'user', 'account', 'runtime', 'config'].includes(v));
+  const [open, setOpen] = usePageState('audit.open', null, v => v === null || typeof v === 'number');
 
   const refresh = useCallback(() => {
     apiGet(`/slurm/admin/audit?limit=200${category ? `&category=${category}` : ''}`)

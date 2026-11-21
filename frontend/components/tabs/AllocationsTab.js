@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
+import { usePageState } from '../usePageState';
 
 const STATUS = {
   mapped: ['Mapped', 'chipGreen'],
@@ -18,7 +19,7 @@ const STATUS = {
 const LINE_STATE = { active: 'active', upcoming: 'upcoming', expired: 'ended' };
 
 function GroupRow({ g, accountNames, onMap, busy }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = usePageState(`allocations.open.${g.groupId}`, false, v => typeof v === 'boolean');
   const [label, chip] = STATUS[g.status] || [g.status, 'chipGray'];
   const value = g.status === 'ignored' ? '__ignore' : g.source === 'manual' && g.account ? g.account : '__auto';
   const autoText = g.suggestion ? `automatic: ${g.suggestion}` : 'automatic: no account with this name';

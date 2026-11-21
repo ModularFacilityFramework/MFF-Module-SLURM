@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isProblemState } from './NodeTable';
+import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 
 // Node recovery for one down / drained / unknown / not-responding node.
@@ -13,6 +14,7 @@ import styles from '../styles/Slurm.module.css';
 //      after a Recover that did not fix it (controller restart affects the
 //      WHOLE cluster, so it keeps its own confirm).
 const POLL_MS = 1500;
+const RESTORE_MAX_AGE_MS = 60 * 60 * 1000;
 
 const MARK = {
   ok: ['OK', styles.stepOk],
@@ -33,8 +35,27 @@ function NodeRecovery({ coreApi, node, onChanged }) {
   const [restartResult, setRestartResult] = useState(null);
   const [error, setError] = useState('');
   const mounted = useRef(true);
+  // The run in progress (or last finished) for this node is remembered, so
+  // leaving the tab or reloading shows it again instead of starting blank.
+  // The backend keeps the run; if it is gone (backend restarted) or finished
+  // long ago, the saved id is dropped quietly.
+  const [savedRunId, setSavedRunId, forgetRunId] = usePageState(`monitor.recover.${node.name}`, null, v => v === null || typeof v === 'string');
 
   useEffect(() => () => { mounted.current = false; }, []);
+
+  useEffect(() => {
+    if (!savedRunId) return;
+    apiGet(`/slurm/nodes/${node.name}/recover/${savedRunId}`)
+      .then(res => {
+        if (!mounted.current) return;
+        const r = res.data;
+        const stale = r.status === 'done' && r.finishedAt && Date.now() - Date.parse(r.finishedAt) > RESTORE_MAX_AGE_MS;
+        if (stale) { forgetRunId(); return; }
+        setRun(r);
+        setTriedRecover(true);
+      })
+      .catch(() => { if (mounted.current) forgetRunId(); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const running = !!run && run.status === 'running';
   const stillProblem = isProblemState(node.state);
@@ -64,6 +85,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
     try {
       const res = await apiPost(`/slurm/nodes/${node.name}/recover`);
       setRun(res.data);
+      setSavedRunId(res.data.runId);
       setTriedRecover(true);
     } catch (err) {
       setError(err.response?.data?.message || err.message);

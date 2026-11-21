@@ -6,6 +6,7 @@
 // chip/button classes keeps this visually identical to the rest of the
 // module for free.
 import React, { useEffect, useState } from 'react';
+import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 
 function PageAccessTab({ coreApi, isAdmin }) {
@@ -17,33 +18,44 @@ function PageAccessTab({ coreApi, isAdmin }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Unsaved edits to the grid are kept (per user) until saved; entries for a
+  // page or role that no longer exists are dropped when they are restored.
+  const [draft, setDraft] = usePageState('pageaccess.draft', null, v => v === null || (typeof v === 'object' && !Array.isArray(v)));
 
   useEffect(() => {
     apiGet('/slurm/page-access')
       .then(res => {
         setPages(res.data.pages);
         setRoles(res.data.roles);
-        setAccess(res.data.access);
+        const known = new Set(res.data.pages.map(p => p.key));
+        const roleSet = new Set(res.data.roles);
+        if (draft && isAdmin) {
+          const restored = { ...res.data.access };
+          Object.keys(draft).filter(k => known.has(k) && Array.isArray(draft[k])).forEach(k => { restored[k] = draft[k].filter(r => roleSet.has(r)); });
+          setAccess(restored);
+        } else {
+          setAccess(res.data.access);
+        }
       })
       .catch(err => setError(err.response?.data?.message || err.message))
       .finally(() => setLoading(false));
-  }, [apiGet]);
+  }, [apiGet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function toggleRole(pageKey, role) {
     if (!isAdmin) return;
     setSaved(false);
-    setAccess(prev => {
-      const current = prev[pageKey] || [];
-      const next = current.includes(role) ? current.filter(r => r !== role) : [...current, role];
-      return { ...prev, [pageKey]: next };
-    });
+    const current = access[pageKey] || [];
+    const next = current.includes(role) ? current.filter(r => r !== role) : [...current, role];
+    const updated = { ...access, [pageKey]: next };
+    setAccess(updated);
+    setDraft(updated);
   }
 
   function handleSave() {
     setSaving(true);
     setError('');
     apiPut('/slurm/page-access', { access })
-      .then(() => setSaved(true))
+      .then(() => { setSaved(true); setDraft(null); })
       .catch(err => setError(err.response?.data?.message || err.message))
       .finally(() => setSaving(false));
   }

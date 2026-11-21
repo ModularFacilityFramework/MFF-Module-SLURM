@@ -2,6 +2,7 @@
 // the Accounts tab (the account itself). Only fields the admin actually
 // changed are sent, so an untouched field can never be overwritten.
 import React, { useState } from 'react';
+import { usePageState, useForget } from '../usePageState';
 import FormModal from './FormModal';
 import styles from '../../styles/Slurm.module.css';
 
@@ -17,13 +18,19 @@ const TRES_FIELDS = [
 
 const show = v => (v === null || v === undefined ? '' : String(v));
 
-function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error }) {
-  const [values, setValues] = useState({
+const DRAFT_PARTS = ['values', 'qos', 'defaultQos'];
+
+// draftKey: where this form's unsaved values are kept (per user, survives
+// leaving the tab and reload); forgotten on cancel and on a valid submit.
+function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey }) {
+  const forget = useForget();
+  const forgetDraft = () => DRAFT_PARTS.forEach(part => forget(`${draftKey}.${part}`));
+  const [values, setValues] = usePageState(`${draftKey}.values`, {
     grpTres: show(initial.grpTres), maxTres: show(initial.maxTres),
     maxJobs: show(initial.maxJobs), maxSubmitJobs: show(initial.maxSubmitJobs), grpJobs: show(initial.grpJobs)
-  });
-  const [qos, setQos] = useState(initial.qos || []);
-  const [defaultQos, setDefaultQos] = useState(initial.defaultQos || '');
+  }, v => v && typeof v === 'object' && !Array.isArray(v));
+  const [qos, setQos] = usePageState(`${draftKey}.qos`, initial.qos || [], v => Array.isArray(v) && v.every(n => qosOptions.includes(n)));
+  const [defaultQos, setDefaultQos] = usePageState(`${draftKey}.defaultQos`, initial.defaultQos || '', v => v === '' || qosOptions.includes(v));
   const [problem, setProblem] = useState('');
 
   function toggleQos(name) {
@@ -54,11 +61,12 @@ function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabe
       return;
     }
     setProblem('');
+    forgetDraft();
     onSubmit(payload);
   }
 
   return (
-    <FormModal title={title} onSubmit={submit} onCancel={onCancel} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
+    <FormModal title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
       {problem && <p className={styles.warningBanner}>{problem}</p>}
       <div className={styles.formGrid}>
         {TRES_FIELDS.map(([key, label]) => (
