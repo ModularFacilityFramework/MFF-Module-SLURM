@@ -208,3 +208,44 @@ CREATE TABLE IF NOT EXISTS slurm_config_change (
   finished_at TIMESTAMP NULL,
   KEY idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- GPU allocations (finance) -> Slurm access. Which Slurm account each core
+-- group maps to when it is not simply the same name: account = the Slurm
+-- account, ignored = never touch this group. No row = automatic (same name
+-- as a Slurm account) or flagged as unmapped.
+CREATE TABLE IF NOT EXISTS slurm_group_account (
+  group_id BIGINT PRIMARY KEY,
+  group_name VARCHAR(255) NOT NULL,
+  account VARCHAR(64) NULL,
+  ignored BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by VARCHAR(255) NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One row: whether the daily allocation sync is on, at which local hour it
+-- runs, and the administrator it acts as when core is asked to call finance
+-- with no request in flight (the last administrator who saved the settings or
+-- pressed Sync now).
+CREATE TABLE IF NOT EXISTS slurm_allocation_settings (
+  id TINYINT PRIMARY KEY,
+  auto_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  sync_hour TINYINT NOT NULL DEFAULT 1,
+  actor_user_id BIGINT NULL,
+  updated_by VARCHAR(255) NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every allocation sync that ran (manual or daily): outcome summary. The
+-- per-account changes are in slurm_admin_audit (category 'allocation').
+CREATE TABLE IF NOT EXISTS slurm_allocation_run (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  trigger_type VARCHAR(16) NOT NULL,
+  run_date DATE NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  summary TEXT,
+  changed INT NOT NULL DEFAULT 0,
+  errors INT NOT NULL DEFAULT 0,
+  username VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

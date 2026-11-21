@@ -1,0 +1,343 @@
+// GPU allocations (finance) -> Slurm account quotas: line validation, date
+// arithmetic, group -> account mapping, the sync against stub sacctmgr, the
+// "never change anything on bad data" rules, the daily scheduler and the
+// admin routes.
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const express = require('express');
+const config = require('../backend/config/slurmConfig');
+const acc = require('../backend/services/slurmAccounting');
+const A = require('../backend/services/slurmAllocations');
+const { setupStubs, fakePool, FIXTURE, assoc } = require('./support');
+
+const line = (id, groupId, groupName, gpus, startDate, endDate = null, extra = {}) => ({ id, groupId, groupName, gpus, startDate, endDate, ...extra });
+const TODAY = '2026-11-21';
+
+// ---------------------------------------------------------------- lines --
+
+test('parseLines: usable lines, problems named per line, lines without a core group reported', () => {
+  const out = A.parseLines({ lines: [
+    line(1, 3, 'labA', 4, '2026-08-01', '2027-07-31'),
+    line(2, 3, 'labA', 2, '2026-12-01', null),
+    line(3, 3, 'labA', 0, '2026-08-01', null),
+    line(4, 3, 'labA', 1.5, '2026-08-01', null),
+    line(5, 3, 'labA', 2, '2026-02-30', null),
+    line(6, 3, 'labA', 2, '2026-08-01', '2026-07-01'),
+    line(7, null, 'nogroup', 2, '2026-08-01', null),
+    line(8, 4, 'labB', 2, '2026-08-01', 'tomorrow')
+  ] });
+  assert.deepStrictEqual(out.lines.map(l => l.id), [1, 2]);
+  assert.deepStrictEqual(out.problems.map(p => p.id), [3, 4, 5, 6, 8]);
+  assert.match(out.problems[0].reason, /gpus must be a whole number/);
+  assert.match(out.problems[2].reason, /startDate/);
+  assert.match(out.problems[3].reason, /before startDate/);
+  assert.deepStrictEqual(out.unassigned.map(u => u.id), [7]);
+  assert.throws(() => A.parseLines({}), /no 'lines' array/);
+  assert.throws(() => A.parseLines(null), /no 'lines' array/);
+});
+
+test('dates: both ends inclusive, open end, next change day', () => {
+  const lines = [
+    line(1, 1, 'g', 4, '2026-08-01', '2026-11-21'),   // last day = today
+    line(2, 1, 'g', 2, '2026-11-22', '2027-01-31'),   // starts tomorrow
+    line(3, 1, 'g', 1, '2026-01-01', null)            // open-ended
+  ].map(l => A.parseLines({ lines: [l] }).lines[0]);
+  assert.strictEqual(A.quotaAt(lines, '2026-11-21'), 5, 'end date still counts');
+  assert.strictEqual(A.quotaAt(lines, '2026-11-22'), 3, 'day after end: line 1 gone, line 2 in');
+  assert.strictEqual(A.quotaAt(lines, '2027-02-01'), 1);
+  assert.strictEqual(A.quotaAt(lines, '2025-12-31'), 0);
+  assert.deepStrictEqual(A.nextChange(lines, '2026-11-21'), { date: '2026-11-22', quota: 3 });
+  assert.deepStrictEqual(A.nextChange(lines, '2027-02-01'), null);
+  assert.strictEqual(A.addDays('2026-12-31', 1), '2027-01-01');
+  assert.strictEqual(A.addDays('2028-02-28', 1), '2028-02-29');
+  assert.strictEqual(A.ymd(new Date(2026, 10, 5)), '2026-11-05');
+});
+
+test('GrpTRES helpers keep every other entry', () => {
+  assert.strictEqual(A.currentGpuLimit('cpu=64,gres/gpu=8'), 8);
+  assert.strictEqual(A.currentGpuLimit('cpu=64'), null);
+  assert.strictEqual(A.currentGpuLimit(''), null);
+  assert.strictEqual(A.grpTresWithGpu('cpu=64,gres/gpu=8', 6), 'cpu=64,gres/gpu=6');
+  assert.strictEqual(A.grpTresWithGpu('cpu=64', 0), 'cpu=64,gres/gpu=0');
+  assert.strictEqual(A.grpTresWithGpu('', 3), 'gres/gpu=3');
+});
+
+// ----------------------------------------------------------------- view --
+
+const ACCOUNTS = [
+  { name: 'labA', grpTres: 'cpu=64,gres/gpu=8' },
+  { name: 'labB', grpTres: 'gres/gpu=4' },
+  { name: 'shared', grpTres: '' }
+];
+
+test('view: same name maps itself, explicit mapping wins, unmapped is flagged not guessed, shared account adds up', () => {
+  const parsed = A.parseLines({ lines: [
+    line(1, 1, 'LabA', 4, '2026-08-01', '2027-07-31'),
+    line(2, 1, 'LabA', 3, '2026-10-01', '2026-12-31'),
+    line(3, 1, 'LabA', 9, '2026-01-01', '2026-06-30'),   // expired
+    line(4, 1, 'LabA', 2, '2027-01-01', null),           // upcoming
+    line(5, 2, 'Big Group', 5, '2026-08-01', null),
+    line(6, 3, 'Other Group', 2, '2026-08-01', null),
+    line(7, 4, 'Nothing like it', 1, '2026-08-01', null),
+    line(8, 5, 'Ghost', 1, '2026-08-01', null),
+    line(9, 6, 'Skip me', 1, '2026-08-01', null)
+  ] });
+  const mappings = [
+    { groupId: 2, groupName: 'Big Group', account: 'shared', ignored: false },
+    { groupId: 3, groupName: 'Other Group', account: 'shared', ignored: false },
+    { groupId: 5, groupName: 'Ghost', account: 'deleted-account', ignored: false },
+    { groupId: 6, groupName: 'Skip me', account: null, ignored: true }
+  ];
+  const v = A.computeView({ ...parsed, mappings, accounts: ACCOUNTS, today: TODAY });
+  const g = id => v.groups.find(x => x.groupId === id);
+  assert.strictEqual(g(1).status, 'mapped');
+  assert.strictEqual(g(1).source, 'name');
+  assert.strictEqual(g(1).account, 'labA');
+  assert.strictEqual(g(1).quotaToday, 7, '4 + 3 active; expired and upcoming do not count');
+  assert.deepStrictEqual(g(1).nextChange, { date: '2027-01-01', quota: 6 }, 'line 2 (3 GPUs) ends 2026-12-31 and line 4 (2 GPUs) starts 2027-01-01: 4 + 2');
+  assert.deepStrictEqual(g(1).lines.map(l => `${l.id}:${l.state}`), ['3:expired', '1:active', '2:active', '4:upcoming']);
+  assert.strictEqual(g(2).source, 'manual');
+  assert.strictEqual(g(4).status, 'unmapped');
+  assert.strictEqual(g(5).status, 'account_missing');
+  assert.strictEqual(g(6).status, 'ignored');
+  const shared = v.accounts.find(a => a.account === 'shared');
+  assert.strictEqual(shared.quota, 7, 'two groups on one account add up');
+  assert.strictEqual(shared.currentGpu, null);
+  assert.strictEqual(shared.change, true);
+  assert.strictEqual(v.accounts.find(a => a.account === 'labA').currentGpu, 8);
+  assert.strictEqual(v.accounts.find(a => a.account === 'labA').change, true);
+  assert.ok(!v.accounts.some(a => a.account === 'deleted-account'));
+});
+
+test('view: a bad line blocks that group\'s account; a mapped group with no lines left goes to 0', () => {
+  const parsed = A.parseLines({ lines: [line(1, 1, 'labA', 4, '2026-08-01', null), line(2, 1, 'labA', -1, '2026-08-01', null), line(3, 2, 'labB', 2, '2025-01-01', '2025-12-31')] });
+  const v = A.computeView({ ...parsed, mappings: [], accounts: ACCOUNTS, today: TODAY });
+  assert.strictEqual(v.groups.find(g => g.groupId === 1).status, 'data_problem');
+  assert.match(v.accounts.find(a => a.account === 'labA').blocked, /#2 gpus must be a whole number/);
+  assert.strictEqual(v.accounts.find(a => a.account === 'labA').change, false);
+  assert.strictEqual(v.accounts.find(a => a.account === 'labB').quota, 0);
+  assert.strictEqual(v.accounts.find(a => a.account === 'labB').change, true, 'allocation ended -> 4 becomes 0');
+});
+
+// ----------------------------------------------------------------- sync --
+
+let stubs;
+let pool;
+const actor = { id: 7, username: 'admin1' };
+
+function finance(lines, extra = {}) {
+  const calls = [];
+  const fn = async (userId, moduleId, method, path, opts) => {
+    calls.push({ userId, moduleId, method, path, opts });
+    return { ok: true, status: 200, data: { schema: 1, lines }, error: null, ...extra };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test.beforeEach(() => {
+  stubs = setupStubs();
+  Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, adminUser: null, allocationsPath: '/gpu-allocations' });
+  acc.invalidateCache();
+  pool = fakePool();
+});
+test.afterEach(() => stubs.cleanup());
+
+const writes = () => stubs.calls().filter(c => /modify\|account|modify account/.test(c.replace(/\|/g, ' ')));
+
+test('sync applies the total of the lines active today to the mapped account, keeps cpu limit, audits it', async () => {
+  const fin = finance([
+    line(1, 1, 'labA', 4, '2026-08-01', '2027-07-31'),
+    line(2, 1, 'labA', 2, '2026-11-01', '2026-11-21'),   // ends today: still counts
+    line(3, 1, 'labA', 9, '2026-01-01', '2026-11-20'),   // ended yesterday
+    line(4, 2, 'labB', 4, '2026-08-01', null),           // equals the current 4: unchanged
+    line(5, 9, 'brand new lab', 3, '2026-08-01', null)   // no account: flagged
+  ]);
+  const res = await A.runSync({ pool, callModuleAsUser: fin, trigger: 'manual', actor, today: TODAY });
+  assert.strictEqual(res.status, 'ok', JSON.stringify(res));
+  assert.deepStrictEqual(res.changed.map(c => [c.account, c.from, c.to]), [['labA', 8, 6]]);
+  assert.deepStrictEqual(res.unchanged.map(u => u.account), ['labB']);
+  assert.deepStrictEqual(res.skipped.map(s => s.target), ['brand new lab']);
+  assert.match(res.skipped[0].reason, /no matching Slurm account/);
+  assert.deepStrictEqual(fin.calls.map(c => [c.userId, c.moduleId, c.method, c.path]), [[7, 'finance', 'GET', '/gpu-allocations']]);
+  const w = stubs.calls();
+  assert.strictEqual(w.length, 1, w.join('\n'));
+  assert.match(w[0], /-i\|modify\|account\|where\|name=labA\|set\|GrpTRES=gres\/gpu=6$/);
+  const [category, action, target, commands, before, success, detail, userId, username] = pool.tables.slurm_admin_audit[0];
+  assert.deepStrictEqual([category, action, target, success, userId, username], ['allocation', 'allocation_apply', 'labA', true, 7, 'admin1']);
+  assert.match(commands, /GrpTRES=gres\/gpu=6/);
+  const b = JSON.parse(before);
+  assert.strictEqual(b.gpuBefore, 8);
+  assert.strictEqual(b.gpuAfter, 6);
+  assert.deepStrictEqual(b.groups[0].lines.map(l => l.id), [1, 2]);
+  assert.strictEqual(pool.tables.slurm_allocation_run.length, 1);
+  assert.strictEqual(pool.tables.slurm_allocation_run[0].status, 'ok');
+});
+
+test('an allocation that has ended sets the quota to 0 (access ends by itself)', async () => {
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 2, 'labB', 4, '2025-08-01', '2026-07-31'), line(2, 1, 'labA', 8, '2026-08-01', null)]), trigger: 'auto', actor, today: TODAY });
+  assert.deepStrictEqual(res.changed.map(c => [c.account, c.from, c.to]), [['labB', 4, 0]]);
+  assert.match(stubs.calls()[0], /name=labB\|set\|GrpTRES=gres\/gpu=0$/);
+});
+
+test('dry run: reports the changes, runs nothing, writes no audit or run row', async () => {
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 2, '2026-08-01', null), line(2, 2, 'labB', 4, '2026-08-01', null)]), trigger: 'manual', actor, dryRun: true, today: TODAY });
+  assert.deepStrictEqual(res.changed.map(c => [c.account, c.to]), [['labA', 2]]);
+  assert.deepStrictEqual(stubs.calls(), []);
+  assert.strictEqual(pool.tables.slurm_admin_audit.length, 0);
+  assert.strictEqual(pool.tables.slurm_allocation_run.length, 0);
+});
+
+test('finance failing, refusing, malformed or empty changes NOTHING', async () => {
+  const cases = [
+    [async () => ({ ok: false, status: 404, data: null, error: 'Module not found' }), /finance answered 404/],
+    [async () => ({ ok: false, status: 0, data: null, error: 'x', refused: true, reason: 'not_required' }), /core refused the call to finance \(not_required/],
+    [async () => ({ ok: true, status: 200, data: { nope: 1 }, error: null }), /no 'lines' array/],
+    [finance([]), /no allocation lines at all/]
+  ];
+  for (const [fn, re] of cases) {
+    const res = await A.runSync({ pool, callModuleAsUser: fn, trigger: 'auto', actor, today: TODAY });
+    assert.ok(['error', 'refused'].includes(res.status), res.status);
+    assert.match(res.message, re);
+    assert.deepStrictEqual(stubs.calls(), []);
+  }
+  assert.strictEqual(pool.tables.slurm_admin_audit.length, 0);
+  assert.strictEqual(pool.tables.slurm_allocation_run.length, 4, 'every attempt is recorded');
+  const noActor = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 1, '2026-08-01')]), trigger: 'auto', actor: { id: null, username: 'x' }, today: TODAY });
+  assert.match(noActor.message, /no administrator is set/);
+});
+
+test('a bad line for a group leaves that account untouched, other accounts are still synced', async () => {
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 4, '2026-08-01'), line(2, 1, 'labA', 0, '2026-08-01'), line(3, 2, 'labB', 1, '2026-08-01')]), trigger: 'manual', actor, today: TODAY });
+  assert.deepStrictEqual(res.changed.map(c => c.account), ['labB']);
+  assert.ok(res.skipped.some(s => s.target === 'labA' && /unusable allocation line/.test(s.reason)));
+  assert.strictEqual(stubs.calls().length, 1);
+});
+
+test('explicit mapping applies to another account; ignored groups are never touched', async () => {
+  await A.saveMapping(pool, { groupId: 5, groupName: 'Structural Biology', account: 'labB' }, actor);
+  await A.saveMapping(pool, { groupId: 6, groupName: 'labA', ignored: true }, actor);
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 5, 'Structural Biology', 3, '2026-08-01'), line(2, 6, 'labA', 1, '2026-08-01')]), trigger: 'manual', actor, today: TODAY });
+  assert.deepStrictEqual(res.changed.map(c => [c.account, c.to]), [['labB', 3]]);
+  assert.strictEqual(stubs.calls().length, 1);
+  await assert.rejects(A.saveMapping(pool, { groupId: 5, groupName: 'x', account: 'nope' }, actor), /unknown Slurm account/);
+  await assert.rejects(A.saveMapping(pool, { groupId: 0, groupName: 'x', account: 'labA' }, actor), /groupId/);
+  await A.saveMapping(pool, { groupId: 5, groupName: 'Structural Biology', account: null, ignored: false }, actor);
+  assert.ok(!pool.tables.slurm_group_account.has(5), 'clearing returns the group to automatic');
+});
+
+test('a sacctmgr failure is reported, audited as failed, and the run is partial/error', async () => {
+  process.env.STUB_FAIL_MATCH = 'name=labA';
+  try {
+    const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 2, '2026-08-01'), line(2, 2, 'labB', 1, '2026-08-01')]), trigger: 'manual', actor, today: TODAY });
+    assert.strictEqual(res.status, 'partial');
+    assert.deepStrictEqual(res.errors.map(e => e.account), ['labA']);
+    assert.deepStrictEqual(res.changed.map(c => c.account), ['labB']);
+    assert.strictEqual(pool.tables.slurm_admin_audit.find(r => r[2] === 'labA')[5], false);
+  } finally { delete process.env.STUB_FAIL_MATCH; }
+});
+
+// ------------------------------------------------------------ scheduler --
+
+test('scheduler: off by default, waits for the hour, once a day, retries errors after an hour', async () => {
+  const calls = [];
+  const fake = async args => { calls.push(args); return { status: 'ok', message: 'x' }; };
+  const at = (h, d = 21) => new Date(2026, 10, d, h, 0, 0);
+  assert.strictEqual((await A.schedulerTick({ pool, callModuleAsUser: null, now: at(3) }, { runSync: fake })).ran, false);
+  await A.saveSettings(pool, { autoEnabled: true, syncHour: 2, actorUserId: 7 }, actor);
+  assert.match((await A.schedulerTick({ pool, callModuleAsUser: null, now: at(1) }, { runSync: fake })).reason, /not yet the sync hour/);
+  assert.strictEqual((await A.schedulerTick({ pool, callModuleAsUser: null, now: at(3) }, { runSync: fake })).ran, true);
+  assert.deepStrictEqual([calls[0].trigger, calls[0].actor.id, calls[0].today], ['auto', 7, '2026-11-21']);
+  // the real runSync records a run; simulate one
+  pool.tables.now = () => at(3);
+  pool.tables.slurm_allocation_run.push({ id: 1, triggerType: 'auto', runDate: '2026-11-21', status: 'ok', createdAt: at(3) });
+  assert.match((await A.schedulerTick({ pool, callModuleAsUser: null, now: at(9) }, { runSync: fake })).reason, /already ran today/);
+  assert.strictEqual((await A.schedulerTick({ pool, callModuleAsUser: null, now: at(3, 22) }, { runSync: fake })).ran, true, 'next day runs again');
+  pool.tables.slurm_allocation_run.push({ id: 2, triggerType: 'auto', runDate: '2026-11-22', status: 'error', createdAt: at(3, 22) });
+  const soon = new Date(2026, 10, 22, 3, 30);
+  assert.strictEqual((await A.schedulerTick({ pool, callModuleAsUser: null, now: soon }, { runSync: fake })).ran, false);
+  assert.strictEqual((await A.schedulerTick({ pool, callModuleAsUser: null, now: new Date(2026, 10, 22, 4, 30) }, { runSync: fake })).ran, true, 'error retried after an hour');
+});
+
+// --------------------------------------------------------------- routes --
+
+let server;
+let base;
+let current;
+let financeFn;
+
+function call(method, path, body) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(base + path, { method, headers: { 'content-type': 'application/json' } }, res => {
+      let out = '';
+      res.on('data', c => { out += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body: out ? JSON.parse(out) : null }));
+    });
+    req.on('error', reject);
+    req.end(body === undefined || method === 'GET' ? undefined : JSON.stringify(body));
+  });
+}
+
+async function withServer(fn) {
+  const coreApi = {
+    pool,
+    callModuleAsUser: (...a) => financeFn(...a),
+    authenticateToken: (req, res, next) => { req.user = current; next(); },
+    checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' })),
+    listUsers: async () => []
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/', require('../backend/routes/slurmAdminRoutes')(coreApi));
+  await new Promise(resolve => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
+  try { await fn(); } finally { await new Promise(r => server.close(r)); }
+}
+
+test('routes: view, mapping, settings and sync work end to end and are admin only', async () => {
+  const today = A.ymd();
+  financeFn = finance([line(1, 1, 'labA', 5, '2020-01-01', null), line(2, 8, 'Unmatched Group', 2, '2020-01-01', null)]);
+  await withServer(async () => {
+    current = { id: 2, username: 'someone', roles: ['facility_user'] };
+    for (const [m, p] of [['GET', '/admin/allocations'], ['POST', '/admin/allocations/sync'], ['POST', '/admin/allocations/mapping'], ['POST', '/admin/allocations/settings']]) {
+      assert.strictEqual((await call(m, p, {})).status, 403, p);
+    }
+    assert.deepStrictEqual(stubs.calls(), []);
+
+    current = { id: 1, username: 'root-admin', roles: ['administrator'] };
+    const view = await call('GET', '/admin/allocations');
+    assert.strictEqual(view.status, 200);
+    assert.strictEqual(view.body.date, today);
+    assert.strictEqual(view.body.financeError, null);
+    assert.deepStrictEqual(view.body.groups.map(g => [g.groupName, g.status, g.quotaToday]), [['labA', 'mapped', 5], ['Unmatched Group', 'unmapped', 2]]);
+    assert.ok(view.body.accountNames.includes('labB'));
+
+    const map = await call('POST', '/admin/allocations/mapping', { groupId: 8, groupName: 'Unmatched Group', account: 'labB' });
+    assert.strictEqual(map.status, 200);
+    assert.strictEqual((await call('POST', '/admin/allocations/mapping', { groupId: 8, groupName: 'x', account: 'nope' })).status, 400);
+
+    const set = await call('POST', '/admin/allocations/settings', { autoEnabled: true, syncHour: 4 });
+    assert.deepStrictEqual(set.body.settings, { autoEnabled: true, syncHour: 4, actorUserId: 1 });
+    assert.strictEqual((await call('POST', '/admin/allocations/settings', { autoEnabled: true, syncHour: 25 })).status, 400);
+
+    const dry = await call('POST', '/admin/allocations/sync', { dryRun: true });
+    assert.deepStrictEqual(dry.body.changed.map(c => [c.account, c.to]), [['labA', 5], ['labB', 2]]);
+    assert.deepStrictEqual(stubs.calls(), []);
+
+    const sync = await call('POST', '/admin/allocations/sync', {});
+    assert.strictEqual(sync.status, 200, JSON.stringify(sync.body));
+    assert.strictEqual(sync.body.changed.length, 2);
+    assert.strictEqual(stubs.calls().length, 2);
+    assert.ok(pool.tables.slurm_admin_audit.some(r => r[0] === 'allocation' && r[1] === 'allocation_mapping'));
+    assert.ok(pool.tables.slurm_admin_audit.some(r => r[1] === 'allocation_settings'));
+    assert.strictEqual(pool.tables.slurm_admin_audit.filter(r => r[1] === 'allocation_apply').length, 2);
+
+    financeFn = async () => ({ ok: false, status: 404, data: null, error: 'not found' });
+    const down = await call('POST', '/admin/allocations/sync', {});
+    assert.strictEqual(down.status, 502);
+    assert.match(down.body.message, /Nothing was changed/);
+    const viewDown = await call('GET', '/admin/allocations');
+    assert.match(viewDown.body.financeError, /finance answered 404/);
+    assert.strictEqual(viewDown.body.runs.length, 2);
+  });
+});
