@@ -5,10 +5,10 @@
 // or restarts the daemons, health-checks the cluster and rolls everything
 // back automatically if it fails. Every attempt is kept in the history
 // below, with the previous file content, and any past change can be undone.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
-import { usePageState, usePageStore } from '../usePageState';
+import { usePageState } from '../usePageState';
 
 function DiffView({ diff }) {
   if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
@@ -46,18 +46,25 @@ function ConfigTab({ coreApi, isAdmin }) {
   const { apiGet, apiPost } = coreApi;
   const [files, setFiles] = useState(null);
   const [selected, setSelected] = usePageState('config.file', 'slurm.conf', v => typeof v === 'string');
-  const store = usePageStore();
   // An unsaved edit is kept per file together with the file's sha it was
-  // started from; it is restored only while the file on the cluster is still
-  // that same version (otherwise the saved edit is stale and dropped).
-  const draftKey = file => `config.draft.${file}`;
+  // started from, all in one saved object { 'slurm.conf': { base, content } }.
+  // It is restored only while the file on the cluster is still that same
+  // version (otherwise the saved edit is stale and dropped). Core keeps at
+  // most 64 KB per key, so an edit that would not fit is simply not saved.
+  const [drafts, setDrafts] = usePageState('config.drafts', {}, v => v && typeof v === 'object' && !Array.isArray(v));
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const startContent = f => {
-    const draft = store.read(draftKey(f.file), null, v => v && typeof v.base === 'string' && typeof v.content === 'string');
-    return draft && draft.base === f.sha && draft.content !== f.content ? draft.content : f.content;
+    const draft = draftsRef.current[f.file];
+    return draft && draft.base === f.sha && typeof draft.content === 'string' && draft.content !== f.content ? draft.content : f.content;
   };
   const keepDraft = (f, text) => {
     if (!f) return;
-    if (text === f.content) store.forget(draftKey(f.file)); else store.write(draftKey(f.file), { base: f.sha, content: text });
+    const next = { ...draftsRef.current };
+    if (text === f.content) delete next[f.file]; else next[f.file] = { base: f.sha, content: text };
+    if (JSON.stringify(next).length > 60000) return;
+    draftsRef.current = next;
+    setDrafts(next);
   };
   const [content, setContent] = useState('');
   const [loadedSha, setLoadedSha] = useState('');
@@ -122,7 +129,7 @@ function ConfigTab({ coreApi, isAdmin }) {
   function apply(request) {
     setBusy(true); setError('');
     apiPost(request.url, request.body)
-      .then(res => { setOutcome(res.data); if (res.data && res.data.status === 'applied') store.forget(draftKey(selected)); })
+      .then(res => { setOutcome(res.data); if (res.data && res.data.status === 'applied') { const next = { ...draftsRef.current }; delete next[selected]; draftsRef.current = next; setDrafts(next); } })
       .catch(err => {
         const data = err.response && err.response.data;
         if (data && data.steps) setOutcome(data); else setError(errorText(err));

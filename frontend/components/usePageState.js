@@ -4,34 +4,33 @@
 //
 // This file is the ONLY place that knows where state is kept. Every page uses
 //   const [value, setValue, reset] = usePageState('tab.key', defaultValue [, isValid])
-// so when mff-core's shared page-state helper is available, switching to it
-// is a change in this one file (replace the body of usePageState and
-// PageStateProvider); no page changes.
+// and forgets a draft with useForget().
 //
-// Until then state is kept in the browser's localStorage under
-//   mff:slurm:<userId>:<key>
-// so it is per user (a second user on the same browser has their own), and
-// it survives reload and logout. A saved value that is no longer valid (the
-// isValid callback says no, or it cannot be read) falls back to the default
-// without any error.
+// Where it is kept: mff-core's shared helper, coreApi.usePageState (core
+// 0.1.205+: per user, in the browser and on the server, survives reload and
+// logout). Keys go to core as slurm.<key> (see coreKey in pageStateStore.js).
+// On an older core without it, the same API falls back to the browser's
+// localStorage under mff:slurm:<userId>:<key> (per user, survives reload).
+// A saved value that is no longer valid (isValid says no, or it cannot be
+// read) falls back to the default without any error.
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { browserStorage, clearState, readState, storageKey, writeState, _resetMemory } from './pageStateStore';
+import { browserStorage, clearState, coreKey, readState, storageKey, writeState, _resetMemory } from './pageStateStore';
 
 export { _resetMemory };
 
-const UserContext = createContext(null);
+const Ctx = createContext({ userId: null, coreApi: null });
 
-export function PageStateProvider({ userId, children }) {
-  return <UserContext.Provider value={userId}>{children}</UserContext.Provider>;
+export function PageStateProvider({ userId, coreApi, children }) {
+  const value = React.useMemo(() => ({ userId, coreApi }), [userId, coreApi]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function usePageState(key, initial, isValid) {
-  const userId = useContext(UserContext);
+// localStorage implementation (older core).
+function useLocalPageState(userId, key, initial, isValid) {
   const fullKey = storageKey(userId, key);
   const [state, setState] = useState(() => ({ fullKey, value: readState(browserStorage(), fullKey, initial, isValid) }));
 
-  // The key can change under a mounted component (a form draft keyed by the
-  // user it is for): re-read for the new key.
+  // The key can change under a mounted component: re-read for the new key.
   let current = state;
   if (state.fullKey !== fullKey) {
     current = { fullKey, value: readState(browserStorage(), fullKey, initial, isValid) };
@@ -55,20 +54,22 @@ export function usePageState(key, initial, isValid) {
   return [current.value, set, reset];
 }
 
-// Forget a saved key (for example a form draft after it was submitted)
-// without needing a mounted component for it.
-export function useForget() {
-  const userId = useContext(UserContext);
-  return useCallback(key => clearState(browserStorage(), storageKey(userId, key)), [userId]);
+export function usePageState(key, initial, isValid) {
+  const { userId, coreApi } = useContext(Ctx);
+  // Which implementation is used never changes while the app runs (core
+  // either has the helper or it does not), so the hook order is stable.
+  const coreHook = coreApi && typeof coreApi.usePageState === 'function' ? coreApi.usePageState : null;
+  /* eslint-disable react-hooks/rules-of-hooks */
+  return coreHook ? coreHook(coreKey(key), initial, isValid) : useLocalPageState(userId, key, initial, isValid);
+  /* eslint-enable react-hooks/rules-of-hooks */
 }
 
-// Imperative access for code that reads or writes a saved value outside
-// render (for example restoring a draft when a file finishes loading).
-export function usePageStore() {
-  const userId = useContext(UserContext);
-  return React.useMemo(() => ({
-    read: (key, fallback, isValid) => readState(browserStorage(), storageKey(userId, key), fallback, isValid),
-    write: (key, value) => writeState(browserStorage(), storageKey(userId, key), value),
-    forget: key => clearState(browserStorage(), storageKey(userId, key))
-  }), [userId]);
+// Forget a saved key (for example a form draft after it was submitted or
+// cancelled) without needing a mounted component for it.
+export function useForget() {
+  const { userId, coreApi } = useContext(Ctx);
+  return useCallback(key => {
+    if (coreApi && typeof coreApi.clearPageState === 'function') coreApi.clearPageState(coreKey(key));
+    else clearState(browserStorage(), storageKey(userId, key));
+  }, [userId, coreApi]);
 }

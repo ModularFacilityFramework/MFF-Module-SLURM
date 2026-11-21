@@ -23,7 +23,7 @@ import manifest from '../module.manifest.json';
 function SlurmRoot({ coreApi }) {
   const { userData } = coreApi.useAuth();
   return (
-    <PageStateProvider userId={userData && userData.id}>
+    <PageStateProvider userId={userData && userData.id} coreApi={coreApi}>
       <SlurmPage coreApi={coreApi} />
     </PageStateProvider>
   );
