@@ -169,7 +169,7 @@ function ConfigTab({ coreApi, isAdmin }) {
         <div className={styles.modalOverlay} role="dialog" aria-modal="true">
           <div className={styles.modal}>
             <h4>Config change #{detail.id} - {detail.fileName}</h4>
-            <p>{detail.username} - {new Date(detail.createdAt).toLocaleString()} - <strong>{detail.status}</strong> ({detail.action})</p>
+            <p>{detail.usernameLabel || detail.username} - {new Date(detail.createdAt).toLocaleString()} - <strong>{detail.status}</strong> ({detail.action})</p>
             <p>{detail.detail}</p>
             <p className={styles.metaText}>Diff</p>
             <div className={styles.codeBlock}>{detail.diffText}</div>
@@ -263,7 +263,7 @@ function ConfigTab({ coreApi, isAdmin }) {
             <tbody>
               {history.map(h => (
                 <tr key={h.id}>
-                  <td>{h.id}</td><td>{new Date(h.createdAt).toLocaleString()}</td><td>{h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
+                  <td>{h.id}</td><td>{new Date(h.createdAt).toLocaleString()}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
                   <td><span className={`${styles.chip} ${styles[STATUS_CHIP[h.status]] || styles.chipGray}`}>{h.status}</span></td>
                   <td><button className={`${styles.btn} ${styles.btnGray}`} onClick={() => openDetail(h.id)}>Details</button></td>
                 </tr>

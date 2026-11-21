@@ -66,6 +66,41 @@ function sumGpuCount(gresString) {
   return parseGpuModels(gresString).reduce((total, g) => total + g.count, 0);
 }
 
+// Number of GPUs in a node's GRES string: every 'gpu:<model>:<n>' and plain
+// 'gpu:<n>' entry counts, with or without a '(S:0-1)' suffix; other GRES
+// (aicard, license, ...) do not.
+function gpuCountFromGres(gresString) {
+  if (!gresString) return 0;
+  let total = 0;
+  for (const entry of String(gresString).split(',')) {
+    const parts = entry.trim().replace(/\(.*\)$/, '').split(':');
+    if (parts[0] !== 'gpu') continue;
+    const n = Number(parts[parts.length - 1]);
+    if (parts.length >= 2 && /^\d+$/.test(parts[parts.length - 1])) total += n;
+  }
+  return total;
+}
+
+// How many GPUs the cluster has: every node Slurm defines (`totalGpus`) and,
+// of those, the ones on nodes that are not down/drained/unknown/not
+// responding (`availableGpus`).
+async function getGpuCapacity() {
+  const data = await runJson(config.scontrolBin, ['show', 'node', '--json']);
+  if (!Array.isArray(data.nodes)) throw new Error(`unexpected 'scontrol show node --json' shape - no 'nodes' array`);
+  let total = 0;
+  let available = 0;
+  let nodesWithGpus = 0;
+  for (const n of data.nodes) {
+    const gpus = gpuCountFromGres(n.gres);
+    if (gpus === 0) continue;
+    nodesWithGpus++;
+    total += gpus;
+    const state = Array.isArray(n.state) ? n.state.join('+') : String(n.state || 'UNKNOWN');
+    if (!isProblemState(state) && !state.includes('NOT_RESPONDING')) available += gpus;
+  }
+  return { totalGpus: total, availableGpus: available, nodes: data.nodes.length, nodesWithGpus };
+}
+
 async function getNodes() {
   const data = await runJson(config.scontrolBin, ['show', 'node', '--json']);
   if (!Array.isArray(data.nodes)) {
@@ -257,4 +292,4 @@ function resumeNode(nodeName) {
   });
 }
 
-module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode, runJson };
+module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode, runJson, gpuCountFromGres, getGpuCapacity };

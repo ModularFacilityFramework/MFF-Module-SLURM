@@ -72,6 +72,27 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // GET /api/slurm/external/gpu-capacity - how many GPUs the cluster has, for
+  // the finance module's "allocated vs real" total. Not gated on being a
+  // Slurm user (finance staff need not be): any of the finance staff roles
+  // will do. Core's module-level grant for slurm still applies to the caller.
+  router.get('/gpu-capacity', coreApi.authenticateToken,
+    coreApi.checkRole(['developer', 'administrator', 'facility_manager', 'facility_staff']), async (req, res) => {
+      try {
+        const cap = await slurmCli.getGpuCapacity();
+        res.json({
+          totalGpus: cap.totalGpus,
+          availableGpus: cap.availableGpus,
+          basis: 'every node defined in Slurm (availableGpus: only nodes that are not down, drained or not responding)',
+          nodes: cap.nodes,
+          nodesWithGpus: cap.nodesWithGpus,
+          generatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        res.status(502).json({ success: false, error: 'Failed to read the GPU capacity', message: err.message });
+      }
+    });
+
   // GET /api/slurm/external/gpu-partitions - which partitions have GPUs,
   // their model, and per-node count (see slurmCli.getGpuPartitions()).
   router.get('/gpu-partitions', coreApi.authenticateToken, slurmAccess, async (req, res) => {

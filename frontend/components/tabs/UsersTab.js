@@ -95,7 +95,7 @@ function UsersTab({ coreApi, isAdmin }) {
   const shown = useMemo(() => {
     if (!data) return [];
     const f = filter.trim().toLowerCase();
-    return data.slurmUsers.filter(u => !f || u.name.toLowerCase().includes(f)
+    return data.slurmUsers.filter(u => !f || u.name.toLowerCase().includes(f) || (u.label || '').toLowerCase().includes(f)
       || u.accounts.some(a => a.account.toLowerCase().includes(f))
       || (u.mff && (u.mff.email || '').toLowerCase().includes(f)));
   }, [data, filter]);
@@ -165,11 +165,11 @@ function UsersTab({ coreApi, isAdmin }) {
           </p>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
-              <thead><tr><th>MFF user</th><th>Name</th><th>Email</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>MFF user</th><th>Email</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {data.mffWithoutSlurm.map(u => (
                   <tr key={u.id}>
-                    <td>{u.username}</td><td>{u.name}</td><td>{u.email}</td><td>{u.status}</td>
+                    <td>{u.label}</td><td>{u.email}</td><td>{u.status}</td>
                     <td><button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button></td>
                   </tr>
                 ))}
@@ -196,7 +196,7 @@ function UsersTab({ coreApi, isAdmin }) {
             <tbody>
               {shown.map(u => (
                 <tr key={u.name}>
-                  <td>{u.name}</td>
+                  <td>{u.label || u.name}</td>
                   <td>
                     {u.mff === undefined ? '?' : u.mff
                       ? <span title={u.mff.email}>{u.mff.status || 'yes'}</span>

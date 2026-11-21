@@ -16,6 +16,7 @@ const configApply = require('../services/slurmConfigApply');
 const { normaliseText } = require('../services/slurmConfigParser');
 const { logAdmin, listAudit } = require('../services/slurmAudit');
 const allocations = require('../services/slurmAllocations');
+const people = require('../services/slurmPeople');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
@@ -68,24 +69,37 @@ module.exports = function buildRouter(coreApi) {
           id: u.id,
           username: u.username,
           email: u.email || '',
-          name: [u.first_name, u.last_name].filter(Boolean).join(' '),
+          firstName: u.first_name || '',
+          lastName: u.last_name || '',
+          name: people.fullName(u.first_name, u.last_name),
+          label: people.personLabel(u.username, u.first_name, u.last_name),
           status: u.status,
           roles: u.roles || []
         }));
       } catch (err) {
         mffError = err.message;
       }
+      const sortKey = u => ({ first: u.firstName, last: u.lastName, username: u.username });
       const slurmNames = new Set(overview.slurmUsers.map(u => u.name.toLowerCase()));
       const mffByName = new Map((mffUsers || []).map(u => [String(u.username).toLowerCase(), u]));
-      const slurmUsers = overview.slurmUsers.map(u => ({ ...u, mff: mffUsers ? (mffByName.get(u.name.toLowerCase()) || null) : undefined }));
+      const slurmUsers = overview.slurmUsers
+        .map(u => {
+          const mff = mffUsers ? (mffByName.get(u.name.toLowerCase()) || null) : undefined;
+          return { ...u, mff, label: mff ? mff.label : u.name };
+        })
+        .sort((a, b) => people.compareByName(
+          { first: a.mff ? a.mff.firstName : '', last: a.mff ? a.mff.lastName : '', username: a.name },
+          { first: b.mff ? b.mff.firstName : '', last: b.mff ? b.mff.lastName : '', username: b.name }
+        ));
       res.json({
         slurmUsers,
         accounts: overview.accounts,
         qos: overview.qos,
         mffAvailable: !!mffUsers,
         mffError,
-        mffWithoutSlurm: (mffUsers || []).filter(u => !slurmNames.has(String(u.username).toLowerCase())),
-        slurmWithoutMff: mffUsers ? overview.slurmUsers.filter(u => !mffByName.has(u.name.toLowerCase())).map(u => u.name) : [],
+        mffWithoutSlurm: (mffUsers || []).filter(u => !slurmNames.has(String(u.username).toLowerCase()))
+          .sort((a, b) => people.compareByName(sortKey(a), sortKey(b))),
+        slurmWithoutMff: mffUsers ? overview.slurmUsers.filter(u => !mffByName.has(u.name.toLowerCase())).map(u => u.name).sort((a, b) => people.compareByName({ username: a }, { username: b })) : [],
         withoutAssociation: overview.slurmUsers.filter(u => u.accounts.length === 0).map(u => u.name)
       });
     } catch (err) {
@@ -218,7 +232,8 @@ module.exports = function buildRouter(coreApi) {
 
   router.get('/admin/audit', ...guard, async (req, res) => {
     try {
-      res.json(await listAudit(coreApi.pool, { limit: req.query.limit, category: req.query.category }));
+      const [rows, label] = await Promise.all([listAudit(coreApi.pool, { limit: req.query.limit, category: req.query.category }), people.labeller(coreApi)]);
+      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
     } catch (err) {
       fail(res, err, 'Failed to read the audit log');
     }
@@ -273,7 +288,8 @@ module.exports = function buildRouter(coreApi) {
 
   router.get('/config/changes', ...guard, async (req, res) => {
     try {
-      res.json(await configApply.listChanges(coreApi.pool, req.query.limit));
+      const [rows, label] = await Promise.all([configApply.listChanges(coreApi.pool, req.query.limit), people.labeller(coreApi)]);
+      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
     } catch (err) {
       fail(res, err, 'Failed to read config history');
     }
