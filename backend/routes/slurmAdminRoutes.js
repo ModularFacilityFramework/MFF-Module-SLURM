@@ -155,10 +155,10 @@ module.exports = function buildRouter(coreApi) {
         allocations.loadSettings(coreApi.pool), allocations.listRuns(coreApi.pool, 10),
         allocations.loadMappings(coreApi.pool), accounting.listAccountsOverview()
       ]);
-      let fetched = { lines: [], problems: [], unassigned: [] };
+      let fetched = { lines: [], problems: [], unassigned: [], financeTotals: {}, financeDate: null };
       let financeError = null;
       try {
-        fetched = await allocations.fetchAllocations(coreApi.callModuleAsUser, req.user.id);
+        fetched = await allocations.fetchAllocations(coreApi.callModuleAsUser, req.user.id, today);
       } catch (err) {
         financeError = err.message;
       }

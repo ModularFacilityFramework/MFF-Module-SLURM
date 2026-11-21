@@ -238,6 +238,49 @@ test('a sacctmgr failure is reported, audited as failed, and the run is partial/
   } finally { delete process.env.STUB_FAIL_MATCH; }
 });
 
+test("sync asks finance for today's date and accepts its full answer (extra fields, null label, legacy datesAssumed rows)", async () => {
+  const data = {
+    schema: 1, generatedAt: '2026-11-21T10:00:00Z', date: TODAY,
+    lines: [
+      { id: 2, groupId: 2, groupName: 'labB', gpus: 1, startDate: '2026-08-01', endDate: null, active: true, datesAssumed: true, label: null, piUserId: 4, purchaseCost: null, notes: null, yearId: 2, yearName: '2026-2027' },
+      { id: 3, groupId: null, groupName: null, gpus: 2, startDate: '2026-08-01', endDate: null, active: true, datesAssumed: true, label: null }
+    ],
+    groups: [{ groupId: 2, groupName: 'labB', activeGpus: 1, activeLines: 1, lines: [] }, { groupId: null, activeGpus: 2 }]
+  };
+  const seen = [];
+  const fn = async (...a) => { seen.push(a); return { ok: true, status: 200, data, error: null }; };
+  const res = await A.runSync({ pool, callModuleAsUser: fn, trigger: 'manual', actor, dryRun: true, today: TODAY });
+  assert.deepStrictEqual(seen[0], [7, 'finance', 'GET', '/gpu-allocations', { params: { date: TODAY }, timeoutMs: 20000 }]);
+  assert.deepStrictEqual(res.changed.map(c => [c.account, c.from, c.to]), [['labB', 4, 1]]);
+  assert.strictEqual(res.view.groups[0].datesAssumed, true);
+  assert.strictEqual(res.view.unassigned.length, 1);
+});
+
+test("finance's own group totals must agree with ours, else that account is not touched", async () => {
+  const data = {
+    schema: 1, date: TODAY,
+    lines: [line(1, 1, 'labA', 4, '2026-08-01', null), line(2, 2, 'labB', 1, '2026-08-01', null)],
+    groups: [{ groupId: 1, activeGpus: 5 }, { groupId: 2, activeGpus: 1 }]
+  };
+  const fn = async () => ({ ok: true, status: 200, data, error: null });
+  const res = await A.runSync({ pool, callModuleAsUser: fn, trigger: 'manual', actor, today: TODAY });
+  assert.deepStrictEqual(res.changed.map(c => c.account), ['labB']);
+  assert.ok(res.skipped.some(s => s.target === 'labA' && /finance reports 5 GPUs active today .* add up to 4/.test(s.reason)));
+});
+
+test('group name unknown (finance sends null): shown as "group N", never name-matched, mapping by id still works', async () => {
+  const data = { schema: 1, date: TODAY, lines: [{ id: 1, groupId: 3, groupName: null, gpus: 2, startDate: '2026-08-01', endDate: null, label: null, datesAssumed: true }], groups: [{ groupId: 3, groupName: null, activeGpus: 2 }] };
+  const acctNamedLikeIt = [{ name: 'group 3', grpTres: '' }, { name: 'labA', grpTres: '' }];
+  const parsed = A.parseLines(data);
+  const v1 = A.computeView({ ...parsed, mappings: [], accounts: acctNamedLikeIt, today: TODAY });
+  assert.strictEqual(v1.groups[0].status, 'unmapped');
+  assert.strictEqual(v1.groups[0].datesAssumed, true);
+  const v2 = A.computeView({ ...parsed, mappings: [{ groupId: 3, groupName: '', account: 'labA', ignored: false }], accounts: acctNamedLikeIt, today: TODAY });
+  assert.strictEqual(v2.groups[0].status, 'mapped');
+  assert.strictEqual(v2.groups[0].account, 'labA');
+  assert.strictEqual(v2.groups[0].nameKnown, false);
+});
+
 // ------------------------------------------------------------ scheduler --
 
 test('scheduler: off by default, waits for the hour, once a day, retries errors after an hour', async () => {
