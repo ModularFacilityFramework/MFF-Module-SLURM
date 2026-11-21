@@ -59,7 +59,10 @@ const config = {
   slurmdLogPath: '/var/log/slurm/slurmd.log',
   slurmdPort: 6818,
   recoverTimeoutMs: 90000,
-  recoverPollMs: 3000
+  recoverPollMs: 3000,
+  // Where the finance module answers with its GPU allocation lines (path
+  // under finance's own mount, called with coreApi.callModuleAsUser).
+  allocationsPath: '/gpu-allocations'
 };
 
 function init(moduleConfig) {
@@ -94,6 +97,7 @@ function init(moduleConfig) {
   if (moduleConfig.SLURM_ENABLE_NODE_CMD) config.enableNodeCmd = moduleConfig.SLURM_ENABLE_NODE_CMD;
   if (moduleConfig.SLURM_SLURMD_LOG_PATH) config.slurmdLogPath = moduleConfig.SLURM_SLURMD_LOG_PATH;
   if (moduleConfig.SLURM_SLURMD_PORT) config.slurmdPort = Number(moduleConfig.SLURM_SLURMD_PORT);
+  if (moduleConfig.SLURM_ALLOC_FINANCE_PATH) config.allocationsPath = moduleConfig.SLURM_ALLOC_FINANCE_PATH;
   if (moduleConfig.SLURM_RECOVER_TIMEOUT_MS) config.recoverTimeoutMs = Number(moduleConfig.SLURM_RECOVER_TIMEOUT_MS);
 }
 

@@ -1,0 +1,193 @@
+// Admin-only. GPU allocations recorded in the finance module -> Slurm access.
+// Shows every core group with its allocation lines, which Slurm account it
+// maps to, the GPU quota it gets today (total of the lines active today) and
+// what the account has now; flags groups with no matching account; lets an
+// administrator pick the account, run a preview or sync now, and switch the
+// daily sync on. Every change a sync makes is in the Audit tab.
+import React, { useCallback, useEffect, useState } from 'react';
+import styles from '../../styles/Slurm.module.css';
+import { errorText } from '../admin/ConfirmChange';
+
+const STATUS = {
+  mapped: ['Mapped', 'chipGreen'],
+  unmapped: ['No Slurm account', 'chipRed'],
+  account_missing: ['Account missing in Slurm', 'chipRed'],
+  data_problem: ['Bad allocation data', 'chipRed'],
+  ignored: ['Ignored', 'chipGray']
+};
+const LINE_STATE = { active: 'active', upcoming: 'upcoming', expired: 'ended' };
+
+function GroupRow({ g, accountNames, onMap, busy }) {
+  const [open, setOpen] = useState(false);
+  const [label, chip] = STATUS[g.status] || [g.status, 'chipGray'];
+  const value = g.status === 'ignored' ? '__ignore' : g.source === 'manual' && g.account ? g.account : '__auto';
+  const autoText = g.suggestion ? `automatic: ${g.suggestion}` : 'automatic: no account with this name';
+  return (
+    <>
+      <tr>
+        <td>
+          <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => setOpen(o => !o)} aria-label={`lines of ${g.groupName}`}>{open ? '-' : '+'}</button>{' '}
+          {g.groupName}
+        </td>
+        <td>
+          <select aria-label={`Slurm account for ${g.groupName}`} className={styles.input} disabled={busy} value={value}
+            onChange={e => onMap(g, e.target.value)}>
+            <option value="__auto">({autoText})</option>
+            {accountNames.map(a => <option key={a} value={a}>{a}</option>)}
+            <option value="__ignore">Ignore this group</option>
+          </select>
+        </td>
+        <td><strong>{g.quotaToday}</strong></td>
+        <td>{g.account ? (g.accountCurrentGpu === null ? 'unlimited' : g.accountCurrentGpu) : '-'}</td>
+        <td>{g.nextChange ? `${g.nextChange.quota} from ${g.nextChange.date}` : '-'}</td>
+        <td><span className={`${styles.chip} ${styles[chip]}`}>{label}</span>{g.account && g.status !== 'ignored' && g.inSync === false ? ' will change' : ''}</td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={6}>
+            {g.problems.map(p => <div key={`p${p.id}`} className={styles.errorBanner}>Line #{p.id}: {p.reason}</div>)}
+            {g.lines.length === 0 ? <span className={styles.mutedText}>No allocation lines.</span> : (
+              <table className={styles.table}>
+                <thead><tr><th>Line</th><th>GPUs</th><th>From</th><th>To (inclusive)</th><th>State</th><th>Note</th></tr></thead>
+                <tbody>
+                  {g.lines.map(l => (
+                    <tr key={l.id}>
+                      <td>#{l.id}</td><td>{l.gpus}</td><td>{l.startDate}</td><td>{l.endDate || 'open'}</td>
+                      <td>{LINE_STATE[l.state]}</td><td>{l.label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function AllocationsTab({ coreApi, isAdmin }) {
+  const { apiGet, apiPost } = coreApi;
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [auto, setAuto] = useState(false);
+  const [hour, setHour] = useState(1);
+
+  const refresh = useCallback(() => {
+    return apiGet('/slurm/admin/allocations')
+      .then(res => { setData(res.data); setAuto(res.data.settings.autoEnabled); setHour(res.data.settings.syncHour); setError(''); })
+      .catch(err => setError(errorText(err)));
+  }, [apiGet]);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  async function act(fn) {
+    setBusy(true);
+    setError('');
+    try { await fn(); } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  }
+
+  const sync = dryRun => act(async () => {
+    try {
+      const res = await apiPost('/slurm/admin/allocations/sync', { dryRun });
+      setResult(res.data);
+    } catch (err) {
+      if (err.response && err.response.data && err.response.data.message) { setResult(err.response.data); } else throw err;
+    }
+    await refresh();
+  });
+
+  const saveSettings = () => act(async () => {
+    await apiPost('/slurm/admin/allocations/settings', { autoEnabled: auto, syncHour: Number(hour) });
+    await refresh();
+  });
+
+  const mapGroup = (g, value) => act(async () => {
+    await apiPost('/slurm/admin/allocations/mapping', {
+      groupId: g.groupId, groupName: g.groupName,
+      account: value === '__auto' || value === '__ignore' ? null : value,
+      ignored: value === '__ignore'
+    });
+    await refresh();
+  });
+
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage GPU allocations.</p>;
+  if (!data) return error ? <p className={styles.errorBanner}>{error}</p> : <p className={styles.loading}>Loading...</p>;
+
+  const unmapped = data.groups.filter(g => g.status === 'unmapped' || g.status === 'account_missing');
+  const last = data.runs[0];
+
+  return (
+    <div>
+      {error && <p className={styles.errorBanner}>{error}</p>}
+      {data.financeError && (
+        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {data.financeError}. Nothing in Slurm is changed while this lasts.</p>
+      )}
+      {unmapped.length > 0 && (
+        <p className={styles.warningBanner}>
+          {unmapped.length} group(s) have no usable Slurm account ({unmapped.map(g => g.groupName).join(', ')}). They are skipped until you pick an account for them or ignore them.
+        </p>
+      )}
+      {data.unassigned.length > 0 && (
+        <p className={styles.warningBanner}>{data.unassigned.length} allocation line(s) in finance have no group and are ignored.</p>
+      )}
+
+      <div className={styles.section}>
+        <div className={styles.tabHeader}>
+          <h4>GPU allocations - today is {data.date}</h4>
+          <div>
+            <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>
+            <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>
+            <button className={`${styles.btn} ${styles.btnGray}`} disabled={busy} onClick={refresh}>Refresh</button>
+          </div>
+        </div>
+        <p className={styles.metaText}>
+          Each group's Slurm account gets a GPU quota (GrpTRES gres/gpu) equal to the total of its allocation lines active today
+          (from and to dates both included). When a line ends or a new one starts, the quota follows at the next sync.
+        </p>
+
+        <div className={styles.actionRow}>
+          <label>
+            <input type="checkbox" checked={auto} disabled={busy} onChange={e => setAuto(e.target.checked)} /> Sync automatically every day at{' '}
+          </label>
+          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy} onChange={e => setHour(e.target.value)}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+          </select>
+          <span className={styles.mutedText}> server time </span>
+          <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>
+          <span className={styles.mutedText}>
+            {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
+            {last ? ` Last run: ${String(last.createdAt).replace('T', ' ').slice(0, 16)} (${last.triggerType}, ${last.status}) - ${last.summary}` : ' It has not run yet.'}
+          </span>
+        </div>
+
+        {result && (
+          <div className={`${styles.panel} ${result.status === 'error' || result.status === 'refused' ? styles.errorBanner : ''}`}>
+            <strong>{result.dryRun ? 'Preview' : 'Result'}: {result.message}</strong>
+            {result.changed.map(c => (
+              <div key={c.account}>{c.account}: {c.from === null ? 'unlimited' : c.from} -&gt; {c.to} GPUs</div>
+            ))}
+            {result.skipped.map(s => <div key={`s${s.target}`} className={styles.mutedText}>Skipped {s.target}: {s.reason}</div>)}
+            {result.errors.map(e => <div key={`e${e.account}`} className={styles.errorBanner}>{e.account} FAILED: {e.detail}</div>)}
+            {!result.dryRun && result.changed.length > 0 && <div className={styles.mutedText}>Every change is recorded in the Audit tab.</div>}
+          </div>
+        )}
+
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr><th>Group</th><th>Slurm account</th><th>GPUs today</th><th>Account now</th><th>Next change</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {data.groups.length === 0 && <tr><td colSpan={6} className={styles.empty}>No allocation lines yet.</td></tr>}
+              {data.groups.map(g => <GroupRow key={g.groupId} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} />)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default AllocationsTab;

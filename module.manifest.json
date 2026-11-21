@@ -1,11 +1,15 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
+  "requires": [
+    "finance"
+  ],
+  "actsAsUsers": true,
   "config": [
     {
       "key": "DB_CONNECTION_LIMIT",
@@ -110,6 +114,10 @@
     {
       "key": "SLURM_SLURMD_PORT",
       "description": "slurmd's TCP port, checked by Recover when a node stays unresponsive (default 6818)"
+    },
+    {
+      "key": "SLURM_ALLOC_FINANCE_PATH",
+      "description": "Path (under the finance module's mount) that returns the GPU allocation lines (default /gpu-allocations)"
     },
     {
       "key": "SLURM_RECOVER_TIMEOUT_MS",

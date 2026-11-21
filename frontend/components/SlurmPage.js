@@ -1,5 +1,5 @@
 // The one and only module UI - a tab shell around 4 tabs (plus the
-// admin-only Users, Accounts, Runtime, Config, Audit, Page Access and Job
+// admin-only Users, Accounts, Allocations, Runtime, Config, Audit, Page Access and Job
 // Profiles tabs), registered as a single Dashboard tab with
 // sidebarEntry: true (frontend/index.js) - the sidebar button and the
 // Dashboard tab are the same registration, so this always renders inside
@@ -23,6 +23,7 @@ import PageAccessTab from './PageAccessTab';
 import JobProfilesTab from './JobProfilesTab';
 import UsersTab from './tabs/UsersTab';
 import AccountsTab from './tabs/AccountsTab';
+import AllocationsTab from './tabs/AllocationsTab';
 import RuntimeTab from './tabs/RuntimeTab';
 import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
@@ -92,6 +93,7 @@ function SlurmPage({ coreApi }) {
     visibleTabs.push(
       { key: 'users', label: 'Users' },
       { key: 'accounts', label: 'Accounts' },
+      { key: 'allocations', label: 'Allocations' },
       { key: 'runtime', label: 'Runtime' },
       { key: 'config', label: 'Config' },
       { key: 'audit', label: 'Audit' },
@@ -149,6 +151,7 @@ function SlurmPage({ coreApi }) {
           )}
           {currentTabKey === 'users' && <UsersTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}

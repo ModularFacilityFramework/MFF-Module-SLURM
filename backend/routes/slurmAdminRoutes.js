@@ -8,12 +8,14 @@
 // confirm dialog shows this); without dryRun the same plan is executed and
 // the attempt - success or failure - is written to slurm_admin_audit.
 const express = require('express');
+const slurmConfig = require('../config/slurmConfig');
 const accounting = require('../services/slurmAccounting');
 const runtime = require('../services/slurmRuntime');
 const slurmCli = require('../services/slurmCli');
 const configApply = require('../services/slurmConfigApply');
 const { normaliseText } = require('../services/slurmConfigParser');
 const { logAdmin, listAudit } = require('../services/slurmAudit');
+const allocations = require('../services/slurmAllocations');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
@@ -136,6 +138,81 @@ module.exports = function buildRouter(coreApi) {
     runChange(req, res, 'runtime', runtime.planNodeDrain, 'Failed to drain node'));
   router.post('/admin/nodes/resume', ...guard, (req, res) =>
     runChange(req, res, 'runtime', runtime.planNodeResume, 'Failed to resume node'));
+
+  // ------------------------------------------------------- allocations --
+  // GPU allocations from the finance module -> Slurm account GPU quotas
+  // (backend/services/slurmAllocations.js).
+
+  async function rememberActor(user) {
+    const s = await allocations.loadSettings(coreApi.pool);
+    if (s.actorUserId !== user.id) await allocations.saveSettings(coreApi.pool, { ...s, actorUserId: user.id }, user);
+  }
+
+  router.get('/admin/allocations', ...guard, async (req, res) => {
+    try {
+      const today = allocations.ymd();
+      const [settings, runs, mappings, overview] = await Promise.all([
+        allocations.loadSettings(coreApi.pool), allocations.listRuns(coreApi.pool, 10),
+        allocations.loadMappings(coreApi.pool), accounting.listAccountsOverview()
+      ]);
+      let fetched = { lines: [], problems: [], unassigned: [] };
+      let financeError = null;
+      try {
+        fetched = await allocations.fetchAllocations(coreApi.callModuleAsUser, req.user.id);
+      } catch (err) {
+        financeError = err.message;
+      }
+      const view = allocations.computeView({ ...fetched, mappings, accounts: overview.accounts, today });
+      res.json({ date: today, settings, runs, financeError, financePath: slurmConfig.allocationsPath, accountNames: overview.accounts.map(a => a.name), ...view });
+    } catch (err) {
+      fail(res, err, 'Failed to read the GPU allocations');
+    }
+  });
+
+  router.post('/admin/allocations/mapping', ...guard, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const saved = await allocations.saveMapping(coreApi.pool, { groupId: b.groupId, groupName: b.groupName, account: b.account || null, ignored: b.ignored === true }, req.user);
+      await logAdmin(coreApi.pool, {
+        category: 'allocation', action: 'allocation_mapping', target: `${b.groupName || b.groupId}`,
+        commands: [], before: null, success: true,
+        detail: saved.ignored ? 'group ignored' : saved.account ? `group ${saved.groupId} -> Slurm account ${saved.account}` : 'explicit mapping removed (automatic by name again)',
+        user: req.user
+      });
+      res.json({ success: true, ...saved });
+    } catch (err) {
+      fail(res, err, 'Failed to save the group mapping');
+    }
+  });
+
+  router.post('/admin/allocations/settings', ...guard, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const saved = await allocations.saveSettings(coreApi.pool, { autoEnabled: b.autoEnabled === true, syncHour: b.syncHour === undefined ? 1 : b.syncHour, actorUserId: req.user.id }, req.user);
+      await logAdmin(coreApi.pool, {
+        category: 'allocation', action: 'allocation_settings', target: 'daily sync',
+        commands: [], before: null, success: true,
+        detail: `daily sync ${saved.autoEnabled ? `ON at ${String(saved.syncHour).padStart(2, '0')}:00 server time` : 'OFF'}; acts as ${req.user.username}`,
+        user: req.user
+      });
+      res.json({ success: true, settings: saved });
+    } catch (err) {
+      fail(res, err, 'Failed to save the allocation settings');
+    }
+  });
+
+  // dryRun:true = what would change, nothing written.
+  router.post('/admin/allocations/sync', ...guard, async (req, res) => {
+    try {
+      const dryRun = !!(req.body && req.body.dryRun);
+      if (!dryRun) await rememberActor(req.user);
+      const result = await allocations.runSync({ pool: coreApi.pool, callModuleAsUser: coreApi.callModuleAsUser, trigger: 'manual', actor: req.user, dryRun });
+      delete result.view;
+      res.status(result.status === 'error' ? 502 : 200).json(result);
+    } catch (err) {
+      fail(res, err, 'Failed to sync the GPU allocations');
+    }
+  });
 
   // ------------------------------------------------------------- audit --
 

@@ -11,6 +11,7 @@ const buildSlurmApiRouter = require('./routes/slurmApiRoutes');
 const buildSlurmAdminRouter = require('./routes/slurmAdminRoutes');
 const { markInterrupted } = require('./services/slurmConfigApply');
 const { startPolling } = require('./services/slurmPoller');
+const { startScheduler: startAllocationScheduler } = require('./services/slurmAllocations');
 
 module.exports = function register(coreApi) {
   // Exactly one coreApi.getModuleConfig() call for this whole module - DB
@@ -25,6 +26,9 @@ module.exports = function register(coreApi) {
   // A config change left 'applying' by a crashed/stopped backend must not
   // look in-progress forever - flag it for a human instead.
   markInterrupted(modulePool);
+  // Daily GPU allocation -> Slurm quota sync (off until an administrator
+  // switches it on in the Allocations tab).
+  startAllocationScheduler(modulePool, moduleApi);
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));

@@ -93,7 +93,7 @@ echo ok
 // Minimal in-memory stand-in for the mariadb pool, covering the queries
 // the module issues. Rows are plain objects keyed by table.
 function fakePool() {
-  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [] };
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], now: () => new Date() };
   const conn = {
     release() {},
     async query(sql, params = []) {
@@ -118,6 +118,24 @@ function fakePool() {
         return { affectedRows: 1 };
       }
       if (/^INSERT INTO slurm_admin_audit/.test(s)) { tables.slurm_admin_audit.push(params); return { affectedRows: 1 }; }
+      if (/^SELECT group_id AS groupId, group_name AS groupName, account, ignored FROM slurm_group_account/.test(s)) {
+        return [...tables.slurm_group_account.values()];
+      }
+      if (/^INSERT INTO slurm_group_account/.test(s)) {
+        tables.slurm_group_account.set(params[0], { groupId: params[0], groupName: params[1], account: params[2], ignored: params[3] });
+        return { affectedRows: 1 };
+      }
+      if (/^DELETE FROM slurm_group_account WHERE group_id/.test(s)) { tables.slurm_group_account.delete(params[0]); return { affectedRows: 1 }; }
+      if (/^SELECT auto_enabled AS autoEnabled/.test(s)) return tables.slurm_allocation_settings ? [tables.slurm_allocation_settings] : [];
+      if (/^INSERT INTO slurm_allocation_settings/.test(s)) {
+        tables.slurm_allocation_settings = { autoEnabled: params[0], syncHour: params[1], actorUserId: params[2] };
+        return { affectedRows: 1 };
+      }
+      if (/^INSERT INTO slurm_allocation_run/.test(s)) {
+        tables.slurm_allocation_run.push({ id: tables.slurm_allocation_run.length + 1, triggerType: params[0], runDate: params[1], status: params[2], summary: params[3], changed: params[4], errors: params[5], username: params[6], createdAt: tables.now() });
+        return { affectedRows: 1 };
+      }
+      if (/^SELECT id, trigger_type AS triggerType/.test(s)) return [...tables.slurm_allocation_run].reverse().slice(0, params[0]);
       throw new Error(`fakePool: unhandled query: ${s}`);
     }
   };
