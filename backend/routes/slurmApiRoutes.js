@@ -75,7 +75,13 @@ module.exports = function buildRouter(coreApi) {
   // GET /api/slurm/external/gpu-capacity - how many GPUs the cluster has, for
   // the finance module's "allocated vs real" total. Not gated on being a
   // Slurm user (finance staff need not be): any of the finance staff roles
-  // will do. Core's module-level grant for slurm still applies to the caller.
+  // will do. The route is in the manifest's publicRoutes, so core's
+  // module-level access gate for slurm does NOT apply: a module must be able
+  // to use another module even when the user has no grant on it (and finance
+  // cannot list slurm in `requires`, that would be circular). Because core
+  // then lets the request through untouched, the handler authenticates the
+  // bearer token itself (authenticateToken -> 401 without a valid login) and
+  // checks the role, so it is never anonymous.
   router.get('/gpu-capacity', coreApi.authenticateToken,
     coreApi.checkRole(['developer', 'administrator', 'facility_manager', 'facility_staff']), async (req, res) => {
       try {
