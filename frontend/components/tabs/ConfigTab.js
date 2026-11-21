@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
+import { usePageState, usePageStore } from '../usePageState';
 
 function DiffView({ diff }) {
   if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
@@ -44,7 +45,20 @@ const STATUS_CHIP = { applied: 'chipGreen', rolled_back: 'chipWarning', rollback
 function ConfigTab({ coreApi, isAdmin }) {
   const { apiGet, apiPost } = coreApi;
   const [files, setFiles] = useState(null);
-  const [selected, setSelected] = useState('slurm.conf');
+  const [selected, setSelected] = usePageState('config.file', 'slurm.conf', v => typeof v === 'string');
+  const store = usePageStore();
+  // An unsaved edit is kept per file together with the file's sha it was
+  // started from; it is restored only while the file on the cluster is still
+  // that same version (otherwise the saved edit is stale and dropped).
+  const draftKey = file => `config.draft.${file}`;
+  const startContent = f => {
+    const draft = store.read(draftKey(f.file), null, v => v && typeof v.base === 'string' && typeof v.content === 'string');
+    return draft && draft.base === f.sha && draft.content !== f.content ? draft.content : f.content;
+  };
+  const keepDraft = (f, text) => {
+    if (!f) return;
+    if (text === f.content) store.forget(draftKey(f.file)); else store.write(draftKey(f.file), { base: f.sha, content: text });
+  };
   const [content, setContent] = useState('');
   const [loadedSha, setLoadedSha] = useState('');
   const [preview, setPreview] = useState(null);
@@ -54,7 +68,7 @@ function ConfigTab({ coreApi, isAdmin }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(null);
   const [understood, setUnderstood] = useState(false);
-  const [mode, setMode] = useState('auto');
+  const [mode, setMode] = usePageState('config.mode', 'auto', v => typeof v === 'string');
   const [outcome, setOutcome] = useState(null);
 
   const load = useCallback((keepSelection = true) => {
@@ -65,15 +79,15 @@ function ConfigTab({ coreApi, isAdmin }) {
         if (filesRes.data.configured) {
           const name = keepSelection && filesRes.data.files.some(f => f.file === selected) ? selected : filesRes.data.files[0]?.file;
           const f = filesRes.data.files.find(x => x.file === name);
-          if (f) { setSelected(name); setContent(f.content); setLoadedSha(f.sha); }
+          if (f) { setSelected(name); setContent(startContent(f)); setLoadedSha(f.sha); }
         }
         setPreview(null);
         setError('');
       })
       .catch(err => setError(errorText(err)));
-  }, [apiGet, selected]);
+  }, [apiGet, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can edit the Slurm configuration.</p>;
   if (error && !files) return <p className={styles.errorBanner}>{error}</p>;
@@ -94,7 +108,7 @@ function ConfigTab({ coreApi, isAdmin }) {
 
   function pick(name) {
     const f = files.files.find(x => x.file === name);
-    setSelected(name); setContent(f.content); setLoadedSha(f.sha); setPreview(null); setOutcome(null); setError('');
+    setSelected(name); setContent(startContent(f)); setLoadedSha(f.sha); setPreview(null); setOutcome(null); setError('');
   }
 
   function review() {
@@ -108,7 +122,7 @@ function ConfigTab({ coreApi, isAdmin }) {
   function apply(request) {
     setBusy(true); setError('');
     apiPost(request.url, request.body)
-      .then(res => setOutcome(res.data))
+      .then(res => { setOutcome(res.data); if (res.data && res.data.status === 'applied') store.forget(draftKey(selected)); })
       .catch(err => {
         const data = err.response && err.response.data;
         if (data && data.steps) setOutcome(data); else setError(errorText(err));
@@ -213,12 +227,12 @@ function ConfigTab({ coreApi, isAdmin }) {
         </div>
         {current && current.error && <p className={styles.errorBanner}>Could not read {current.file}: {current.error}</p>}
         <textarea className={styles.configEditor} spellCheck={false} value={content}
-          onChange={e => { setContent(e.target.value); setPreview(null); setOutcome(null); }} />
+          onChange={e => { setContent(e.target.value); keepDraft(current, e.target.value); setPreview(null); setOutcome(null); }} />
         <div className={styles.actionRow}>
           <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnBlue}`} disabled={!dirty || busy} onClick={review}>
             {busy && !confirming ? 'Checking...' : 'Review changes'}
           </button>
-          <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty} onClick={() => { setContent(current.content); setPreview(null); }}>Discard edits</button>
+          <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
           {dirty && <span className={styles.mutedText}>unsaved edits - nothing has been sent to the cluster</span>}
         </div>
       </div>

@@ -7,14 +7,20 @@ import FormModal from '../admin/FormModal';
 import LimitsForm from '../admin/LimitsForm';
 import useChangeFlow from '../admin/useChangeFlow';
 import { errorText } from '../admin/ConfirmChange';
+import { usePageState, useForget } from '../usePageState';
+
+const CREATE_DRAFT_KEYS = ['name', 'parent', 'description'].map(f => `accounts.create.${f}`);
 
 function CreateAccountForm({ accounts, onSubmit, onCancel }) {
-  const [name, setName] = useState('');
-  const [parent, setParent] = useState('root');
-  const [description, setDescription] = useState('');
+  const forget = useForget();
+  const forgetDraft = () => CREATE_DRAFT_KEYS.forEach(forget);
+  const [name, setName] = usePageState(CREATE_DRAFT_KEYS[0], '', v => typeof v === 'string');
+  const [parent, setParent] = usePageState(CREATE_DRAFT_KEYS[1], 'root', v => v === 'root' || accounts.some(a => a.name === v));
+  const [description, setDescription] = usePageState(CREATE_DRAFT_KEYS[2], '', v => typeof v === 'string');
   return (
     <FormModal title="Create Slurm account" submitDisabled={!name.trim()}
-      onSubmit={() => onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) })} onCancel={onCancel}>
+      onSubmit={() => { forgetDraft(); onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) }); }}
+      onCancel={() => { forgetDraft(); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="acc-name">Account name</label>
         <input id="acc-name" className={styles.inputWide} value={name} onChange={e => setName(e.target.value)} />
@@ -36,7 +42,14 @@ function AccountsTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState(null);
+  // The open form is kept as names so it survives a reload; the account is
+  // looked up again in the fresh data (a vanished account closes the form).
+  const [formState, setFormState] = usePageState('accounts.form', null,
+    v => v === null || (v && typeof v === 'object' && (v.type === 'create' || (v.type === 'limits' && typeof v.account === 'string'))));
+  const setForm = f => setFormState(f ? (f.type === 'limits' ? { type: 'limits', account: f.account.name } : { type: f.type }) : null);
+  const form = !formState ? null
+    : formState.type === 'create' ? formState
+      : (() => { const account = data && data.accounts.find(a => a.name === formState.account); return account ? { type: 'limits', account } : null; })();
 
   const refresh = useCallback(() => {
     apiGet('/slurm/admin/accounts')
@@ -59,7 +72,7 @@ function AccountsTab({ coreApi, isAdmin }) {
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/accounts', body, 'Create account'); }} />
       )}
       {form && form.type === 'limits' && (
-        <LimitsForm title={`Limits and QOS of account ${form.account.name}`} initial={form.account}
+        <LimitsForm title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
           qosOptions={data.qos.map(q => q.name)} onCancel={() => setForm(null)}
           onSubmit={payload => { setForm(null); flow.propose('/slurm/admin/accounts/limits', { account: form.account.name, ...payload }, 'Change account limits / QOS'); }} />
       )}

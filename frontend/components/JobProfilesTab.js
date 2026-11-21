@@ -5,6 +5,7 @@
 // partition/gres/cpus/mem/time to hand a caller requesting N GPUs). Same
 // table/chip/button styling as the rest of the module (Slurm.module.css).
 import React, { useEffect, useState } from 'react';
+import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
@@ -14,8 +15,10 @@ function JobProfilesTab({ coreApi, isAdmin }) {
   const { apiGet, apiPost, apiDelete } = coreApi;
   const [gpuModels, setGpuModels] = useState([]);
   const [profiles, setProfiles] = useState([]);
-  const [newGpuModel, setNewGpuModel] = useState(EMPTY_GPU_MODEL);
-  const [newProfile, setNewProfile] = useState(EMPTY_PROFILE);
+  const isObject = v => v && typeof v === 'object' && !Array.isArray(v);
+  // Unsaved "add" rows are kept as drafts (the setters below reset them to empty on success).
+  const [newGpuModel, setNewGpuModel] = usePageState('jobprofiles.newGpuModel', EMPTY_GPU_MODEL, isObject);
+  const [newProfile, setNewProfile] = usePageState('jobprofiles.newProfile', EMPTY_PROFILE, isObject);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 

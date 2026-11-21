@@ -27,6 +27,7 @@ import AllocationsTab from './tabs/AllocationsTab';
 import RuntimeTab from './tabs/RuntimeTab';
 import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
+import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 
 const TABS = [
@@ -46,7 +47,7 @@ function SlurmPage({ coreApi }) {
   // hierarchy, not below it.
   const isAdmin = hasRole('administrator') || hasRole('developer');
 
-  const [activeTab, setActiveTab] = useState('monitor');
+  const [activeTab, setActiveTab] = usePageState('tab', 'monitor', v => typeof v === 'string');
   const [nodes, setNodes] = useState([]);
   const [partitions, setPartitions] = useState([]);
   const [stats, setStats] = useState(null);

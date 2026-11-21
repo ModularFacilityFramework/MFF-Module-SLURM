@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 
 // Admin-only, destructive controls - rendering this component at all is
@@ -21,7 +22,9 @@ function ResultList({ results }) {
 
 function RestartControls({ coreApi, nodes, onDone }) {
   const { apiPost } = coreApi;
-  const [selectedNode, setSelectedNode] = useState(nodes[0]?.name || '');
+  const [savedNode, setSelectedNode] = usePageState('monitor.restartNode', '', v => typeof v === 'string');
+  // A saved node that no longer exists falls back to the first one.
+  const selectedNode = nodes.some(n => n.name === savedNode) ? savedNode : (nodes[0]?.name || '');
   const [busy, setBusy] = useState(null);
   const [lastResult, setLastResult] = useState(null);
   const [error, setError] = useState('');

@@ -15,13 +15,25 @@
 // with zero code change (see docs/MFF-Core_module-core-api.md), so this
 // never needs its own configurable-position setting.
 import SlurmPage from './components/SlurmPage';
+import { PageStateProvider } from './components/usePageState';
 import manifest from '../module.manifest.json';
+
+// Page state (selected tab, filters, open items, form drafts) is kept per
+// user: the provider hands every page the logged-in user's id.
+function SlurmRoot({ coreApi }) {
+  const { userData } = coreApi.useAuth();
+  return (
+    <PageStateProvider userId={userData && userData.id}>
+      <SlurmPage coreApi={coreApi} />
+    </PageStateProvider>
+  );
+}
 
 export function register(coreApi) {
   coreApi.registerDashboardTab(manifest.id, {
     key: manifest.id,
     label: manifest.label,
-    component: () => <SlurmPage coreApi={coreApi} />,
+    component: () => <SlurmRoot coreApi={coreApi} />,
     position: 20,
     sidebarEntry: true
   });
