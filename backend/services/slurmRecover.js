@@ -282,14 +282,28 @@ async function executeRecovery(run, d) {
         } else {
           const a = gres.analyse({ text: cur.content, node, present, names, slurmGres: live.gres });
           if (a.status === 'ok') {
-            end(s, 'ok', `${a.summary}${names.size ? `; nvidia-smi sees ${[...names.values()].join(', ')}` : ''}`);
+            end(s, 'ok', `${a.summary}${a.consistent ? `. ${a.consistent}` : ''}${names.size ? `; nvidia-smi sees ${[...names.values()].join(', ')}` : ''}`);
           } else {
             const proposal = {
               file: 'gres.conf', node, how: a.proposal ? a.proposal.how : null, content: a.proposal ? a.proposal.content : '',
               reasons: a.proposal ? a.proposal.reasons : [], notes: a.notes, alternative: gres.AUTODETECT_ALTERNATIVE, applied: false
             };
             run.proposal = proposal;
-            const header = `${a.summary}.\nnvidia-smi sees ${names.size ? [...names.entries()].map(([i, n]) => `${i}: ${n}`).join(', ') : 'nothing'}; devices present: ${present.map(n => `/dev/nvidia${n}`).join(', ')}.`;
+            let countText = '';
+            if (a.countChange) {
+              // A card was removed or came back: slurm.conf's Gres= for the node
+              // and gres.conf must change TOGETHER (on their own either one makes
+              // Slurm drain the node for a GPU count mismatch), so propose both.
+              const newGres = gres.gresFromDevices(present, names, live.gres);
+              const conf = await configApply.readRemote(d, config.controllerHost || node, 'slurm.conf');
+              const edit = conf.success && conf.exists && names.size ? gres.replaceNodeGres(conf.content, node, newGres) : null;
+              proposal.slurmConf = edit
+                ? { oldLine: edit.oldLine, newLine: edit.newLine, oldGres: edit.oldGres, newGres }
+                : { oldLine: '', newLine: '', oldGres: live.gres, newGres, note: 'slurm.conf has no single NodeName line for this node, edit its Gres= by hand' };
+              countText = `\nThe number of GPUs changed: slurm.conf declares ${a.expectedTotal}, the node has ${present.length} (a card was removed or came back). slurm.conf's Gres= and gres.conf must change together, else Slurm drains the node for a GPU count mismatch. Nothing was written. In the Config tab, slurm.conf: ${edit ? `change the line\n  ${edit.oldLine}\nto\n  ${edit.newLine}` : `set Gres=${newGres} on the NodeName line of ${node}`}\nand apply it; then Recover again writes gres.conf and restarts slurmd.`;
+            }
+            const headerBase = `${a.summary}.\nnvidia-smi sees ${names.size ? [...names.entries()].map(([i, n]) => `${i}: ${n}`).join(', ') : 'nothing'}; devices present: ${present.map(n => `/dev/nvidia${n}`).join(', ')}.`;
+            const header = `${headerBase}${countText}`;
             if (!a.proposal || !a.autoApply) {
               end(s, 'failed', `${header}\nNot changed automatically${a.notes.length ? ` - ${a.notes.join('; ')}` : ''}.${a.proposal ? `\nProposed gres.conf (${a.proposal.reasons.join('; ')}):\n${a.proposal.content}` : ''}\n${gres.AUTODETECT_ALTERNATIVE}`, `gres.conf does not match the GPUs of ${node}: ${a.summary}`);
             } else {

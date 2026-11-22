@@ -111,6 +111,39 @@ function sameCounts(a, b) {
   return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
 }
 
+// The Gres= value the node should declare for the GPUs it really has: models
+// from nvidia-smi, spelled like slurm.conf already spells them when it is the
+// same model, e.g. "gpu:rtx_a5000:3,gpu:rtx_3090:4".
+function gresFromDevices(present, names, expectedGres) {
+  const known = Object.keys(parseGresCounts(expectedGres)).filter(Boolean);
+  const order = [];
+  const counts = {};
+  present.forEach(n => {
+    const norm = normaliseType(names.get(n));
+    const spelled = known.find(k => normaliseType(k) === norm) || norm;
+    if (!(spelled in counts)) { counts[spelled] = 0; order.push(spelled); }
+    counts[spelled] += 1;
+  });
+  return order.map(t => `gpu:${t}:${counts[t]}`).join(',');
+}
+
+// The node's NodeName line in slurm.conf with Gres= replaced. null when there
+// is no single line just for this node (a shared pattern is not edited).
+function replaceNodeGres(confText, node, newGres) {
+  const lines = String(confText || '').split('\n');
+  const hits = lines.map((raw, i) => ({ raw, i })).filter(({ raw }) => {
+    const m = raw.match(/^\s*NodeName=(\S+)/);
+    return m && m[1].toLowerCase() === String(node).toLowerCase();
+  });
+  if (hits.length !== 1) return null;
+  const { raw, i } = hits[0];
+  const oldGres = (raw.match(/\bGres=(\S+)/) || [])[1] || '';
+  const newLine = oldGres ? raw.replace(/\bGres=\S+/, `Gres=${newGres}`) : raw.replace(/\s*$/, ` Gres=${newGres}`);
+  const out = lines.slice();
+  out[i] = newLine;
+  return { oldLine: raw, newLine, oldGres, newGres, content: out.join('\n') };
+}
+
 const dev = n => `/dev/nvidia${n}`;
 const list = nums => nums.map(dev).join(', ');
 
@@ -119,7 +152,7 @@ const list = nums => nums.map(dev).join(', ');
 // slurm.conf / scontrol.
 function analyse({ text, node, present, names, slurmGres }) {
   const parsed = parseGresConf(text, node);
-  const result = { status: 'ok', missing: [], unconfigured: [], configured: 0, summary: '', proposal: null, autoApply: false, notes: [], parsed };
+  const result = { status: 'ok', missing: [], unconfigured: [], configured: 0, present: present.length, expectedTotal: 0, countChange: false, summary: '', proposal: null, autoApply: false, notes: [], parsed };
   if (parsed.autodetect) {
     result.summary = 'gres.conf uses AutoDetect, so the devices are found by Slurm itself';
     return result;
@@ -130,9 +163,14 @@ function analyse({ text, node, present, names, slurmGres }) {
   result.unconfigured = present.filter(n => !configured.includes(n));
   const expected = parseGresCounts(slurmGres);
   const expectedTotal = Object.values(expected).reduce((a, b) => a + b, 0);
+  result.expectedTotal = expectedTotal;
+  // The card count itself changed (a card removed for repair, or back again):
+  // slurm.conf's Gres= and gres.conf must then change together.
+  result.countChange = expectedTotal > 0 && present.length !== expectedTotal;
   const countProblem = expectedTotal > 0 && configured.length !== expectedTotal && present.length === expectedTotal;
   if (!result.missing.length && !result.unconfigured.length && !countProblem) {
     result.summary = `gres.conf lists ${configured.length} GPU device(s) and all of them exist (${list(configured)})`;
+    result.consistent = `slurm.conf declares ${expectedTotal} GPU(s) (${slurmGres}), gres.conf lists ${configured.length}, the node has ${present.length}`;
     return result;
   }
   result.status = 'mismatch';
@@ -145,7 +183,7 @@ function analyse({ text, node, present, names, slurmGres }) {
   // (a) smallest change: a line whose device is gone moves to the device that
   // is present but unused. Only for single-device lines, same count both ways.
   const movable = parsed.entries.filter(e => e.devices.length === 1 && result.missing.includes(e.devices[0]));
-  if (result.missing.length && result.missing.length === result.unconfigured.length && movable.length === result.missing.length) {
+  if (!result.countChange && result.missing.length && result.missing.length === result.unconfigured.length && movable.length === result.missing.length) {
     const lines = parsed.lines.slice();
     const reasons = [];
     let verified = names.size > 0;
@@ -205,5 +243,5 @@ const AUTODETECT_ALTERNATIVE = 'Alternative that never goes stale: replace the G
 
 module.exports = {
   parseGresConf, expandHostlist, nodeMatches, expandDevices, normaliseType, typeMatchesName,
-  parseGresCounts, analyse, AUTODETECT_ALTERNATIVE
+  parseGresCounts, gresFromDevices, replaceNodeGres, analyse, AUTODETECT_ALTERNATIVE
 };

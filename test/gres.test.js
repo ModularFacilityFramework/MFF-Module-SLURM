@@ -64,3 +64,15 @@ test('devices added or counts changed: rebuilt from nvidia-smi, auto only when s
   assert.strictEqual(disagree.autoApply, false);
   assert.match(disagree.notes.join(' '), /slurm\.conf/);
 });
+
+test('Gres= for the cards that exist, spelled like slurm.conf; the node line in slurm.conf is edited only when it is the node\'s own', () => {
+  const nm = names([[0, 'NVIDIA RTX A5000'], [1, 'NVIDIA GeForce RTX 3090'], [2, 'NVIDIA RTX A5000'], [3, 'NVIDIA GeForce RTX 3090']]);
+  assert.strictEqual(G.gresFromDevices([0, 1, 2, 3], nm, 'gpu:rtx_a5000:1,gpu:rtx_3090:2'), 'gpu:rtx_a5000:2,gpu:rtx_3090:2');
+  assert.strictEqual(G.gresFromDevices([1], nm, ''), 'gpu:rtx_3090:1');
+  const conf = 'GresTypes=gpu\nNodeName=n1 CPUs=8 Gres=gpu:rtx_a5000:1,gpu:rtx_3090:2 State=UNKNOWN\nNodeName=n2 CPUs=8 Gres=gpu:2\n';
+  const e = G.replaceNodeGres(conf, 'N1', 'gpu:rtx_a5000:2,gpu:rtx_3090:2');
+  assert.strictEqual(e.newLine, 'NodeName=n1 CPUs=8 Gres=gpu:rtx_a5000:2,gpu:rtx_3090:2 State=UNKNOWN');
+  assert.strictEqual(e.content, conf.replace(e.oldLine, e.newLine));
+  assert.strictEqual(G.replaceNodeGres('NodeName=n[1-2] CPUs=8 Gres=gpu:2\n', 'n1', 'gpu:1'), null, 'a shared pattern is not edited');
+  assert.match(G.replaceNodeGres('NodeName=n3 CPUs=8\n', 'n3', 'gpu:1').newLine, /Gres=gpu:1$/);
+});
