@@ -28,6 +28,7 @@ const net = require('net');
 const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const configApply = require('./slurmConfigApply');
+const gres = require('./slurmGres');
 const { sshExec } = require('./sshExec');
 const { sshProblem } = require('./sshSetup');
 
@@ -96,7 +97,8 @@ function snapshot(run) {
     failureReason: run.failureReason || '',
     setup: run.setup || null,
     steps: run.steps.map(s => ({ id: s.id, title: s.title, status: s.status, detail: s.detail })),
-    logs: run.logs
+    logs: run.logs,
+    proposal: run.proposal || null
   };
 }
 
@@ -134,7 +136,11 @@ async function executeRecovery(run, d) {
     if (!ctx.sshOk) return '';
     const journal = await ssh(node, 'sudo -n journalctl -u slurmd -n 40 --no-pager 2>&1 || journalctl -u slurmd -n 40 --no-pager 2>&1', { timeout: 20000 });
     const file = await ssh(node, `tail -n 30 ${config.slurmdLogPath} 2>&1`, { timeout: 20000 });
-    const keep = t => String(t).split('\n').filter(l => l.trim() && !/^Hint: You are currently not seeing|^-- No entries --|^Pass -q to turn off/.test(l)).join('\n');
+    // slurmd's debug build logs hundreds of NET/debug lines; the start error is
+    // a handful of lines among them, so keep the signal and the last lines.
+    const keep = t => String(t).split('\n')
+      .filter(l => l.trim() && !/^Hint: You are currently not seeing|^-- No entries --|^Pass -q to turn off/.test(l) && !/\] (NET|debug\d*): /.test(l))
+      .slice(-30).join('\n');
     const text = [
       journal.stdout || journal.detail ? `--- journalctl -u slurmd (${node}) ---\n${keep(journal.stdout || journal.detail)}` : '',
       file.stdout || file.detail ? `--- ${config.slurmdLogPath} (${node}) ---\n${keep(file.stdout || file.detail)}` : ''
@@ -251,6 +257,75 @@ async function executeRecovery(run, d) {
     }
   }
 
+  // 4b -------------------------------------------------------------- gres
+  // A gres.conf that names a GPU device the node does not have makes slurmd
+  // die at start ("can't stat gres.conf file /dev/nvidia7"). Compare it with
+  // the devices that exist and the names nvidia-smi gives; when the fix is
+  // unambiguous write the corrected file (the old one is kept in the audit
+  // row), otherwise show the proposed file and why it was not applied.
+  if (ctx.sshOk) {
+    const live = await currentNode();
+    if (live && /gpu/.test(live.gres || '')) {
+      const s = begin('gres', 'Check the GPU devices against gres.conf');
+      const cur = await configApply.readRemote(d, node, 'gres.conf');
+      if (!cur.success) {
+        end(s, 'warn', `cannot read gres.conf on the node: ${cur.detail}`);
+      } else {
+        const devs = await ssh(node, 'ls -1 /dev/nvidia[0-9]* 2>/dev/null', { timeout: 15000 });
+        const present = String(devs.stdout).split('\n').map(l => l.trim().match(/^\/dev\/nvidia(\d+)$/)).filter(Boolean).map(m => Number(m[1])).sort((a, b) => a - b);
+        const smi = await ssh(node, 'nvidia-smi --query-gpu=index,name --format=csv,noheader 2>&1', { timeout: 30000 });
+        const names = new Map();
+        String(smi.stdout).split('\n').forEach(l => { const m = l.trim().match(/^(\d+)\s*,\s*(.+)$/); if (m) names.set(Number(m[1]), m[2].trim()); });
+        if (!present.length) {
+          const why = (smi.stdout || smi.detail || '').split('\n')[0];
+          end(s, 'failed', `the node has no /dev/nvidiaN device although slurm.conf declares ${live.gres}: the NVIDIA driver is not loaded (nvidia-smi: ${why || 'no answer'}). Fix the driver on the node (reboot into a kernel it was built for, or reinstall it); gres.conf is not the problem.`, `no NVIDIA GPU device on ${node}: ${why || 'driver not loaded'}`);
+        } else {
+          const a = gres.analyse({ text: cur.content, node, present, names, slurmGres: live.gres });
+          if (a.status === 'ok') {
+            end(s, 'ok', `${a.summary}${names.size ? `; nvidia-smi sees ${[...names.values()].join(', ')}` : ''}`);
+          } else {
+            const proposal = {
+              file: 'gres.conf', node, how: a.proposal ? a.proposal.how : null, content: a.proposal ? a.proposal.content : '',
+              reasons: a.proposal ? a.proposal.reasons : [], notes: a.notes, alternative: gres.AUTODETECT_ALTERNATIVE, applied: false
+            };
+            run.proposal = proposal;
+            const header = `${a.summary}.\nnvidia-smi sees ${names.size ? [...names.entries()].map(([i, n]) => `${i}: ${n}`).join(', ') : 'nothing'}; devices present: ${present.map(n => `/dev/nvidia${n}`).join(', ')}.`;
+            if (!a.proposal || !a.autoApply) {
+              end(s, 'failed', `${header}\nNot changed automatically${a.notes.length ? ` - ${a.notes.join('; ')}` : ''}.${a.proposal ? `\nProposed gres.conf (${a.proposal.reasons.join('; ')}):\n${a.proposal.content}` : ''}\n${gres.AUTODETECT_ALTERNATIVE}`, `gres.conf does not match the GPUs of ${node}: ${a.summary}`);
+            } else {
+              const wrote = await configApply.writeRemote(d, node, 'gres.conf', a.proposal.content);
+              ctx.acted = true;
+              if (!wrote.success) {
+                end(s, 'failed', `${header}\nWriting the corrected gres.conf failed: ${wrote.detail}\nProposed gres.conf:\n${a.proposal.content}`, `could not write the corrected gres.conf on ${node}: ${wrote.detail}`);
+              } else {
+                ctx.configPushed = true;
+                run.configBackups['gres.conf'] = cur.content;
+                proposal.applied = true;
+                let status = 'fixed';
+                let tail = '';
+                if (config.slurmdCheckCmd) {
+                  const check = await ssh(node, config.slurmdCheckCmd, { timeout: 90000 });
+                  const out = `${check.stdout}\n${check.detail || ''}`;
+                  if (/sudo: (a password is required|a terminal is required|no tty)/i.test(out)) {
+                    tail = `\nCould not verify with "${config.slurmdCheckCmd}": sudo is not allowed for it (add it to the sudoers of ${config.sshUser} on the node).`;
+                    status = 'warn';
+                  } else if (/\b(fatal|error):/i.test(out)) {
+                    const bad = errorLines(out).slice(-3).join('\n');
+                    tail = `\nslurmd still reports a problem with the new file:\n${bad}`;
+                    status = 'failed';
+                  } else {
+                    tail = `\nChecked with "${config.slurmdCheckCmd}": slurmd accepts it.`;
+                  }
+                }
+                end(s, status, `${header}\nWrote the corrected gres.conf on ${node} (${a.proposal.reasons.join('; ')}); the previous file is kept in the audit row.${tail}`, status === 'failed' ? `the corrected gres.conf on ${node} is still refused by slurmd` : null);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // 5 ------------------------------------------------------------ slurmd
   if (ctx.sshOk) {
     const s = begin('slurmd', 'Check slurmd on the node');
@@ -274,7 +349,16 @@ async function executeRecovery(run, d) {
       } else {
         ctx.slurmdFailed = true;
         const logs = await collectSlurmdLogs();
-        const lines = errorLines(`${res.detail}\n${logs}`);
+        let startError = '';
+        if (config.slurmdCheckCmd) {
+          const check = await ssh(node, config.slurmdCheckCmd, { timeout: 90000 });
+          const out = `${check.stdout}\n${check.detail || ''}`;
+          if (!/sudo: (a password is required|a terminal is required|no tty)/i.test(out)) {
+            startError = errorLines(out).filter(l => /fatal|error/i.test(l)).slice(-3).join('\n');
+            if (startError) run.logs.slurmd = clip(`${run.logs.slurmd || ''}\n--- ${config.slurmdCheckCmd} (${node}) ---\n${startError}`);
+          }
+        }
+        const lines = errorLines(`${res.detail}\n${logs}\n${startError}`);
         const why = lines.length ? lines[lines.length - 1] : (res.detail || `slurmd is "${active}"`);
         end(s, 'failed', `${reason}; "${config.restartNodeCmd}" ${res.success ? 'ran' : 'failed'} and slurmd is "${active}"${lines.length ? `:\n${lines.join('\n')}` : ''}`, `slurmd does not start on ${node}: ${why}`);
       }

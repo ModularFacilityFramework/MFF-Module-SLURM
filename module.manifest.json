@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.43",
+  "version": "0.1.44",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -108,6 +108,10 @@
     {
       "key": "SLURM_RESTART_MUNGE_CMD",
       "description": "Command run over SSH on a node by Recover to restart munge when it is not running (default 'sudo -n systemctl restart munge')"
+    },
+    {
+      "key": "SLURM_SLURMD_CHECK_CMD",
+      "description": "Command run over SSH on a node by Recover to ask slurmd to read its config and GPU devices and print the real start error, without starting a daemon (default 'sudo -n slurmd -G 2>&1')"
     },
     {
       "key": "SLURM_ENABLE_NODE_CMD",

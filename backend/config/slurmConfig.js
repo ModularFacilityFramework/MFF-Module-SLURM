@@ -56,6 +56,7 @@ const config = {
   // port, and how long to wait for slurmctld to see the node healthy.
   restartMungeCmd: 'sudo -n systemctl restart munge',
   enableNodeCmd: 'sudo -n systemctl enable slurmd',
+  slurmdCheckCmd: 'sudo -n slurmd -G 2>&1',
   slurmdLogPath: '/var/log/slurm/slurmd.log',
   slurmdPort: 6818,
   recoverTimeoutMs: 90000,
@@ -95,6 +96,7 @@ function init(moduleConfig) {
   if (moduleConfig.SLURM_HEALTH_TIMEOUT_MS) config.healthTimeoutMs = Number(moduleConfig.SLURM_HEALTH_TIMEOUT_MS);
   if (moduleConfig.SLURM_RESTART_MUNGE_CMD) config.restartMungeCmd = moduleConfig.SLURM_RESTART_MUNGE_CMD;
   if (moduleConfig.SLURM_ENABLE_NODE_CMD) config.enableNodeCmd = moduleConfig.SLURM_ENABLE_NODE_CMD;
+  if (moduleConfig.SLURM_SLURMD_CHECK_CMD) config.slurmdCheckCmd = moduleConfig.SLURM_SLURMD_CHECK_CMD;
   if (moduleConfig.SLURM_SLURMD_LOG_PATH) config.slurmdLogPath = moduleConfig.SLURM_SLURMD_LOG_PATH;
   if (moduleConfig.SLURM_SLURMD_PORT) config.slurmdPort = Number(moduleConfig.SLURM_SLURMD_PORT);
   if (moduleConfig.SLURM_ALLOC_FINANCE_PATH) config.allocationsPath = moduleConfig.SLURM_ALLOC_FINANCE_PATH;
