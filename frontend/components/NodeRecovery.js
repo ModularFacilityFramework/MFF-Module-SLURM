@@ -170,6 +170,14 @@ function NodeRecovery({ coreApi, node, onChanged }) {
           {run.failureReason ? `\nReason: ${run.failureReason}` : ''}
         </div>
       )}
+      {run && run.proposal && !run.proposal.applied && run.proposal.content && (
+        <details open>
+          <summary>Proposed {run.proposal.file} for {run.proposal.node} (not applied)</summary>
+          <pre className={styles.recoverLog}>{run.proposal.content}</pre>
+          {run.proposal.notes && run.proposal.notes.length > 0 && <div className={styles.recoverStepDetail}>{run.proposal.notes.join('\n')}</div>}
+          {run.proposal.alternative && <div className={styles.recoverStepDetail}>{run.proposal.alternative}</div>}
+        </details>
+      )}
       {run && run.logs && (run.logs.slurmd || run.logs.controller) && (
         <details>
           <summary>Logs</summary>

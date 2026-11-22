@@ -18,7 +18,7 @@ const BASE_CONFIG = {
   sshKeyPath: '/key', controllerHost: 'ctl', sshUser: 'slurm', confDir: '/etc/slurm', confFiles: ['slurm.conf', 'gres.conf'],
   confReadCmd: 'cat {path}', confWriteCmd: 'sudo -n /usr/bin/install -m 0644 /dev/stdin {path}',
   restartNodeCmd: 'sudo systemctl restart slurmd', restartMungeCmd: 'sudo -n systemctl restart munge', enableNodeCmd: 'sudo -n systemctl enable slurmd',
-  slurmdLogPath: '/var/log/slurm/slurmd.log', ctldLogPath: '/var/log/slurm/slurmctld.log', slurmdPort: 6818, recoverTimeoutMs: 10000, recoverPollMs: 1000
+  slurmdCheckCmd: 'sudo -n slurmd -G 2>&1', slurmdLogPath: '/var/log/slurm/slurmd.log', ctldLogPath: '/var/log/slurm/slurmctld.log', slurmdPort: 6818, recoverTimeoutMs: 10000, recoverPollMs: 1000
 };
 
 function makeSim(over = {}) {
@@ -29,7 +29,7 @@ function makeSim(over = {}) {
     munge: 'active', mungeCross: true,
     slurmd: 'inactive', enabled: 'disabled', startFails: null, enableFails: false, writeFails: false,
     journal: '', slurmdLog: '', ctlLog: '',
-    sshDown: null, skew: 0, pollsToHealthy: 1, sinceFix: null, resumeFails: false,
+    gres: '', devices: [], smi: null, checkSudo: true, sshDown: null, skew: 0, pollsToHealthy: 1, sinceFix: null, resumeFails: false,
     port: { state: 'refused', detail: 'node2:6818: ECONNREFUSED' },
     calls: [], resumed: 0, t: 1_800_000_000_000,
     ...over
@@ -59,10 +59,19 @@ function makeSim(over = {}) {
         (node ? sim.nodeFiles : sim.ctlFiles)[m[1]] = input;
         return ok();
       }
+      if (cmd === 'ls -1 /dev/nvidia[0-9]* 2>/dev/null') return sim.devices.length ? ok(sim.devices.map(n => `/dev/nvidia${n}`).join('\n')) : bad('', '');
+      if (cmd.startsWith('nvidia-smi --query-gpu=index,name')) return sim.smi ? ok(sim.smi) : bad('NVIDIA-SMI has failed because it could not communicate with the NVIDIA driver.', 'NVIDIA-SMI has failed because it could not communicate with the NVIDIA driver.');
+      if (cmd === config.slurmdCheckCmd) {
+        if (!sim.checkSudo) return bad('sudo: a password is required', 'sudo: a password is required');
+        const gone = (sim.nodeFiles['gres.conf'] || '').match(/\/dev\/nvidia(\d+)/g) || [];
+        const missing = !sim.devices.length ? null : gone.find(f => !sim.devices.includes(Number(f.replace('/dev/nvidia', ''))));
+        return missing ? ok(`[t] error: Waiting for gres.conf file ${missing}\n[t] fatal: can't stat gres.conf file ${missing}: No such file or directory\n`) : ok('');
+      }
       if (cmd === 'systemctl is-active slurmd') return sim.slurmd === 'active' ? ok('active\n') : bad('', `${sim.slurmd}\n`);
       if (cmd === 'systemctl is-enabled slurmd') return sim.enabled === 'enabled' ? ok('enabled\n') : bad('', `${sim.enabled}\n`);
       if (cmd === config.restartNodeCmd) {
-        if (sim.startFails) { sim.slurmd = 'failed'; return bad('Job for slurmd.service failed because the control process exited with error code.'); }
+        const gresBroken = sim.devices.length && (sim.nodeFiles['gres.conf'] || '').match(/\/dev\/nvidia(\d+)/g).some(f => !sim.devices.includes(Number(f.replace('/dev/nvidia', ''))));
+        if (sim.startFails || gresBroken) { sim.slurmd = 'failed'; return bad('Job for slurmd.service failed because the control process exited with error code.'); }
         sim.slurmd = 'active';
         sim.sinceFix = 0;
         return ok();
@@ -76,7 +85,7 @@ function makeSim(over = {}) {
     async getNodes() {
       let state = sim.baseState;
       if (sim.sinceFix !== null && sim.slurmd === 'active') { sim.sinceFix++; if (sim.sinceFix > sim.pollsToHealthy) state = 'IDLE'; }
-      return [{ name: 'node2', state, stateReason: state === 'IDLE' ? null : sim.reason, partitions: [] }];
+      return [{ name: 'node2', state, stateReason: state === 'IDLE' ? null : sim.reason, partitions: [], gres: sim.gres }];
     },
     async resumeNode() {
       sim.resumed++;
@@ -322,4 +331,67 @@ test('routes: Restart node without SSH set up says exactly what to configure', a
     assert.match(res.body.message, /MODULE_SLURM_SLURM_SSH_KEY_PATH/);
     assert.match(res.body.message, /restart the backend/);
   });
+});
+
+// ---- gres.conf against the GPUs the node really has (the real node2 case) ----
+const NODE2_GRES = ['rtx_a5000', 'rtx_3090', 'rtx_a5000', 'rtx_3090', 'rtx_a5000', 'rtx_3090', 'rtx_3090']
+  .map((t, i) => `NodeName=node2 Name=gpu Type=${t} File=/dev/nvidia${i === 6 ? 7 : i}`).join('\n') + '\n';
+const NODE2_SMI = '0, NVIDIA RTX A5000\n1, NVIDIA GeForce RTX 3090\n2, NVIDIA RTX A5000\n3, NVIDIA GeForce RTX 3090\n4, NVIDIA RTX A5000\n5, NVIDIA GeForce RTX 3090\n6, NVIDIA GeForce RTX 3090\n';
+const node2Sim = over => makeSim({ gres: 'gpu:rtx_a5000:3,gpu:rtx_3090:4', devices: [0, 1, 2, 3, 4, 5, 6], smi: NODE2_SMI, nodeFiles: { 'slurm.conf': CTL_CONF, 'gres.conf': NODE2_GRES }, ...over });
+
+test('node2 for real: gres.conf names /dev/nvidia7 but only 0-6 exist - corrected, verified with slurmd -G, slurmd started, node healthy', async () => {
+  const sim = node2Sim();
+  const r = await run(sim);
+  assert.strictEqual(r.recovered, true, JSON.stringify(r.steps, null, 1));
+  assert.deepStrictEqual(r.steps.map(s => `${s.id}:${s.status}`), [
+    'ssh:ok', 'clock:ok', 'munge:ok', 'config:ok', 'gres:fixed', 'slurmd:fixed', 'boot:fixed', 'resume:skipped', 'wait:ok'
+  ]);
+  assert.match(sim.nodeFiles['gres.conf'], /Type=rtx_3090 File=\/dev\/nvidia6\n$/);
+  assert.doesNotMatch(sim.nodeFiles['gres.conf'], /nvidia7/);
+  assert.strictEqual(sim.nodeFiles['gres.conf'].split('\n').length, NODE2_GRES.split('\n').length, 'only the one line changed');
+  const g = stepOf(r, 'gres');
+  assert.match(g.detail, /do not exist on the node: \/dev\/nvidia7/);
+  assert.match(g.detail, /\/dev\/nvidia7 -> \/dev\/nvidia6 \(NVIDIA GeForce RTX 3090\)/);
+  assert.match(g.detail, /slurmd accepts it/);
+  assert.strictEqual(r.configBackups['gres.conf'], NODE2_GRES, 'old file kept for the audit row');
+  assert.strictEqual(r.proposal.applied, true);
+  assert.strictEqual(sim.enabled, 'enabled');
+});
+
+test('gres.conf it cannot fix safely (a GPU line shared with other nodes) is proposed, not written; the real slurmd start error is shown', async () => {
+  const shared = NODE2_GRES.replace(/NodeName=node2 /g, 'NodeName=node[1-2] ');
+  const sim = node2Sim({ nodeFiles: { 'slurm.conf': CTL_CONF, 'gres.conf': shared } });
+  const r = await run(sim);
+  assert.strictEqual(r.recovered, false);
+  assert.strictEqual(sim.nodeFiles['gres.conf'], shared, 'nothing written');
+  assert.strictEqual(stepOf(r, 'gres').status, 'failed');
+  assert.match(stepOf(r, 'gres').detail, /Proposed gres\.conf/);
+  assert.match(stepOf(r, 'gres').detail, /AutoDetect=nvidia/);
+  assert.strictEqual(r.proposal.applied, false);
+  assert.match(r.proposal.content, /nvidia6/);
+  assert.match(r.failureReason, /gres\.conf does not match the GPUs of node2/);
+  assert.match(r.logs.slurmd, /fatal: can't stat gres\.conf file \/dev\/nvidia7/, 'the real start error from slurmd -G');
+  assert.strictEqual(stepOf(r, 'slurmd').status, 'failed');
+});
+
+test('no NVIDIA device at all: says the driver is the problem, does not touch gres.conf', async () => {
+  const sim = node2Sim({ devices: [], smi: null });
+  const r = await run(sim);
+  assert.strictEqual(stepOf(r, 'gres').status, 'failed');
+  assert.match(stepOf(r, 'gres').detail, /NVIDIA driver is not loaded/);
+  assert.strictEqual(sim.nodeFiles['gres.conf'], NODE2_GRES);
+});
+
+test('matching gres.conf: nothing to do; node without GPUs: step not shown; sudo for slurmd -G missing is a warning, not a failure', async () => {
+  const good = NODE2_GRES.replace('nvidia7', 'nvidia6');
+  let r = await run(node2Sim({ nodeFiles: { 'slurm.conf': CTL_CONF, 'gres.conf': good } }));
+  assert.strictEqual(stepOf(r, 'gres').status, 'ok');
+  recover._reset();
+  r = await run(makeSim());
+  assert.strictEqual(stepOf(r, 'gres'), undefined);
+  recover._reset();
+  r = await run(node2Sim({ checkSudo: false }));
+  assert.strictEqual(stepOf(r, 'gres').status, 'warn');
+  assert.match(stepOf(r, 'gres').detail, /sudo is not allowed/);
+  assert.strictEqual(r.recovered, true);
 });
