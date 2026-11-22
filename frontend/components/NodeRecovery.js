@@ -174,6 +174,11 @@ function NodeRecovery({ coreApi, node, onChanged }) {
         <details open>
           <summary>Proposed {run.proposal.file} for {run.proposal.node} (not applied)</summary>
           <pre className={styles.recoverLog}>{run.proposal.content}</pre>
+          {run.proposal.slurmConf && (
+            <div className={styles.recoverStepDetail}>
+              {`Also change slurm.conf on the controller (Config tab) - the GPU count changed:\n${run.proposal.slurmConf.newLine ? `${run.proposal.slurmConf.oldLine}\n  ->\n${run.proposal.slurmConf.newLine}` : `${run.proposal.slurmConf.note}: Gres=${run.proposal.slurmConf.newGres}`}`}
+            </div>
+          )}
           {run.proposal.notes && run.proposal.notes.length > 0 && <div className={styles.recoverStepDetail}>{run.proposal.notes.join('\n')}</div>}
           {run.proposal.alternative && <div className={styles.recoverStepDetail}>{run.proposal.alternative}</div>}
         </details>

@@ -395,3 +395,32 @@ test('matching gres.conf: nothing to do; node without GPUs: step not shown; sudo
   assert.match(stepOf(r, 'gres').detail, /sudo is not allowed/);
   assert.strictEqual(r.recovered, true);
 });
+
+test('a card removed (or back again): gres.conf and slurm.conf Gres= must change together - nothing is written, both changes are proposed', async () => {
+  const conf = gres => `GresTypes=gpu\nNodeName=node2 CPUs=8 Gres=${gres} State=UNKNOWN\n`;
+  // slurm.conf still says 8 GPUs (4 x 3090), the repaired node has 7
+  const stale = conf('gpu:rtx_a5000:3,gpu:rtx_3090:5');
+  const sim = node2Sim({ gres: 'gpu:rtx_a5000:3,gpu:rtx_3090:5', ctlFiles: { 'slurm.conf': stale, 'gres.conf': null }, nodeFiles: { 'slurm.conf': stale, 'gres.conf': NODE2_GRES } });
+  const r = await run(sim);
+  assert.strictEqual(sim.nodeFiles['gres.conf'], NODE2_GRES, 'gres.conf alone would make Slurm drain the node: not written');
+  assert.strictEqual(sim.ctlFiles['slurm.conf'], stale, 'controller slurm.conf not written either');
+  const g = stepOf(r, 'gres');
+  assert.strictEqual(g.status, 'failed');
+  assert.match(g.detail, /slurm\.conf declares 8, the node has 7/);
+  assert.match(g.detail, /Gres=gpu:rtx_a5000:3,gpu:rtx_3090:4 State=UNKNOWN/);
+  assert.strictEqual(r.proposal.slurmConf.newGres, 'gpu:rtx_a5000:3,gpu:rtx_3090:4');
+  assert.match(r.proposal.content, /nvidia6/);
+  // the card comes back: 8 devices, slurm.conf says 7
+  recover._reset();
+  const ok7 = conf('gpu:rtx_a5000:3,gpu:rtx_3090:4');
+  const back = node2Sim({ devices: [0, 1, 2, 3, 4, 5, 6, 7], smi: `${NODE2_SMI}7, NVIDIA GeForce RTX 3090\n`, ctlFiles: { 'slurm.conf': ok7, 'gres.conf': null }, nodeFiles: { 'slurm.conf': ok7, 'gres.conf': NODE2_GRES } });
+  const r2 = await run(back);
+  assert.match(stepOf(r2, 'gres').detail, /slurm\.conf declares 7, the node has 8/);
+  assert.strictEqual(r2.proposal.slurmConf.newGres, 'gpu:rtx_a5000:3,gpu:rtx_3090:5');
+  assert.strictEqual(back.nodeFiles['gres.conf'], NODE2_GRES);
+  // consistent case says so (7 in slurm.conf, 7 lines, 7 devices)
+  recover._reset();
+  const fine = node2Sim({ ctlFiles: { 'slurm.conf': ok7, 'gres.conf': null }, nodeFiles: { 'slurm.conf': ok7, 'gres.conf': NODE2_GRES.replace('nvidia7', 'nvidia6') } });
+  const r3 = await run(fine);
+  assert.match(stepOf(r3, 'gres').detail, /slurm\.conf declares 7 GPU\(s\).*gres\.conf lists 7, the node has 7/);
+});
