@@ -8,6 +8,7 @@
 const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
+const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
 
 module.exports = function buildRouter(coreApi) {
@@ -212,6 +213,76 @@ module.exports = function buildRouter(coreApi) {
       res.status(502).json({ error: 'Failed to cancel job', message: err.message });
     } finally {
       conn.release();
+    }
+  });
+
+  // ---- Read-only views (queue, one job's state, cluster state) ----
+  // Made for the local AI's tools. Who sees what is decided in
+  // services/slurmReadonly.js. Staff (developer, administrator,
+  // facility_manager, facility_staff) need no Slurm account; everyone else
+  // must be a Slurm user with an association. A Slurm failure is logged
+  // here and answered with a fixed text: command errors can carry host
+  // names and paths.
+  function slurmUnavailable(res, what, err) {
+    console.error(`[slurm] ${what} failed: ${err.message}`);
+    res.status(502).json({ error: 'Slurm unavailable', message: `Could not read ${what} from Slurm.` });
+  }
+
+  async function slurmUserOrStaff(req, res, next) {
+    if (readonly.isStaff(req.user)) return next();
+    try {
+      const access = await getSlurmAccess(req.user && req.user.username);
+      if (!access.ok) {
+        return res.status(403).json({ error: 'No Slurm access', reason: access.reason, username: access.username, message: access.message });
+      }
+      next();
+    } catch (err) {
+      slurmUnavailable(res, 'your Slurm access', err);
+    }
+  }
+
+  // GET /api/slurm/external/queue[?scope=own|all] - the caller's own jobs
+  // (default) plus anonymous cluster totals; scope=all is staff only.
+  router.get('/queue', coreApi.authenticateToken, slurmUserOrStaff, async (req, res) => {
+    const scope = req.query.scope === undefined ? 'own' : req.query.scope;
+    if (scope !== 'own' && scope !== 'all') {
+      return res.status(400).json({ error: "scope must be 'own' or 'all'" });
+    }
+    const staff = readonly.isStaff(req.user);
+    if (scope === 'all' && !staff) {
+      return res.status(403).json({ error: 'Not allowed', reason: 'staff_only', message: 'Only facility staff, administrators and developers can see other people\'s jobs.' });
+    }
+    try {
+      res.json(await readonly.getQueue({ username: req.user.username, staff, scope }));
+    } catch (err) {
+      slurmUnavailable(res, 'the queue', err);
+    }
+  });
+
+  // GET /api/slurm/external/job-state/:jobId (123 or 123_4) - any job for
+  // staff, otherwise only the caller's own. "No such job" and "not yours"
+  // are the same 404.
+  router.get('/job-state/:jobId', coreApi.authenticateToken, slurmUserOrStaff, async (req, res) => {
+    const { jobId } = req.params;
+    if (!readonly.JOB_ID_RE.test(jobId)) {
+      return res.status(400).json({ error: 'jobId must be a job number, or number_task for an array task' });
+    }
+    try {
+      const job = await readonly.getJobState(jobId, { username: req.user.username, staff: readonly.isStaff(req.user) });
+      if (!job) return res.status(404).json({ error: 'Unknown job', message: `There is no job ${jobId} that you can see.` });
+      res.json(job);
+    } catch (err) {
+      slurmUnavailable(res, 'the job', err);
+    }
+  });
+
+  // GET /api/slurm/external/cluster-state - per partition; staff also get
+  // each node.
+  router.get('/cluster-state', coreApi.authenticateToken, slurmUserOrStaff, async (req, res) => {
+    try {
+      res.json(await readonly.getClusterState({ staff: readonly.isStaff(req.user) }));
+    } catch (err) {
+      slurmUnavailable(res, 'the cluster state', err);
     }
   });
 
