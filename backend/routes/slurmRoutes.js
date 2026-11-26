@@ -7,6 +7,7 @@ const slurmCli = require('../services/slurmCli');
 const slurmRestart = require('../services/slurmRestart');
 const slurmLogs = require('../services/slurmLogs');
 const slurmRecover = require('../services/slurmRecover');
+const requireServerInfoAccess = require('../services/slurmServerInfo');
 const { logAdmin } = require('../services/slurmAudit');
 
 // Whitelisted, never interpolated from anything other than this table, so
@@ -44,9 +45,12 @@ async function logRestart(pool, { action, target, user, success, detail }) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
   const admin = coreApi.checkRole(['administrator']);
+  // Server information: staff/developers or the user's own slurm grant, also
+  // when the call comes through another module.
+  const serverInfo = requireServerInfoAccess(coreApi);
 
-  // GET /api/slurm/nodes - live node list, any authenticated user
-  router.get('/nodes', coreApi.authenticateToken, async (req, res) => {
+  // GET /api/slurm/nodes - live node list
+  router.get('/nodes', coreApi.authenticateToken, serverInfo, async (req, res) => {
     try {
       res.json(await slurmCli.getNodes());
     } catch (err) {
@@ -54,8 +58,8 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // GET /api/slurm/partitions - live partition list, any authenticated user
-  router.get('/partitions', coreApi.authenticateToken, async (req, res) => {
+  // GET /api/slurm/partitions - live partition list
+  router.get('/partitions', coreApi.authenticateToken, serverInfo, async (req, res) => {
     try {
       res.json(await slurmCli.getPartitions());
     } catch (err) {
@@ -64,7 +68,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/stats - live roll-up for "right now" dashboard use
-  router.get('/stats', coreApi.authenticateToken, async (req, res) => {
+  router.get('/stats', coreApi.authenticateToken, serverInfo, async (req, res) => {
     try {
       const [nodes, partitions, queue] = await Promise.all([
         slurmCli.getNodes(),
@@ -87,7 +91,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/stats/history?hours=24 - stored snapshots for trend charts
-  router.get('/stats/history', coreApi.authenticateToken, async (req, res) => {
+  router.get('/stats/history', coreApi.authenticateToken, serverInfo, async (req, res) => {
     const hours = Math.min(Math.max(Number(req.query.hours) || 24, 1), 720);
     const conn = await coreApi.pool.getConnection();
     try {
@@ -118,7 +122,7 @@ module.exports = function buildRouter(coreApi) {
   // from node-level busy/idle state - see slurmCli.js's getPartitions()
   // comment on why those aren't the same thing when partitions share
   // nodes) and job counts, rolled up over time (Stats tab)
-  router.get('/stats/usage', coreApi.authenticateToken, async (req, res) => {
+  router.get('/stats/usage', coreApi.authenticateToken, serverInfo, async (req, res) => {
     const granularity = USAGE_GRANULARITY[req.query.granularity] ? req.query.granularity : 'day';
     const { periodExpr, lookback } = USAGE_GRANULARITY[granularity];
     const conn = await coreApi.pool.getConnection();
