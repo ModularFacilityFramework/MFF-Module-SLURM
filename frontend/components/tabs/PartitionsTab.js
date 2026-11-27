@@ -49,7 +49,7 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
               {' · '}Priority tier: {p.limits.priorityTier ?? '–'}
             </p>
 
-            <NodeTable nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
+            <NodeTable tableId="partitions.nodes" nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
           </div>
         );
       })}

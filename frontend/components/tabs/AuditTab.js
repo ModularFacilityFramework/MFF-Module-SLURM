@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { errorText } from '../admin/ConfirmChange';
+import { useTable, Th } from '../sortableTable';
 
 function AuditTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
@@ -18,6 +19,13 @@ function AuditTab({ coreApi, isAdmin }) {
       .catch(err => setError(errorText(err)));
   }, [apiGet, category]);
   useEffect(() => { refresh(); }, [refresh]);
+  const table = useTable(coreApi, rows || [], {
+    when: { value: r => r.createdAt, type: 'date' },
+    who: r => r.usernameLabel || r.username,
+    action: r => `${r.category} / ${r.action}`,
+    target: r => r.target,
+    result: r => (r.success ? 'ok' : 'failed')
+  }, 'audit.log');
 
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can read the audit log.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
@@ -37,9 +45,16 @@ function AuditTab({ coreApi, isAdmin }) {
       </div>
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
-          <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Result</th><th></th></tr></thead>
+          <thead><tr>
+            <Th coreApi={coreApi} table={table} column="when">When</Th>
+            <Th coreApi={coreApi} table={table} column="who">Who</Th>
+            <Th coreApi={coreApi} table={table} column="action">Action</Th>
+            <Th coreApi={coreApi} table={table} column="target">Target</Th>
+            <Th coreApi={coreApi} table={table} column="result">Result</Th>
+            <th></th>
+          </tr></thead>
           <tbody>
-            {rows.map(r => (
+            {table.rows.map(r => (
               <React.Fragment key={r.id}>
                 <tr>
                   <td>{new Date(r.createdAt).toLocaleString()}</td>

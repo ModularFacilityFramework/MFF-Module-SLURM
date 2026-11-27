@@ -8,6 +8,8 @@ import LimitsForm from '../admin/LimitsForm';
 import useChangeFlow from '../admin/useChangeFlow';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState, useForget } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
+import { numberOrEmpty } from '../tableValues';
 
 const CREATE_DRAFT_KEYS = ['name', 'parent', 'description'].map(f => `accounts.create.${f}`);
 
@@ -58,6 +60,20 @@ function AccountsTab({ coreApi, isAdmin }) {
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
   const flow = useChangeFlow(coreApi, refresh);
+  const accountTable = useTable(coreApi, data ? data.accounts : [], {
+    name: a => a.name,
+    parent: a => a.parentAccount || '',
+    users: { value: a => numberOrEmpty(a.users), type: 'number' },
+    grpTres: a => a.grpTres || '',
+    maxTres: a => a.maxTres || '',
+    jobs: { value: a => numberOrEmpty(a.maxJobs), type: 'number' },
+    qos: a => a.qos.join(', ')
+  }, 'accounts.accounts');
+  const qosTable = useTable(coreApi, data ? data.qos : [], {
+    name: q => q.name,
+    description: q => q.description,
+    priority: { value: q => numberOrEmpty(q.priority), type: 'number' }
+  }, 'accounts.qos');
 
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm accounts.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
@@ -91,10 +107,19 @@ function AccountsTab({ coreApi, isAdmin }) {
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
-              <tr><th>Account</th><th>Parent</th><th>Users</th><th>Group TRES</th><th>Max TRES/job</th><th>Run / Submit / Group jobs</th><th>QOS</th><th></th></tr>
+              <tr>
+                <Th coreApi={coreApi} table={accountTable} column="name">Account</Th>
+                <Th coreApi={coreApi} table={accountTable} column="parent">Parent</Th>
+                <Th coreApi={coreApi} table={accountTable} column="users">Users</Th>
+                <Th coreApi={coreApi} table={accountTable} column="grpTres">Group TRES</Th>
+                <Th coreApi={coreApi} table={accountTable} column="maxTres">Max TRES/job</Th>
+                <Th coreApi={coreApi} table={accountTable} column="jobs">Run / Submit / Group jobs</Th>
+                <Th coreApi={coreApi} table={accountTable} column="qos">QOS</Th>
+                <th></th>
+              </tr>
             </thead>
             <tbody>
-              {data.accounts.map(a => (
+              {accountTable.rows.map(a => (
                 <tr key={a.name}>
                   <td>{a.name}<div className={styles.mutedText}>{a.description}</div></td>
                   <td>{a.parentAccount || '-'}</td>
@@ -115,9 +140,13 @@ function AccountsTab({ coreApi, isAdmin }) {
         <h4>QOS</h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
-            <thead><tr><th>Name</th><th>Description</th><th>Priority</th></tr></thead>
+            <thead><tr>
+              <Th coreApi={coreApi} table={qosTable} column="name">Name</Th>
+              <Th coreApi={coreApi} table={qosTable} column="description">Description</Th>
+              <Th coreApi={coreApi} table={qosTable} column="priority">Priority</Th>
+            </tr></thead>
             <tbody>
-              {data.qos.map(q => <tr key={q.name}><td>{q.name}</td><td>{q.description}</td><td>{lim(q.priority)}</td></tr>)}
+              {qosTable.rows.map(q => <tr key={q.name}><td>{q.name}</td><td>{q.description}</td><td>{lim(q.priority)}</td></tr>)}
             </tbody>
           </table>
         </div>

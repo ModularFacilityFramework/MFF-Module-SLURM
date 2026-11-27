@@ -5,13 +5,19 @@
 // what runs.
 import React from 'react';
 import styles from '../../styles/Slurm.module.css';
+import { useTable, Th } from '../sortableTable';
 
 export function errorText(err) {
   const data = err && err.response && err.response.data;
   return (data && (data.message || data.error)) || (err && err.message) || 'Unknown error';
 }
 
-function ConfirmChange({ title, plan, busy, results, error, onConfirm, onClose }) {
+function ConfirmChange({ coreApi, title, plan, busy, results, error, onConfirm, onClose }) {
+  const table = useTable(coreApi, plan.changes || [], {
+    setting: c => c.field,
+    now: c => String(c.from),
+    next: c => String(c.to)
+  }, 'confirm.changes');
   const done = !!results;
   const allOk = done && results.every(r => r.success);
   return (
@@ -24,9 +30,13 @@ function ConfirmChange({ title, plan, busy, results, error, onConfirm, onClose }
 
         {plan.changes && plan.changes.length > 0 && (
           <table className={styles.table}>
-            <thead><tr><th>Setting</th><th>Now</th><th>Will become</th></tr></thead>
+            <thead><tr>
+              <Th coreApi={coreApi} table={table} column="setting">Setting</Th>
+              <Th coreApi={coreApi} table={table} column="now">Now</Th>
+              <Th coreApi={coreApi} table={table} column="next">Will become</Th>
+            </tr></thead>
             <tbody>
-              {plan.changes.map(c => (
+              {table.rows.map(c => (
                 <tr key={c.field}><td>{c.field}</td><td>{String(c.from) || '(none)'}</td><td>{String(c.to) || '(none)'}</td></tr>
               ))}
             </tbody>

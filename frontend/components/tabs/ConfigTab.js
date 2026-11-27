@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
 
 function DiffView({ diff }) {
   if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
@@ -95,6 +96,15 @@ function ConfigTab({ coreApi, isAdmin }) {
   }, [apiGet, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const historyTable = useTable(coreApi, history, {
+    id: { value: h => h.id, type: 'number' },
+    when: { value: h => h.createdAt, type: 'date' },
+    who: h => h.usernameLabel || h.username,
+    file: h => h.fileName,
+    action: h => h.action,
+    result: h => h.status
+  }, 'config.history');
 
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can edit the Slurm configuration.</p>;
   if (error && !files) return <p className={styles.errorBanner}>{error}</p>;
@@ -280,9 +290,17 @@ function ConfigTab({ coreApi, isAdmin }) {
         <h4>History</h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
-            <thead><tr><th>#</th><th>When</th><th>Who</th><th>File</th><th>Applied by</th><th>Result</th><th></th></tr></thead>
+            <thead><tr>
+              <Th coreApi={coreApi} table={historyTable} column="id" label="Number">#</Th>
+              <Th coreApi={coreApi} table={historyTable} column="when">When</Th>
+              <Th coreApi={coreApi} table={historyTable} column="who">Who</Th>
+              <Th coreApi={coreApi} table={historyTable} column="file">File</Th>
+              <Th coreApi={coreApi} table={historyTable} column="action">Applied by</Th>
+              <Th coreApi={coreApi} table={historyTable} column="result">Result</Th>
+              <th></th>
+            </tr></thead>
             <tbody>
-              {history.map(h => (
+              {historyTable.rows.map(h => (
                 <tr key={h.id}>
                   <td>{h.id}</td><td>{new Date(h.createdAt).toLocaleString()}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
                   <td><span className={`${styles.chip} ${styles[STATUS_CHIP[h.status]] || styles.chipGray}`}>{h.status}</span></td>

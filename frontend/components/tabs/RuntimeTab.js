@@ -8,6 +8,8 @@ import FormModal from '../admin/FormModal';
 import useChangeFlow from '../admin/useChangeFlow';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState, useForget } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
+import { slurmMinutes } from '../tableValues';
 
 function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
   const forget = useForget();
@@ -83,6 +85,18 @@ function RuntimeTab({ coreApi, isAdmin }) {
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
   const flow = useChangeFlow(coreApi, refresh);
+  const partitionTable = useTable(coreApi, data ? data.partitions : [], {
+    name: p => p.name,
+    state: p => p.state,
+    maxTime: { value: p => slurmMinutes(p.maxTime), type: 'number' },
+    nodes: p => p.nodes.join(', ')
+  }, 'runtime.partitions');
+  const nodeTable = useTable(coreApi, data ? data.nodes : [], {
+    name: n => n.name,
+    state: n => n.state,
+    reason: n => n.reason || '',
+    partitions: n => n.partitions.join(', ')
+  }, 'runtime.nodes');
 
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can change partitions and nodes.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
@@ -105,9 +119,15 @@ function RuntimeTab({ coreApi, isAdmin }) {
         <div className={styles.tabHeader}><h4>Partitions (live)</h4><button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button></div>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
-            <thead><tr><th>Partition</th><th>State</th><th>MaxTime</th><th>Nodes</th><th></th></tr></thead>
+            <thead><tr>
+              <Th coreApi={coreApi} table={partitionTable} column="name">Partition</Th>
+              <Th coreApi={coreApi} table={partitionTable} column="state">State</Th>
+              <Th coreApi={coreApi} table={partitionTable} column="maxTime">MaxTime</Th>
+              <Th coreApi={coreApi} table={partitionTable} column="nodes">Nodes</Th>
+              <th></th>
+            </tr></thead>
             <tbody>
-              {data.partitions.map(p => (
+              {partitionTable.rows.map(p => (
                 <tr key={p.name}>
                   <td>{p.name}</td><td>{p.state}</td><td>{p.maxTime}</td><td>{p.nodes.join(', ')}</td>
                   <td><button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'partition', partition: p })}>Edit</button></td>
@@ -122,9 +142,15 @@ function RuntimeTab({ coreApi, isAdmin }) {
         <h4>Nodes</h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
-            <thead><tr><th>Node</th><th>State</th><th>Reason</th><th>Partitions</th><th></th></tr></thead>
+            <thead><tr>
+              <Th coreApi={coreApi} table={nodeTable} column="name">Node</Th>
+              <Th coreApi={coreApi} table={nodeTable} column="state">State</Th>
+              <Th coreApi={coreApi} table={nodeTable} column="reason">Reason</Th>
+              <Th coreApi={coreApi} table={nodeTable} column="partitions">Partitions</Th>
+              <th></th>
+            </tr></thead>
             <tbody>
-              {data.nodes.map(n => {
+              {nodeTable.rows.map(n => {
                 const bad = /DOWN|DRAIN|UNK/.test(n.state);
                 return (
                   <tr key={n.name}>

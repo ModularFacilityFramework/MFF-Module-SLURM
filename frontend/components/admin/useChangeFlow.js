@@ -43,6 +43,7 @@ export default function useChangeFlow(coreApi, onDone) {
 
   const dialog = pending ? (
     <ConfirmChange
+      coreApi={coreApi}
       title={pending.title}
       plan={pending.plan}
       busy={busy}
