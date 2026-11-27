@@ -10,6 +10,7 @@ import useChangeFlow from '../admin/useChangeFlow';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState, useForget } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
 
 function limitSummary(a) {
   const parts = [];
@@ -123,6 +124,21 @@ function UsersTab({ coreApi, isAdmin }) {
     return null;
   }, [formState, data]);
 
+  const missingTable = useTable(coreApi, data ? data.mffWithoutSlurm || [] : [], {
+    user: u => u.label,
+    email: u => u.email,
+    status: u => u.status
+  }, 'users.mffWithoutSlurm');
+  const userTable = useTable(coreApi, shown, {
+    user: u => u.label || u.name,
+    mff: u => (u.mff === undefined ? '' : u.mff ? u.mff.status || 'yes' : 'no MFF user'),
+    defaultAccount: u => u.defaultAccount,
+    accounts: u => u.accounts.map(a => a.account).join(', '),
+    qos: u => [...new Set(u.accounts.flatMap(a => a.qos))].join(', '),
+    adminLevel: u => u.adminLevel,
+    state: u => (u.blocked ? 'blocked' : 'active')
+  }, 'users.slurmUsers');
+
   if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm users.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
@@ -189,9 +205,14 @@ function UsersTab({ coreApi, isAdmin }) {
           </p>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
-              <thead><tr><th>MFF user</th><th>Email</th><th>Status</th><th></th></tr></thead>
+              <thead><tr>
+                <Th coreApi={coreApi} table={missingTable} column="user">MFF user</Th>
+                <Th coreApi={coreApi} table={missingTable} column="email">Email</Th>
+                <Th coreApi={coreApi} table={missingTable} column="status">Status</Th>
+                <th></th>
+              </tr></thead>
               <tbody>
-                {data.mffWithoutSlurm.map(u => (
+                {missingTable.rows.map(u => (
                   <tr key={u.id}>
                     <td>{u.label}</td><td>{u.email}</td><td>{u.status}</td>
                     <td><button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button></td>
@@ -215,10 +236,19 @@ function UsersTab({ coreApi, isAdmin }) {
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
-              <tr><th>User</th><th>MFF</th><th>Default account</th><th>Accounts and limits</th><th>QOS</th><th>Admin level</th><th>State</th><th></th></tr>
+              <tr>
+                <Th coreApi={coreApi} table={userTable} column="user">User</Th>
+                <Th coreApi={coreApi} table={userTable} column="mff">MFF</Th>
+                <Th coreApi={coreApi} table={userTable} column="defaultAccount">Default account</Th>
+                <Th coreApi={coreApi} table={userTable} column="accounts">Accounts and limits</Th>
+                <Th coreApi={coreApi} table={userTable} column="qos">QOS</Th>
+                <Th coreApi={coreApi} table={userTable} column="adminLevel">Admin level</Th>
+                <Th coreApi={coreApi} table={userTable} column="state">State</Th>
+                <th></th>
+              </tr>
             </thead>
             <tbody>
-              {shown.map(u => (
+              {userTable.rows.map(u => (
                 <tr key={u.name}>
                   <td>{u.label || u.name}</td>
                   <td>

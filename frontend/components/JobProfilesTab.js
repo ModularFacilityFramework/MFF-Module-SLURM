@@ -6,6 +6,8 @@
 // table/chip/button styling as the rest of the module (Slurm.module.css).
 import React, { useEffect, useState } from 'react';
 import { usePageState } from './usePageState';
+import { useTable, Th } from './sortableTable';
+import { slurmMinutes, memoryMb, numberOrEmpty } from './tableValues';
 import styles from '../styles/Slurm.module.css';
 
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
@@ -21,6 +23,18 @@ function JobProfilesTab({ coreApi, isAdmin }) {
   const [newProfile, setNewProfile] = usePageState('jobprofiles.newProfile', EMPTY_PROFILE, isObject);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const modelTable = useTable(coreApi, gpuModels, {
+    model: g => g.model,
+    memory: { value: g => numberOrEmpty(g.memoryGb), type: 'number' }
+  }, 'jobprofiles.gpuModels');
+  const profileTable = useTable(coreApi, profiles, {
+    gpuCount: { value: p => numberOrEmpty(p.gpuCount), type: 'number' },
+    partition: p => p.partition,
+    gres: p => p.gres,
+    cpus: { value: p => numberOrEmpty(p.cpusPerTask), type: 'number' },
+    mem: { value: p => memoryMb(p.mem), type: 'number' },
+    time: { value: p => slurmMinutes(p.time), type: 'number' }
+  }, 'jobprofiles.profiles');
 
   function refresh() {
     setLoading(true);
@@ -84,10 +98,14 @@ function JobProfilesTab({ coreApi, isAdmin }) {
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
-              <tr><th>Model</th><th>Memory (GB)</th><th></th></tr>
+              <tr>
+                <Th coreApi={coreApi} table={modelTable} column="model">Model</Th>
+                <Th coreApi={coreApi} table={modelTable} column="memory">Memory (GB)</Th>
+                <th></th>
+              </tr>
             </thead>
             <tbody>
-              {gpuModels.map(g => (
+              {modelTable.rows.map(g => (
                 <tr key={g.model}>
                   <td>{g.model}</td>
                   <td>{g.memoryGb}</td>
@@ -133,11 +151,17 @@ function JobProfilesTab({ coreApi, isAdmin }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>GPU count</th><th>Partition</th><th>Gres</th><th>CPUs/task</th><th>Mem</th><th>Time</th><th></th>
+                <Th coreApi={coreApi} table={profileTable} column="gpuCount">GPU count</Th>
+                <Th coreApi={coreApi} table={profileTable} column="partition">Partition</Th>
+                <Th coreApi={coreApi} table={profileTable} column="gres">Gres</Th>
+                <Th coreApi={coreApi} table={profileTable} column="cpus">CPUs/task</Th>
+                <Th coreApi={coreApi} table={profileTable} column="mem">Mem</Th>
+                <Th coreApi={coreApi} table={profileTable} column="time">Time</Th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
-              {profiles.map(p => (
+              {profileTable.rows.map(p => (
                 <tr key={p.gpuCount}>
                   <td>{p.gpuCount}</td>
                   <td>{p.partition}</td>

@@ -8,6 +8,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
+import { LARGEST, numberOrEmpty } from '../tableValues';
 
 const STATUS = {
   mapped: ['Mapped', 'chipGreen'],
@@ -18,7 +20,15 @@ const STATUS = {
 };
 const LINE_STATE = { active: 'active', upcoming: 'upcoming', expired: 'ended' };
 
-function GroupRow({ g, accountNames, onMap, busy }) {
+function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
+  const lineTable = useTable(coreApi, g.lines, {
+    id: { value: l => l.id, type: 'number' },
+    gpus: { value: l => numberOrEmpty(l.gpus), type: 'number' },
+    from: { value: l => l.startDate, type: 'date' },
+    to: { value: l => l.endDate, type: 'date' },
+    state: l => LINE_STATE[l.state],
+    note: l => l.label
+  }, `allocations.lines.${g.groupId}`);
   const [open, setOpen] = usePageState(`allocations.open.${g.groupId}`, false, v => typeof v === 'boolean');
   const [label, chip] = STATUS[g.status] || [g.status, 'chipGray'];
   const value = g.status === 'ignored' ? '__ignore' : g.source === 'manual' && g.account ? g.account : '__auto';
@@ -50,9 +60,16 @@ function GroupRow({ g, accountNames, onMap, busy }) {
             {g.problems.map(p => <div key={`p${p.id}`} className={styles.errorBanner}>Line #{p.id}: {p.reason}</div>)}
             {g.lines.length === 0 ? <span className={styles.mutedText}>No allocation lines.</span> : (
               <table className={styles.table}>
-                <thead><tr><th>Line</th><th>GPUs</th><th>From</th><th>To (inclusive)</th><th>State</th><th>Note</th></tr></thead>
+                <thead><tr>
+                  <Th coreApi={coreApi} table={lineTable} column="id">Line</Th>
+                  <Th coreApi={coreApi} table={lineTable} column="gpus">GPUs</Th>
+                  <Th coreApi={coreApi} table={lineTable} column="from">From</Th>
+                  <Th coreApi={coreApi} table={lineTable} column="to">To (inclusive)</Th>
+                  <Th coreApi={coreApi} table={lineTable} column="state">State</Th>
+                  <Th coreApi={coreApi} table={lineTable} column="note">Note</Th>
+                </tr></thead>
                 <tbody>
-                  {g.lines.map(l => (
+                  {lineTable.rows.map(l => (
                     <tr key={l.id}>
                       <td>#{l.id}</td><td>{l.gpus}</td><td>{l.startDate}</td><td>{l.endDate || 'open'}</td>
                       <td>{LINE_STATE[l.state]}</td><td>{l.label}{l.datesAssumed ? ' (dates assumed - correct in finance)' : ''}</td>
@@ -76,6 +93,14 @@ function AllocationsTab({ coreApi, isAdmin }) {
   const [result, setResult] = useState(null);
   const [auto, setAuto] = useState(false);
   const [hour, setHour] = useState(1);
+  const table = useTable(coreApi, data ? data.groups : [], {
+    group: g => g.groupName,
+    account: g => g.account || '',
+    today: { value: g => numberOrEmpty(g.quotaToday), type: 'number' },
+    now: { value: g => (!g.account ? null : g.accountCurrentGpu === null ? LARGEST : g.accountCurrentGpu), type: 'number' },
+    next: { value: g => (g.nextChange ? g.nextChange.date : ''), type: 'date' },
+    status: g => (STATUS[g.status] || [g.status])[0]
+  }, 'allocations.groups');
 
   const refresh = useCallback(() => {
     return apiGet('/slurm/admin/allocations')
@@ -179,11 +204,18 @@ function AllocationsTab({ coreApi, isAdmin }) {
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
-              <tr><th>Group</th><th>Slurm account</th><th>GPUs today</th><th>Account now</th><th>Next change</th><th>Status</th></tr>
+              <tr>
+                <Th coreApi={coreApi} table={table} column="group">Group</Th>
+                <Th coreApi={coreApi} table={table} column="account">Slurm account</Th>
+                <Th coreApi={coreApi} table={table} column="today">GPUs today</Th>
+                <Th coreApi={coreApi} table={table} column="now">Account now</Th>
+                <Th coreApi={coreApi} table={table} column="next">Next change</Th>
+                <Th coreApi={coreApi} table={table} column="status">Status</Th>
+              </tr>
             </thead>
             <tbody>
               {data.groups.length === 0 && <tr><td colSpan={6} className={styles.empty}>No allocation lines yet.</td></tr>}
-              {data.groups.map(g => <GroupRow key={g.groupId} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} />)}
+              {table.rows.map(g => <GroupRow key={g.groupId} coreApi={coreApi} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} />)}
             </tbody>
           </table>
         </div>

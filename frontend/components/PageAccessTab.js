@@ -7,6 +7,7 @@
 // module for free.
 import React, { useEffect, useState } from 'react';
 import { usePageState } from './usePageState';
+import { useTable, Th } from './sortableTable';
 import styles from '../styles/Slurm.module.css';
 
 function PageAccessTab({ coreApi, isAdmin }) {
@@ -21,6 +22,10 @@ function PageAccessTab({ coreApi, isAdmin }) {
   // Unsaved edits to the grid are kept (per user) until saved; entries for a
   // page or role that no longer exists are dropped when they are restored.
   const [draft, setDraft] = usePageState('pageaccess.draft', null, v => v === null || (typeof v === 'object' && !Array.isArray(v)));
+
+  const columns = { page: p => p.label };
+  roles.forEach(role => { columns[`role:${role}`] = { value: p => ((access[p.key] || []).includes(role) ? 1 : 0), type: 'number' }; });
+  const table = useTable(coreApi, pages, columns, 'pageaccess.grid');
 
   useEffect(() => {
     apiGet('/slurm/page-access')
@@ -75,12 +80,12 @@ function PageAccessTab({ coreApi, isAdmin }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Page</th>
-              {roles.map(role => <th key={role}>{role}</th>)}
+              <Th coreApi={coreApi} table={table} column="page">Page</Th>
+              {roles.map(role => <Th key={role} coreApi={coreApi} table={table} column={`role:${role}`} label={role}>{role}</Th>)}
             </tr>
           </thead>
           <tbody>
-            {pages.map(page => (
+            {table.rows.map(page => (
               <tr key={page.key}>
                 <td>{page.label}</td>
                 {roles.map(role => (

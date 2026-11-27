@@ -40,12 +40,12 @@ function MonitorTab({ coreApi, isAdmin, nodes, partitions, stats, queueHistory, 
 
       <div className={styles.section}>
         <h4>Partitions</h4>
-        <PartitionTable partitions={partitions} />
+        <PartitionTable partitions={partitions} coreApi={coreApi} />
       </div>
 
       <div className={styles.section}>
         <h4>Nodes</h4>
-        <NodeTable nodes={nodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
+        <NodeTable tableId="monitor.nodes" nodes={nodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
       </div>
 
       <div className={styles.section}>

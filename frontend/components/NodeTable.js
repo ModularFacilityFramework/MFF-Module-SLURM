@@ -1,5 +1,6 @@
 import React from 'react';
 import NodeRecovery from './NodeRecovery';
+import { useTable, Th } from './sortableTable';
 import styles from '../styles/Slurm.module.css';
 
 // Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING
@@ -19,7 +20,16 @@ function chipClass(state) {
   return styles.chipGray;
 }
 
-function NodeTable({ nodes, coreApi, isAdmin, onChanged }) {
+function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
+  const table = useTable(coreApi, nodes, {
+    name: n => n.name,
+    state: n => n.state,
+    partitions: n => n.partitions.join(', '),
+    cpus: { value: n => n.cpusAlloc, type: 'number' },
+    gpus: { value: n => n.gpusAlloc, type: 'number' },
+    memory: { value: n => n.memAllocMb, type: 'number' },
+    reason: n => n.stateReason || ''
+  }, tableId);
   if (nodes.length === 0) return <p className={styles.empty}>No nodes reported by Slurm.</p>;
 
   return (
@@ -27,18 +37,18 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged }) {
       <table className={styles.table}>
         <thead>
           <tr>
-            <th>Node</th>
-            <th>State</th>
-            <th>Partitions</th>
-            <th>CPUs (alloc/total)</th>
-            <th>GPUs (alloc/total)</th>
-            <th>Memory MB (alloc/total)</th>
-            <th>Reason</th>
+            <Th coreApi={coreApi} table={table} column="name">Node</Th>
+            <Th coreApi={coreApi} table={table} column="state">State</Th>
+            <Th coreApi={coreApi} table={table} column="partitions">Partitions</Th>
+            <Th coreApi={coreApi} table={table} column="cpus">CPUs (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="gpus">GPUs (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="memory">Memory MB (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="reason">Reason</Th>
             {isAdmin && <th>Actions</th>}
           </tr>
         </thead>
         <tbody>
-          {nodes.map(n => (
+          {table.rows.map(n => (
             <tr key={n.name}>
               <td>{n.name}</td>
               <td><span className={`${styles.chip} ${chipClass(n.state)}`}>{n.state}</span></td>

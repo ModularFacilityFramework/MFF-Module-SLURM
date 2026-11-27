@@ -6,6 +6,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
+import { useTable, Th } from '../sortableTable';
+import { numberOrEmpty } from '../tableValues';
 
 const GRANULARITIES = ['day', 'month', 'year'];
 
@@ -20,6 +22,41 @@ function formatPct(value) {
 
 function formatAvg(value) {
   return value === null || value === undefined ? '–' : Number(value).toFixed(1);
+}
+
+// One partition's usage table; each keeps its own sort.
+function UsageTable({ coreApi, partition, granularity, rows }) {
+  const table = useTable(coreApi, rows, {
+    // days are dates; "2026-11" and 2026 sort correctly as they are
+    period: { value: r => r.period, type: granularity === 'day' ? 'date' : 'auto' },
+    occupancy: { value: r => numberOrEmpty(r.occupancy_pct), type: 'number' },
+    running: { value: r => numberOrEmpty(r.avg_jobs_running), type: 'number' },
+    pending: { value: r => numberOrEmpty(r.avg_jobs_pending), type: 'number' }
+  }, `stats.usage.${partition}`);
+  return (
+    <div className={styles.tableWrapper}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <Th coreApi={coreApi} table={table} column="period">Period</Th>
+            <Th coreApi={coreApi} table={table} column="occupancy">Node occupancy</Th>
+            <Th coreApi={coreApi} table={table} column="running">Avg jobs running</Th>
+            <Th coreApi={coreApi} table={table} column="pending">Avg jobs pending</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map(r => (
+            <tr key={r.period}>
+              <td>{formatPeriod(r.period, granularity)}</td>
+              <td>{formatPct(r.occupancy_pct)}</td>
+              <td>{formatAvg(r.avg_jobs_running)}</td>
+              <td>{formatAvg(r.avg_jobs_pending)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function StatsTab({ coreApi }) {
@@ -70,28 +107,7 @@ function StatsTab({ coreApi }) {
         {partitionNames.map(name => (
           <div key={name} className={styles.section}>
             <h4>{name}</h4>
-            <div className={styles.tableWrapper}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Period</th>
-                    <th>Node occupancy</th>
-                    <th>Avg jobs running</th>
-                    <th>Avg jobs pending</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.filter(r => r.partition_name === name).map(r => (
-                    <tr key={r.period}>
-                      <td>{formatPeriod(r.period, granularity)}</td>
-                      <td>{formatPct(r.occupancy_pct)}</td>
-                      <td>{formatAvg(r.avg_jobs_running)}</td>
-                      <td>{formatAvg(r.avg_jobs_pending)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <UsageTable coreApi={coreApi} partition={name} granularity={granularity} rows={rows.filter(r => r.partition_name === name)} />
           </div>
         ))}
       </div>

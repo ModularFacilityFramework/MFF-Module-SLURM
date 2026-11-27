@@ -1,7 +1,14 @@
 import React from 'react';
+import { useTable, Th } from './sortableTable';
 import styles from '../styles/Slurm.module.css';
 
-function PartitionTable({ partitions }) {
+function PartitionTable({ partitions, coreApi }) {
+  const table = useTable(coreApi, partitions, {
+    name: p => p.name,
+    state: p => p.state,
+    nodes: { value: p => p.nodesIdle, type: 'number' },
+    cpus: { value: p => p.cpusAllocated, type: 'number' }
+  }, 'monitor.partitions');
   if (partitions.length === 0) return <p className={styles.empty}>No partitions reported by Slurm.</p>;
 
   return (
@@ -9,14 +16,14 @@ function PartitionTable({ partitions }) {
       <table className={styles.table}>
         <thead>
           <tr>
-            <th>Partition</th>
-            <th>State</th>
-            <th>Nodes (idle/alloc/down/other)</th>
-            <th>CPUs in use (this partition)</th>
+            <Th coreApi={coreApi} table={table} column="name">Partition</Th>
+            <Th coreApi={coreApi} table={table} column="state">State</Th>
+            <Th coreApi={coreApi} table={table} column="nodes">Nodes (idle/alloc/down/other)</Th>
+            <Th coreApi={coreApi} table={table} column="cpus">CPUs in use (this partition)</Th>
           </tr>
         </thead>
         <tbody>
-          {partitions.map(p => (
+          {table.rows.map(p => (
             <tr key={p.name}>
               <td>{p.name}</td>
               <td>
