@@ -93,7 +93,7 @@ echo ok
 // Minimal in-memory stand-in for the mariadb pool, covering the queries
 // the module issues. Rows are plain objects keyed by table.
 function fakePool() {
-  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], now: () => new Date() };
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], now: () => new Date() };
   const conn = {
     release() {},
     async query(sql, params = []) {
@@ -136,6 +136,9 @@ function fakePool() {
         return { affectedRows: 1 };
       }
       if (/^SELECT id, trigger_type AS triggerType/.test(s)) return [...tables.slurm_allocation_run].reverse().slice(0, params[0]);
+      if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
+        return tables.slurm_submitted_job.filter(r => params.includes(r.jobId));
+      }
       throw new Error(`fakePool: unhandled query: ${s}`);
     }
   };

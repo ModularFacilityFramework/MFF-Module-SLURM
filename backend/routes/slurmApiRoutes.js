@@ -253,22 +253,38 @@ module.exports = function buildRouter(coreApi) {
       return res.status(403).json({ error: 'Not allowed', reason: 'staff_only', message: 'Only facility staff, administrators and developers can see other people\'s jobs.' });
     }
     try {
-      res.json(await readonly.getQueue({ username: req.user.username, staff, scope }));
+      res.json(await readonly.getQueue({ username: req.user.username, userId: req.user.id, staff, scope, pool: coreApi.pool }));
     } catch (err) {
       slurmUnavailable(res, 'the queue', err);
     }
   });
 
-  // GET /api/slurm/external/job-state/:jobId (123 or 123_4) - any job for
-  // staff, otherwise only the caller's own. "No such job" and "not yours"
-  // are the same 404.
+  // ?scope=own on job-state and cluster-state asks for the ordinary user's
+  // view whatever the caller's role (the local AI's Standard level). Left
+  // out, the role decides. Anything else is refused, so that a mistyped
+  // value can never give the wider view. Returns null after answering 400.
+  function ownScopeAsked(req, res) {
+    const { scope } = req.query;
+    if (scope === undefined) return false;
+    if (scope === 'own') return true;
+    res.status(400).json({ error: "scope must be 'own', or left out" });
+    return null;
+  }
+
+  // GET /api/slurm/external/job-state/:jobId[?scope=own] (123 or 123_4) - any
+  // job for staff without scope=own, otherwise only the caller's own. "No
+  // such job" and "not yours" are the same 404.
   router.get('/job-state/:jobId', coreApi.authenticateToken, slurmUserOrStaff, async (req, res) => {
     const { jobId } = req.params;
     if (!readonly.JOB_ID_RE.test(jobId)) {
       return res.status(400).json({ error: 'jobId must be a job number, or number_task for an array task' });
     }
+    const ownOnly = ownScopeAsked(req, res);
+    if (ownOnly === null) return;
     try {
-      const job = await readonly.getJobState(jobId, { username: req.user.username, staff: readonly.isStaff(req.user) });
+      const job = await readonly.getJobState(jobId, {
+        username: req.user.username, userId: req.user.id, staff: readonly.isStaff(req.user), ownOnly, pool: coreApi.pool
+      });
       if (!job) return res.status(404).json({ error: 'Unknown job', message: `There is no job ${jobId} that you can see.` });
       res.json(job);
     } catch (err) {
@@ -276,11 +292,13 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // GET /api/slurm/external/cluster-state - per partition; staff also get
-  // each node.
+  // GET /api/slurm/external/cluster-state[?scope=own] - per partition; staff
+  // also get each node, unless they asked for scope=own.
   router.get('/cluster-state', coreApi.authenticateToken, slurmUserOrStaff, async (req, res) => {
+    const ownOnly = ownScopeAsked(req, res);
+    if (ownOnly === null) return;
     try {
-      res.json(await readonly.getClusterState({ staff: readonly.isStaff(req.user) }));
+      res.json(await readonly.getClusterState({ staff: readonly.isStaff(req.user) && !ownOnly }));
     } catch (err) {
       slurmUnavailable(res, 'the cluster state', err);
     }
