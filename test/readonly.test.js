@@ -77,7 +77,7 @@ const PEOPLE = {
 };
 const STAFF = ['facility_staff', 'facility_manager', 'administrator', 'developer'];
 
-let stubs; let server; let base; let current;
+let stubs; let server; let base; let current; let pool;
 
 function write(file, body) { fs.writeFileSync(file, body, { mode: 0o755 }); return file; }
 
@@ -101,8 +101,9 @@ test.beforeEach(async () => {
   const sacct = write(path.join(stubs.dir, 'sacct'), `#!/bin/sh\n[ "$1" = -a ] || exit 3\nf="${stubs.dir}/sacct-$3.json"\n[ -f "$f" ] || f="${stubs.dir}/sacct-none.json"\ncat "$f"\n`);
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, squeueBin: squeue, sacctBin: sacct, adminUser: null });
   acc.invalidateCache();
+  pool = fakePool();
   const coreApi = {
-    pool: fakePool(),
+    pool,
     authenticateToken: (req, res, next) => { req.user = current; next(); },
     checkRole: () => (req, res, next) => next()
   };
@@ -200,6 +201,80 @@ test('job-state: array ids pick exactly the asked task; staff see any job with t
     assert.strictEqual(res.status, 200, role);
     assert.match(res.body.reason, /HOST-BETA/);
     noneOf(res.text, NEVER, role);
+  }
+});
+
+test('job-state?scope=own: staff get their own jobs only, in the ordinary view; all else is the neutral 404', async () => {
+  for (const role of STAFF) {
+    current = PEOPLE[role];
+    const other = await get('/job-state/201?scope=own');
+    const missing = await get('/job-state/999?scope=own');
+    assert.strictEqual(other.status, 404, role);
+    assert.deepStrictEqual(other.body, { error: 'Unknown job', message: 'There is no job 201 that you can see.' });
+    assert.strictEqual(other.text.replace('201', 'N'), missing.text.replace('999', 'N'));
+    assert.strictEqual((await get('/job-state/300_1?scope=own')).status, 404, role);
+  }
+  // staff asking about their own job: reason cut to the code word
+  current = { id: 20, username: 'bob', roles: ['administrator'] };
+  const mine = await get('/job-state/201?scope=own');
+  assert.strictEqual(mine.status, 200, mine.text);
+  assert.strictEqual(mine.body.reason, 'ReqNodeNotAvail');
+  noneOf(mine.text, [...HOSTS, ...NEVER], 'staff under scope=own');
+  assert.strictEqual((await get('/job-state/101?scope=own')).status, 404, "not bob's");
+  assert.match((await get('/job-state/201')).body.reason, /HOST-BETA/, 'without scope: as before');
+  assert.strictEqual((await get('/job-state/101')).status, 200);
+  // a normal user: no difference
+  current = PEOPLE.alice;
+  assert.strictEqual((await get('/job-state/101?scope=own')).status, 200);
+  assert.strictEqual((await get('/job-state/201?scope=own')).status, 404);
+});
+
+test('cluster-state?scope=own: partition figures only, also for staff', async () => {
+  const ordinary = (await get('/cluster-state')).body.partitions;
+  for (const role of STAFF) {
+    current = PEOPLE[role];
+    const res = await get('/cluster-state?scope=own');
+    assert.strictEqual(res.status, 200, role);
+    assert.deepStrictEqual(Object.keys(res.body).sort(), ['generatedAt', 'partitions'], role);
+    assert.deepStrictEqual(res.body.partitions, ordinary);
+    noneOf(res.text, [...HOSTS, 'broke', 'responding', 'aicard', ...NEVER], role);
+    assert.ok((await get('/cluster-state')).body.nodes, 'without scope: as before');
+  }
+});
+
+test('any other scope value is refused, never read as the wide view', async () => {
+  current = PEOPLE.developer;
+  for (const p of ['/job-state/201', '/cluster-state']) {
+    for (const q of ['scope=all', 'scope=Own', 'scope=', 'scope=own&scope=own']) {
+      const res = await get(`${p}?${q}`);
+      assert.strictEqual(res.status, 400, `${p}?${q}`);
+      noneOf(res.text, ['bob', ...HOSTS], q);
+    }
+  }
+});
+
+test("a job recorded as another MFF user's is not 'own', although the name Slurm shows matches", async () => {
+  // the name Slurm shows is alice's, but the record says who submitted
+  pool.tables.slurm_submitted_job.push({ jobId: 101, userId: 55 }, { jobId: 300, userId: 55 }, { jobId: 102, userId: PEOPLE.alice.id });
+  assert.deepStrictEqual((await get('/queue')).body.jobs.map(j => j.jobId), [102, 103], 'own submission stays, another\'s goes');
+  for (const p of ['/job-state/101', '/job-state/101?scope=own', '/job-state/300', '/job-state/300_1']) {
+    const res = await get(p);
+    assert.strictEqual(res.status, 404, p);
+    assert.strictEqual(res.body.error, 'Unknown job');
+  }
+  current = { ...PEOPLE.alice, roles: ['developer'] };
+  assert.strictEqual((await get('/job-state/101?scope=own')).status, 404);
+  assert.strictEqual((await get('/job-state/101')).status, 200, 'staff without scope still see every job');
+  assert.strictEqual((await get('/queue?scope=all')).body.jobs.length, 5);
+});
+
+test("if the submission record cannot be read, 'own' answers fail closed", async t => {
+  t.mock.method(console, 'error', () => {});
+  pool.getConnection = async () => { throw new Error('db down at HOST-ALPHA'); };
+  for (const p of ['/queue', '/job-state/101?scope=own']) {
+    const res = await get(p);
+    assert.strictEqual(res.status, 502, p);
+    noneOf(res.text, [...HOSTS, 'alice-run'], p);
   }
 });
 

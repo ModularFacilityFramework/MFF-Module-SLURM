@@ -23,6 +23,25 @@ function isStaff(user) {
 
 const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 
+// For a job sent through POST /external/jobs the user name Slurm shows does not
+// say who submitted it, so a matching name is not enough: a job this module
+// recorded as submitted by somebody else is never the caller's own. Returns
+// those ids out of `ids`. A database error is thrown, never ignored.
+async function submittedByOthers(pool, ids, userId) {
+  const wanted = [...new Set(ids.filter(Boolean))];
+  if (wanted.length === 0) return new Set();
+  const conn = await pool.getConnection();
+  try {
+    const rows = await conn.query(
+      `SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN (${wanted.map(() => '?').join(',')})`,
+      wanted
+    );
+    return new Set(rows.filter(r => Number(r.userId) !== Number(userId)).map(r => Number(r.jobId)));
+  } finally {
+    conn.release();
+  }
+}
+
 // Slurm's numbers come as { set, infinite, number } (or as plain numbers).
 function num(v) {
   if (typeof v === 'number') return v;
@@ -100,14 +119,19 @@ function jobView(job, { staff, own }) {
 // scope 'own' (everyone) or 'all' (staff only - the route enforces that).
 // Under 'own' even staff get the plain own-job view plus nothing about
 // anyone else; user/account appear only with scope 'all'.
-async function getQueue({ username, staff, scope }) {
+async function getQueue({ username, userId, staff, scope, pool }) {
   const data = await slurmCli.runJson(config.squeueBin, ['--json']);
   if (!Array.isArray(data.jobs)) throw new Error("unexpected 'squeue --json' shape - no 'jobs' array");
   const has = (job, s) => stateText(job.job_state).split('+').includes(s);
   const all = scope === 'all' && staff;
-  const jobs = data.jobs
-    .filter(j => all || sameUser(j.user_name, username))
-    .map(j => jobView(j, { staff: all, own: sameUser(j.user_name, username) }));
+  const idsOf = j => [j.job_id, num(j.array_job_id)];
+  let visible = data.jobs;
+  if (!all) {
+    const named = data.jobs.filter(j => sameUser(j.user_name, username));
+    const others = await submittedByOthers(pool, named.flatMap(idsOf), userId);
+    visible = named.filter(j => !idsOf(j).some(id => others.has(id)));
+  }
+  const jobs = visible.map(j => jobView(j, { staff: all, own: sameUser(j.user_name, username) }));
   return {
     scope: all ? 'all' : 'own',
     totals: {
@@ -141,7 +165,8 @@ function sacctJobs(id) {
 // One job's state, from Slurm's accounting (so jobs sent with sbatch on the
 // command line are included). Returns null both when there is no such job
 // and when it is not this caller's to see, so the two cannot be told apart.
-async function getJobState(id, { username, staff }) {
+// `ownOnly` (?scope=own) answers staff exactly like anybody else.
+async function getJobState(id, { username, userId, staff, ownOnly, pool }) {
   const match = JOB_ID_RE.exec(id);
   if (!match) throw new Error(`invalid jobId: ${id}`);
   const [, base, task] = match;
@@ -150,13 +175,20 @@ async function getJobState(id, { username, staff }) {
   const job = task === undefined
     ? jobs.find(j => j.job_id === Number(base))
     : jobs.find(j => j.array && j.array.job_id === Number(base) && num(j.array.task_id) === Number(task));
-  if (!job || !(staff || sameUser(job.user, username))) return null;
+  if (!job) return null;
+  const seesAll = staff && !ownOnly;
+  if (!seesAll) {
+    if (!sameUser(job.user, username)) return null;
+    const ids = [job.job_id, job.array && job.array.job_id];
+    const others = await submittedByOthers(pool, ids, userId);
+    if (others.size > 0) return null;
+  }
   const state = stateText(job.state && job.state.current);
   const t = job.time || {};
   return {
     jobId: job.job_id,
     state,
-    reason: reasonFor(job.state && job.state.reason, staff),
+    reason: reasonFor(job.state && job.state.reason, seesAll),
     // Slurm reports 0 before a job has ended; only a finished job has one.
     exitCode: isTerminalState(state) ? num(job.exit_code && job.exit_code.return_code) : null,
     submittedAt: time(t.submission),
