@@ -110,6 +110,42 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // The submit route does not rely on anyone else having parsed its body:
+  // express.json() does nothing if it is already parsed. Express 5 leaves
+  // req.body undefined when no parser ran, so nothing below may assume it.
+  const parseJson = express.json();
+  const jsonBody = (req, res, next) => parseJson(req, res, err => {
+    if (!err) return next();
+    refuseSubmit(req, res, 'bad_body', `The request body could not be read as JSON (${err.message}).`, err.status || 400);
+  });
+
+  // A request without a usable body is the caller's (or the bridge's) fault:
+  // say what is wrong and what arrived. Nothing has been submitted.
+  function refuseSubmit(req, res, reason, problem, status = 400) {
+    const received = `Content-Type: ${req.headers['content-type'] || 'none'}, Content-Length: ${req.headers['content-length'] || 'none'}`;
+    console.error(`[slurm] job submission refused (${reason}) for '${(req.user && req.user.username) || ''}'${req.delegatedFrom ? ` via ${req.delegatedFrom}` : ''}: ${problem} Received ${received}.`);
+    res.status(status).json({
+      error: 'Failed to submit job',
+      reason,
+      message: `${problem} Send JSON { "workDir": "...", "jobName": "..." (optional) } with Content-Type: application/json (with core's callModule: opts.body). Received ${received}. Nothing was submitted.`
+    });
+  }
+
+  function checkSubmitBody(req, res, next) {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length === 0) {
+      return refuseSubmit(req, res, 'no_body', 'The request has no JSON body.');
+    }
+    if (typeof body.workDir !== 'string' || !body.workDir.trim()) {
+      return refuseSubmit(req, res, 'bad_work_dir', 'workDir is required: the path of an already-prepared job directory containing submit.sh.');
+    }
+    // checked before sbatch: a bad value must not break the record afterwards
+    if (body.jobName !== undefined && body.jobName !== null && typeof body.jobName !== 'string') {
+      return refuseSubmit(req, res, 'bad_job_name', 'jobName must be text when given.');
+    }
+    next();
+  }
+
   // POST /api/slurm/external/jobs - submit a job on the calling user's
   // behalf. Body: { workDir, jobName? }. workDir is an already-prepared
   // directory - containing a submit.sh script (backend/services/
@@ -118,7 +154,7 @@ module.exports = function buildRouter(coreApi) {
   // reads that directory itself; it only ever passes it straight through
   // to `sbatch --chdir`. Provisioning it (and writing the script/input
   // files there) is entirely the caller's/core's responsibility.
-  router.post('/jobs', coreApi.authenticateToken, slurmAccessForSubmit, async (req, res) => {
+  router.post('/jobs', coreApi.authenticateToken, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
     const { workDir, jobName } = req.body;
     try {
       const result = await slurmJobs.submitJob({ workDir, jobName });
