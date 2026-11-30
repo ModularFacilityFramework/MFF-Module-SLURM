@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from '../styles/Slurm.module.css';
+import { formatTime, formatDayName } from './dates';
 
 // Small dependency-free SVG line chart for the job queue history
 // (slurm_job_queue_snapshot, one row per poll - see backend/services/slurmPoller.js).
@@ -31,16 +32,6 @@ function buildPath(values, maxValue) {
       return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
-}
-
-function formatTime(isoString) {
-  const d = new Date(isoString);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatDate(isoString) {
-  const d = new Date(isoString);
-  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 function xForIndex(index, length) {
@@ -76,7 +67,7 @@ function HistoryChart({ queueHistory }) {
     const prevDate = new Date(queueHistory[i - 1].captured_at).toDateString();
     const currDate = new Date(queueHistory[i].captured_at).toDateString();
     if (prevDate !== currDate) {
-      dateTicks.push({ x: xForIndex(i, queueHistory.length), label: formatDate(queueHistory[i].captured_at) });
+      dateTicks.push({ x: xForIndex(i, queueHistory.length), label: formatDayName(queueHistory[i].captured_at) });
     }
   }
 

@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { usePageState } from './usePageState';
 import { useTable, Th } from './sortableTable';
 import styles from '../styles/Slurm.module.css';
+import { dayFirstText } from './dates';
 
 function PageAccessTab({ coreApi, isAdmin }) {
   const { apiGet, apiPut } = coreApi;
@@ -42,7 +43,7 @@ function PageAccessTab({ coreApi, isAdmin }) {
           setAccess(res.data.access);
         }
       })
-      .catch(err => setError(err.response?.data?.message || err.message))
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setLoading(false));
   }, [apiGet]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -61,7 +62,7 @@ function PageAccessTab({ coreApi, isAdmin }) {
     setError('');
     apiPut('/slurm/page-access', { access })
       .then(() => { setSaved(true); setDraft(null); })
-      .catch(err => setError(err.response?.data?.message || err.message))
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setSaving(false));
   }
 

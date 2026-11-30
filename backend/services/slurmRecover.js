@@ -134,7 +134,7 @@ async function executeRecovery(run, d) {
 
   async function collectSlurmdLogs() {
     if (!ctx.sshOk) return '';
-    const journal = await ssh(node, 'sudo -n journalctl -u slurmd -n 40 --no-pager 2>&1 || journalctl -u slurmd -n 40 --no-pager 2>&1', { timeout: 20000 });
+    const journal = await ssh(node, 'sudo -n journalctl -u slurmd -n 40 --no-pager -o short-iso 2>&1 || sudo -n journalctl -u slurmd -n 40 --no-pager 2>&1 || journalctl -u slurmd -n 40 --no-pager -o short-iso 2>&1', { timeout: 20000 });
     const file = await ssh(node, `tail -n 30 ${config.slurmdLogPath} 2>&1`, { timeout: 20000 });
     // slurmd's debug build logs hundreds of NET/debug lines; the start error is
     // a handful of lines among them, so keep the signal and the last lines.

@@ -6,6 +6,7 @@
 import React, { useCallback, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from './ConfirmChange';
+import { dayFirstText } from '../dates';
 
 export default function useDirectAction(coreApi, onDone) {
   const { apiPost } = coreApi;
@@ -24,7 +25,7 @@ export default function useDirectAction(coreApi, onDone) {
       return true;
     } catch (err) {
       const data = err.response && err.response.data;
-      const detail = data && data.results ? data.results.filter(r => !r.success).map(r => r.detail).join('; ') : '';
+      const detail = data && data.results ? data.results.filter(r => !r.success).map(r => dayFirstText(r.detail)).join('; ') : '';
       setError(`${errorText(err)}${detail && !errorText(err).includes(detail) ? ` - ${detail}` : ''}`);
       if (data && data.results && onDone) onDone();
       return false;
