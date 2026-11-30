@@ -204,9 +204,10 @@ const gpusIn = gres => slurmCli.gpuCountFromGres(String(gres || '').replace(/\([
 // Per partition for any Slurm user; per node for staff only. Partitions can
 // share nodes, so the figures must not be added up across partitions.
 async function getClusterState({ staff }) {
-  const [nodeData, partitionData] = await Promise.all([
+  const [nodeData, partitionData, defaults] = await Promise.all([
     slurmCli.runJson(config.scontrolBin, ['show', 'node', '--json']),
-    slurmCli.runJson(config.scontrolBin, ['show', 'partition', '--json'])
+    slurmCli.runJson(config.scontrolBin, ['show', 'partition', '--json']),
+    slurmCli.getDefaultPartitions()
   ]);
   if (!Array.isArray(nodeData.nodes) || !Array.isArray(partitionData.partitions)) {
     throw new Error('unexpected scontrol --json shape');
@@ -232,6 +233,8 @@ async function getClusterState({ staff }) {
     const configured = stateText(p.partition && p.partition.state);
     return {
       name: p.name,
+      // where a job with no --partition goes; null: it could not be read
+      isDefault: defaults ? defaults.has(p.name) : null,
       state: members.length > 0 && up.length === 0 ? 'DOWN' : configured,
       nodesUp: up.length,
       nodesDown: members.length - up.length,
