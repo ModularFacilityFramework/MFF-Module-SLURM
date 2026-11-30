@@ -10,6 +10,7 @@ import { errorText } from '../admin/ConfirmChange';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
+import { formatDate, formatDateTime, dayFirstText } from '../dates';
 
 const STATUS = {
   mapped: ['Mapped', 'chipGreen'],
@@ -51,13 +52,13 @@ function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
         </td>
         <td><strong>{g.quotaToday}</strong></td>
         <td>{g.account ? (g.accountCurrentGpu === null ? 'unlimited' : g.accountCurrentGpu) : '-'}</td>
-        <td>{g.nextChange ? `${g.nextChange.quota} from ${g.nextChange.date}` : '-'}</td>
+        <td>{g.nextChange ? `${g.nextChange.quota} from ${formatDate(g.nextChange.date)}` : '-'}</td>
         <td><span className={`${styles.chip} ${styles[chip]}`}>{label}</span>{g.account && g.status !== 'ignored' && g.inSync === false ? ' will change' : ''}</td>
       </tr>
       {open && (
         <tr>
           <td colSpan={6}>
-            {g.problems.map(p => <div key={`p${p.id}`} className={styles.errorBanner}>Line #{p.id}: {p.reason}</div>)}
+            {g.problems.map(p => <div key={`p${p.id}`} className={styles.errorBanner}>Line #{p.id}: {dayFirstText(p.reason)}</div>)}
             {g.lines.length === 0 ? <span className={styles.mutedText}>No allocation lines.</span> : (
               <table className={styles.table}>
                 <thead><tr>
@@ -71,7 +72,7 @@ function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
                 <tbody>
                   {lineTable.rows.map(l => (
                     <tr key={l.id}>
-                      <td>#{l.id}</td><td>{l.gpus}</td><td>{l.startDate}</td><td>{l.endDate || 'open'}</td>
+                      <td>#{l.id}</td><td>{l.gpus}</td><td>{formatDate(l.startDate)}</td><td>{l.endDate ? formatDate(l.endDate) : 'open'}</td>
                       <td>{LINE_STATE[l.state]}</td><td>{l.label}{l.datesAssumed ? ' (dates assumed - correct in finance)' : ''}</td>
                     </tr>
                   ))}
@@ -149,7 +150,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
     <div>
       {error && <p className={styles.errorBanner}>{error}</p>}
       {data.financeError && (
-        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {data.financeError}. Nothing in Slurm is changed while this lasts.</p>
+        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {dayFirstText(data.financeError)}. Nothing in Slurm is changed while this lasts.</p>
       )}
       {unmapped.length > 0 && (
         <p className={styles.warningBanner}>
@@ -162,7 +163,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>GPU allocations - today is {data.date}</h4>
+          <h4>GPU allocations - today is {formatDate(data.date)}</h4>
           <div>
             <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>
             <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>
@@ -185,18 +186,18 @@ function AllocationsTab({ coreApi, isAdmin }) {
           <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>
           <span className={styles.mutedText}>
             {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
-            {last ? ` Last run: ${String(last.createdAt).replace('T', ' ').slice(0, 16)} (${last.triggerType}, ${last.status}) - ${last.summary}` : ' It has not run yet.'}
+            {last ? ` Last run: ${formatDateTime(last.createdAt)} (${last.triggerType}, ${last.status}) - ${dayFirstText(last.summary)}` : ' It has not run yet.'}
           </span>
         </div>
 
         {result && (
           <div className={`${styles.panel} ${result.status === 'error' || result.status === 'refused' ? styles.errorBanner : ''}`}>
-            <strong>{result.dryRun ? 'Preview' : 'Result'}: {result.message}</strong>
+            <strong>{result.dryRun ? 'Preview' : 'Result'}: {dayFirstText(result.message)}</strong>
             {result.changed.map(c => (
               <div key={c.account}>{c.account}: {c.from === null ? 'unlimited' : c.from} -&gt; {c.to} GPUs</div>
             ))}
-            {result.skipped.map(s => <div key={`s${s.target}`} className={styles.mutedText}>Skipped {s.target}: {s.reason}</div>)}
-            {result.errors.map(e => <div key={`e${e.account}`} className={styles.errorBanner}>{e.account} FAILED: {e.detail}</div>)}
+            {result.skipped.map(s => <div key={`s${s.target}`} className={styles.mutedText}>Skipped {s.target}: {dayFirstText(s.reason)}</div>)}
+            {result.errors.map(e => <div key={`e${e.account}`} className={styles.errorBanner}>{e.account} FAILED: {dayFirstText(e.detail)}</div>)}
             {!result.dryRun && result.changed.length > 0 && <div className={styles.mutedText}>Every change is recorded in the Audit tab.</div>}
           </div>
         )}

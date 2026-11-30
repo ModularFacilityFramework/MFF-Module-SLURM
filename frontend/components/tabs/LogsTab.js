@@ -4,6 +4,7 @@
 // live stat to refresh, just an on-demand download.
 import React, { useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
+import { dayFirstText, fileStamp } from '../dates';
 
 async function extractErrorMessage(err) {
   if (err.response?.data instanceof Blob) {
@@ -35,16 +36,17 @@ function LogsTab({ coreApi, isAdmin }) {
     setError('');
     try {
       const res = await coreApi.apiGet('/slurm/logs/controller', { responseType: 'blob' });
-      const url = URL.createObjectURL(res.data);
+      const text = dayFirstText(await res.data.text());
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `slurmctld-${Date.now()}.log`;
+      link.download = `slurmctld-${fileStamp()}.log`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(await extractErrorMessage(err));
+      setError(dayFirstText(await extractErrorMessage(err)));
     } finally {
       setBusy(false);
     }

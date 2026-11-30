@@ -64,9 +64,9 @@ function parseLines(data) {
     const why = [];
     const gpus = raw ? raw.gpus : undefined;
     if (typeof gpus !== 'number' || !Number.isInteger(gpus) || gpus < 1 || gpus > MAX_GPUS) why.push(`gpus must be a whole number from 1 to ${MAX_GPUS}`);
-    if (!raw || !validDate(raw.startDate)) why.push('startDate is not a YYYY-MM-DD date');
+    if (!raw || !validDate(raw.startDate)) why.push('startDate is missing or not a real date');
     const endOk = raw && (raw.endDate === null || raw.endDate === undefined || validDate(raw.endDate));
-    if (!endOk) why.push('endDate is not a YYYY-MM-DD date or null');
+    if (!endOk) why.push('endDate is not a real date or empty');
     if (!why.length && raw.endDate && raw.endDate < raw.startDate) why.push('endDate is before startDate');
     const groupId = raw && Number.isInteger(raw.groupId) && raw.groupId > 0 ? raw.groupId : null;
     const line = {

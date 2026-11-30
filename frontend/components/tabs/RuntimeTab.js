@@ -7,6 +7,7 @@ import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
 import useChangeFlow from '../admin/useChangeFlow';
 import { errorText } from '../admin/ConfirmChange';
+import { dayFirstText } from '../dates';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { slurmMinutes } from '../tableValues';
@@ -156,7 +157,7 @@ function RuntimeTab({ coreApi, isAdmin }) {
                   <tr key={n.name}>
                     <td>{n.name}</td>
                     <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span></td>
-                    <td>{n.reason || ''}</td><td>{n.partitions.join(', ')}</td>
+                    <td>{dayFirstText(n.reason || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
                       {bad
                         ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/nodes/resume', { node: n.name }, 'Resume node')}>Resume</button>

@@ -10,6 +10,12 @@ const slurmRecover = require('../services/slurmRecover');
 const requireServerInfoAccess = require('../services/slurmServerInfo');
 const { logAdmin } = require('../services/slurmAudit');
 
+// Download names carry the date day month year: 30-11-2026_14-05
+function fileStamp(d = new Date()) {
+  const two = n => String(n).padStart(2, '0');
+  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()}_${two(d.getHours())}-${two(d.getMinutes())}`;
+}
+
 // Whitelisted, never interpolated from anything other than this table, so
 // there's no SQL-injection surface even though granularity comes from a
 // query param.
@@ -150,7 +156,7 @@ module.exports = function buildRouter(coreApi) {
     try {
       const log = await slurmLogs.fetchControllerLog();
       res.setHeader('Content-Type', 'text/plain');
-      res.setHeader('Content-Disposition', `attachment; filename="slurmctld-${Date.now()}.log"`);
+      res.setHeader('Content-Disposition', `attachment; filename="slurmctld-${fileStamp()}.log"`);
       res.send(log);
     } catch (err) {
       res.status(502).json({ error: 'Failed to fetch controller log', message: err.message });

@@ -8,11 +8,13 @@ import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
+import { formatDate, formatMonth, dayFirstText } from '../dates';
 
 const GRANULARITIES = ['day', 'month', 'year'];
 
 function formatPeriod(period, granularity) {
-  if (granularity === 'day') return new Date(period).toLocaleDateString();
+  if (granularity === 'day') return formatDate(period);
+  if (granularity === 'month') return formatMonth(period);
   return String(period);
 }
 
@@ -69,7 +71,7 @@ function StatsTab({ coreApi }) {
     setLoading(true);
     coreApi.apiGet(`/slurm/stats/usage?granularity=${granularity}`)
       .then(res => { setRows(res.data.rows); setError(''); })
-      .catch(err => setError(err.response?.data?.message || err.message))
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setLoading(false));
   }, [coreApi, granularity]);
 

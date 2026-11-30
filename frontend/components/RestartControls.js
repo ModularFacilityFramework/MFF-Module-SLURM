@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { usePageState } from './usePageState';
+import { dayFirstText } from './dates';
 import styles from '../styles/Slurm.module.css';
 
 // Admin-only, destructive controls - rendering this component at all is
@@ -13,7 +14,7 @@ function ResultList({ results }) {
     <div>
       {list.map((r, i) => (
         <div key={i} className={`${styles.resultLine} ${r.success ? styles.resultOk : styles.resultFail}`}>
-          {r.host || r.target || 'result'}: {r.success ? 'OK' : 'FAILED'} {r.detail ? `- ${r.detail}` : ''}
+          {r.host || r.target || 'result'}: {r.success ? 'OK' : 'FAILED'} {r.detail ? `- ${dayFirstText(r.detail)}` : ''}
         </div>
       ))}
     </div>
@@ -39,7 +40,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
       setLastResult(res.data);
       onDone && onDone();
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setError(dayFirstText(err.response?.data?.message || err.message));
     } finally {
       setBusy(null);
     }

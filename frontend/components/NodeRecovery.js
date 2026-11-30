@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isProblemState } from './NodeTable';
 import { usePageState } from './usePageState';
+import { dayFirstText } from './dates';
 import styles from '../styles/Slurm.module.css';
 
 // Node recovery for one down / drained / unknown / not-responding node.
@@ -71,7 +72,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
         if (res.data.status === 'done') onChanged && onChanged();
       } catch (err) {
         if (!mounted.current) return;
-        setError(err.response?.data?.message || err.message);
+        setError(dayFirstText(err.response?.data?.message || err.message));
         setRun(r => (r ? { ...r, status: 'done', recovered: false } : r));
       }
     }, POLL_MS);
@@ -88,7 +89,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       setSavedRunId(res.data.runId);
       setTriedRecover(true);
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setError(dayFirstText(err.response?.data?.message || err.message));
     } finally {
       setStarting(false);
     }
@@ -103,7 +104,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       setRestartResult(res.data);
       onChanged && onChanged();
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setError(dayFirstText(err.response?.data?.message || err.message));
     } finally {
       setRestartBusy(false);
     }
@@ -142,7 +143,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       {run && run.setup && (
         <div className={styles.recoverSetup}>
           <strong>Setup needed before this can fully work:</strong>
-          {`\n${run.setup.message}`}
+          {`\n${dayFirstText(run.setup.message)}`}
         </div>
       )}
       {run && (
@@ -152,7 +153,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
             return (
               <li key={step.id} className={styles.recoverStep}>
                 <span className={`${styles.recoverStepTitle} ${cls}`}>[{label}]</span> {step.title}
-                {step.detail && <div className={styles.recoverStepDetail}>{step.detail}</div>}
+                {step.detail && <div className={styles.recoverStepDetail}>{dayFirstText(step.detail)}</div>}
               </li>
             );
           })}
@@ -167,7 +168,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       {run && run.status === 'done' && !run.recovered && (
         <div className={styles.recoverReason}>
           Not recovered ({run.before.state} → {run.after ? run.after.state : '?'}).
-          {run.failureReason ? `\nReason: ${run.failureReason}` : ''}
+          {run.failureReason ? `\nReason: ${dayFirstText(run.failureReason)}` : ''}
         </div>
       )}
       {run && run.proposal && !run.proposal.applied && run.proposal.content && (
@@ -179,21 +180,21 @@ function NodeRecovery({ coreApi, node, onChanged }) {
               {`Also change slurm.conf on the controller (Config tab) - the GPU count changed:\n${run.proposal.slurmConf.newLine ? `${run.proposal.slurmConf.oldLine}\n  ->\n${run.proposal.slurmConf.newLine}` : `${run.proposal.slurmConf.note}: Gres=${run.proposal.slurmConf.newGres}`}`}
             </div>
           )}
-          {run.proposal.notes && run.proposal.notes.length > 0 && <div className={styles.recoverStepDetail}>{run.proposal.notes.join('\n')}</div>}
+          {run.proposal.notes && run.proposal.notes.length > 0 && <div className={styles.recoverStepDetail}>{dayFirstText(run.proposal.notes.join('\n'))}</div>}
           {run.proposal.alternative && <div className={styles.recoverStepDetail}>{run.proposal.alternative}</div>}
         </details>
       )}
       {run && run.logs && (run.logs.slurmd || run.logs.controller) && (
         <details>
           <summary>Logs</summary>
-          {run.logs.slurmd && <pre className={styles.recoverLog}>{run.logs.slurmd}</pre>}
-          {run.logs.controller && <pre className={styles.recoverLog}>{run.logs.controller}</pre>}
+          {run.logs.slurmd && <pre className={styles.recoverLog}>{dayFirstText(run.logs.slurmd)}</pre>}
+          {run.logs.controller && <pre className={styles.recoverLog}>{dayFirstText(run.logs.controller)}</pre>}
         </details>
       )}
 
       {restartResult && (
         <div className={`${styles.resultLine} ${restartResult.success ? styles.resultOk : styles.resultFail}`}>
-          {restartResult.success ? 'Restart command OK' : `Restart failed: ${restartResult.detail}`}
+          {restartResult.success ? 'Restart command OK' : `Restart failed: ${dayFirstText(restartResult.detail)}`}
         </div>
       )}
       {error && <div className={styles.errorBanner}>{error}</div>}

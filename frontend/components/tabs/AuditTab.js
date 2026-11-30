@@ -5,6 +5,7 @@ import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { errorText } from '../admin/ConfirmChange';
 import { useTable, Th } from '../sortableTable';
+import { formatDateTime, dayFirstText } from '../dates';
 
 function AuditTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
@@ -57,7 +58,7 @@ function AuditTab({ coreApi, isAdmin }) {
             {table.rows.map(r => (
               <React.Fragment key={r.id}>
                 <tr>
-                  <td>{new Date(r.createdAt).toLocaleString()}</td>
+                  <td>{formatDateTime(r.createdAt)}</td>
                   <td>{r.usernameLabel || r.username}</td>
                   <td>{r.category} / {r.action}</td>
                   <td>{r.target}</td>
@@ -68,11 +69,11 @@ function AuditTab({ coreApi, isAdmin }) {
                   <tr>
                     <td colSpan={6}>
                       <p className={styles.metaText}>Commands</p>
-                      <div className={styles.codeBlock}>{(Array.isArray(r.commands) ? r.commands : [String(r.commands)]).join('\n')}</div>
+                      <div className={styles.codeBlock}>{dayFirstText((Array.isArray(r.commands) ? r.commands : [String(r.commands)]).join('\n'))}</div>
                       <p className={styles.metaText}>State before / changes</p>
-                      <div className={styles.codeBlock}>{JSON.stringify(r.beforeState, null, 2)}</div>
+                      <div className={styles.codeBlock}>{dayFirstText(JSON.stringify(r.beforeState, null, 2))}</div>
                       <p className={styles.metaText}>Result</p>
-                      <div className={styles.codeBlock}>{r.detail}</div>
+                      <div className={styles.codeBlock}>{dayFirstText(r.detail)}</div>
                     </td>
                   </tr>
                 )}

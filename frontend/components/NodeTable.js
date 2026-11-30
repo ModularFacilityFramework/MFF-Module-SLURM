@@ -1,6 +1,7 @@
 import React from 'react';
 import NodeRecovery from './NodeRecovery';
 import { useTable, Th } from './sortableTable';
+import { dayFirstText } from './dates';
 import styles from '../styles/Slurm.module.css';
 
 // Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING
@@ -56,7 +57,7 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
               <td>{n.cpusAlloc} / {n.cpusTotal}</td>
               <td>{n.gpusAlloc} / {n.gpusTotal}</td>
               <td>{n.memAllocMb} / {n.memTotalMb}</td>
-              <td>{n.stateReason || ''}</td>
+              <td>{dayFirstText(n.stateReason || '')}</td>
               {isAdmin && (
                 <td>
                   {isProblemState(n.state) && (

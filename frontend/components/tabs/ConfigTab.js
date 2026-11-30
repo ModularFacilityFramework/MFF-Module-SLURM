@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/ConfirmChange';
+import { formatDateTime, dayFirstText } from '../dates';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 
@@ -34,7 +35,7 @@ function StepList({ steps }) {
     <div className={styles.codeBlock}>
       {steps.map((s, i) => (
         <div key={i} className={s.ok ? styles.stepOk : styles.stepFail}>
-          {s.ok ? 'ok    ' : 'FAILED'} {s.step}{s.detail ? ` - ${s.detail}` : ''}
+          {s.ok ? 'ok    ' : 'FAILED'} {s.step}{s.detail ? ` - ${dayFirstText(s.detail)}` : ''}
         </div>
       ))}
     </div>
@@ -156,7 +157,7 @@ function ConfigTab({ coreApi, isAdmin }) {
       {error && <p className={styles.errorBanner}>{error}</p>}
       {needsAttention && (
         <p className={styles.errorBanner}>
-          The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {latest.detail}
+          The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {dayFirstText(latest.detail)}
         </p>
       )}
 
@@ -200,8 +201,8 @@ function ConfigTab({ coreApi, isAdmin }) {
         <div className={styles.modalOverlay} role="dialog" aria-modal="true">
           <div className={styles.modal}>
             <h4>Config change #{detail.id} - {detail.fileName}</h4>
-            <p>{detail.usernameLabel || detail.username} - {new Date(detail.createdAt).toLocaleString()} - <strong>{detail.status}</strong> ({detail.action})</p>
-            <p>{detail.detail}</p>
+            <p>{detail.usernameLabel || detail.username} - {formatDateTime(detail.createdAt)} - <strong>{detail.status}</strong> ({detail.action})</p>
+            <p>{dayFirstText(detail.detail)}</p>
             <p className={styles.metaText}>Diff</p>
             <div className={styles.codeBlock}>{detail.diffText}</div>
             <p className={styles.metaText}>Steps</p>
@@ -278,7 +279,7 @@ function ConfigTab({ coreApi, isAdmin }) {
       {outcome && (
         <div className={styles.section}>
           <h4>Result</h4>
-          <p className={outcome.status === 'applied' ? styles.resultOk : styles.resultFail}>{outcome.detail}</p>
+          <p className={outcome.status === 'applied' ? styles.resultOk : styles.resultFail}>{dayFirstText(outcome.detail)}</p>
           {outcome.skippedHosts && outcome.skippedHosts.length > 0 && (
             <p className={styles.warningBanner}>Skipped (down, unreachable): {outcome.skippedHosts.map(s => s.host).join(', ')} - they keep the old file until fixed by hand.</p>
           )}
@@ -302,7 +303,7 @@ function ConfigTab({ coreApi, isAdmin }) {
             <tbody>
               {historyTable.rows.map(h => (
                 <tr key={h.id}>
-                  <td>{h.id}</td><td>{new Date(h.createdAt).toLocaleString()}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
+                  <td>{h.id}</td><td>{formatDateTime(h.createdAt)}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
                   <td><span className={`${styles.chip} ${styles[STATUS_CHIP[h.status]] || styles.chipGray}`}>{h.status}</span></td>
                   <td><button className={`${styles.btn} ${styles.btnGray}`} onClick={() => openDetail(h.id)}>Details</button></td>
                 </tr>

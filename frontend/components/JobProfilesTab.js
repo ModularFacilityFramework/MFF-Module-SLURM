@@ -9,6 +9,7 @@ import { usePageState } from './usePageState';
 import { useTable, Th } from './sortableTable';
 import { slurmMinutes, memoryMb, numberOrEmpty } from './tableValues';
 import styles from '../styles/Slurm.module.css';
+import { dayFirstText } from './dates';
 
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
 const EMPTY_PROFILE = { gpuCount: '', partition: '', gres: '', cpusPerTask: '', mem: '', time: '' };
@@ -44,7 +45,7 @@ function JobProfilesTab({ coreApi, isAdmin }) {
         setProfiles(profilesRes.data);
         setError('');
       })
-      .catch(err => setError(err.response?.data?.message || err.message))
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setLoading(false));
   }
 
@@ -54,13 +55,13 @@ function JobProfilesTab({ coreApi, isAdmin }) {
     if (!newGpuModel.model || newGpuModel.memoryGb === '') return;
     apiPost('/slurm/gpu-models', { model: newGpuModel.model, memoryGb: Number(newGpuModel.memoryGb) })
       .then(() => { setNewGpuModel(EMPTY_GPU_MODEL); refresh(); })
-      .catch(err => setError(err.response?.data?.message || err.message));
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)));
   }
 
   function deleteGpuModel(model) {
     apiDelete(`/slurm/gpu-models/${encodeURIComponent(model)}`)
       .then(refresh)
-      .catch(err => setError(err.response?.data?.message || err.message));
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)));
   }
 
   function addProfile() {
@@ -70,13 +71,13 @@ function JobProfilesTab({ coreApi, isAdmin }) {
       gpuCount: Number(gpuCount), partition, gres, cpusPerTask: Number(cpusPerTask), mem, time
     })
       .then(() => { setNewProfile(EMPTY_PROFILE); refresh(); })
-      .catch(err => setError(err.response?.data?.message || err.message));
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)));
   }
 
   function deleteProfile(gpuCount) {
     apiDelete(`/slurm/resource-profiles/${gpuCount}`)
       .then(refresh)
-      .catch(err => setError(err.response?.data?.message || err.message));
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)));
   }
 
   if (loading) return <p className={styles.loading}>Loading...</p>;

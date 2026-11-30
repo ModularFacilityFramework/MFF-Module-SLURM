@@ -29,6 +29,7 @@ import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
 import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
+import { dayFirstText } from './dates';
 
 const TABS = [
   { key: 'monitor', label: 'Monitor' },
@@ -75,7 +76,7 @@ function SlurmPage({ coreApi }) {
         setPageAccess(pageAccessRes.data.access);
         setError('');
       })
-      .catch(err => setError(err.response?.data?.message || err.message))
+      .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setLoading(false));
   }, [apiGet]);
 

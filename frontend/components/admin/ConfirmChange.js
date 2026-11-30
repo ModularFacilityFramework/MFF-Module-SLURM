@@ -6,10 +6,11 @@
 import React from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { useTable, Th } from '../sortableTable';
+import { dayFirstText } from '../dates';
 
 export function errorText(err) {
   const data = err && err.response && err.response.data;
-  return (data && (data.message || data.error)) || (err && err.message) || 'Unknown error';
+  return dayFirstText((data && (data.message || data.error)) || (err && err.message) || 'Unknown error');
 }
 
 function ConfirmChange({ coreApi, title, plan, busy, results, error, onConfirm, onClose }) {
@@ -24,7 +25,7 @@ function ConfirmChange({ coreApi, title, plan, busy, results, error, onConfirm, 
     <div className={styles.modalOverlay} role="dialog" aria-modal="true">
       <div className={styles.modal}>
         <h4>{title || 'Confirm change'}</h4>
-        <p><strong>{plan.summary}</strong></p>
+        <p><strong>{dayFirstText(plan.summary)}</strong></p>
 
         {plan.warnings && plan.warnings.map(w => <p key={w} className={styles.warningBanner}>{w}</p>)}
 
@@ -52,7 +53,7 @@ function ConfirmChange({ coreApi, title, plan, busy, results, error, onConfirm, 
           <div>
             {results.map((r, i) => (
               <p key={i} className={r.success ? styles.resultOk : styles.resultFail}>
-                {r.success ? 'OK' : 'FAILED'}: {r.detail || r.command}
+                {r.success ? 'OK' : 'FAILED'}: {dayFirstText(r.detail || r.command)}
               </p>
             ))}
             <p className={allOk ? styles.resultOk : styles.resultFail}>{allOk ? 'Done. Recorded in the Audit tab.' : 'The change did not complete - see above.'}</p>
