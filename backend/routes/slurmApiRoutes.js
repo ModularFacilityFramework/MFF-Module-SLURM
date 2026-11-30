@@ -8,6 +8,7 @@
 const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
+const submitted = require('../services/slurmSubmitted');
 const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
 
@@ -156,23 +157,23 @@ module.exports = function buildRouter(coreApi) {
   // files there) is entirely the caller's/core's responsibility.
   router.post('/jobs', coreApi.authenticateToken, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
     const { workDir, jobName } = req.body;
+    let result;
     try {
-      const result = await slurmJobs.submitJob({ workDir, jobName });
-      const conn = await coreApi.pool.getConnection();
-      try {
-        await conn.query(
-          `INSERT INTO slurm_submitted_job
-           (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir)
-           VALUES (?, ?, ?, ?, ?)`,
-          [result.jobId, req.user.id, req.user.username, result.jobName, workDir]
-        );
-      } finally {
-        conn.release();
-      }
-      res.json({ jobId: result.jobId });
+      result = await slurmJobs.submitJob({ workDir, jobName });
     } catch (err) {
-      res.status(400).json({ error: 'Failed to submit job', message: err.message });
+      return res.status(400).json({ error: 'Failed to submit job', message: err.message });
     }
+    // From here the job is queued: whatever happens to the record, the answer
+    // is its id, never an error that would make the caller submit it again.
+    const recorded = await submitted.record(coreApi.pool, {
+      jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir
+    });
+    if (recorded) return res.json({ jobId: result.jobId });
+    res.json({
+      jobId: result.jobId,
+      recorded: false,
+      warning: `Job ${result.jobId} is queued - do not submit it again. The Slurm module could not save its record yet and keeps trying.`
+    });
   });
 
   // Shared ownership check for every /jobs/:jobId* route below - a job's
@@ -181,12 +182,24 @@ module.exports = function buildRouter(coreApi) {
   // this one asks "is this your job"). Throws an Error carrying
   // statusCode/publicError for the route handler to turn into a response,
   // rather than duplicating the same 404/403 shape three times.
-  async function loadOwnedJob(conn, jobId, req) {
-    const rows = await conn.query(
-      'SELECT submitted_by_user_id AS submittedByUserId FROM slurm_submitted_job WHERE job_id = ?',
-      [jobId]
-    );
-    const submittedJob = rows[0];
+  async function recordedJob(jobId) {
+    // a record still waiting to be written comes first, and needs no database
+    const waiting = submitted.unrecordedOwner(jobId);
+    if (waiting !== undefined) return { submittedByUserId: waiting };
+    const conn = await coreApi.pool.getConnection();
+    try {
+      const rows = await conn.query(
+        'SELECT submitted_by_user_id AS submittedByUserId FROM slurm_submitted_job WHERE job_id = ?',
+        [jobId]
+      );
+      return rows[0];
+    } finally {
+      conn.release();
+    }
+  }
+
+  async function loadOwnedJob(jobId, req) {
+    const submittedJob = await recordedJob(jobId);
     if (!submittedJob) {
       const err = new Error(`No job submitted through this API with id ${jobId}`);
       err.statusCode = 404;
@@ -217,15 +230,12 @@ module.exports = function buildRouter(coreApi) {
   router.get('/jobs/:jobId', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
-    const conn = await coreApi.pool.getConnection();
     try {
-      await loadOwnedJob(conn, jobId, req);
+      await loadOwnedJob(jobId, req);
       res.json(await slurmJobs.getJobStatus(jobId));
     } catch (err) {
       if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
       res.status(502).json({ error: 'Failed to fetch job status', message: err.message });
-    } finally {
-      conn.release();
     }
   });
 
@@ -236,9 +246,8 @@ module.exports = function buildRouter(coreApi) {
   router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, slurmAccess, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
-    const conn = await coreApi.pool.getConnection();
     try {
-      await loadOwnedJob(conn, jobId, req);
+      await loadOwnedJob(jobId, req);
       const result = await slurmJobs.cancelJob(jobId);
       if (result.alreadyFinished) {
         return res.status(409).json({ error: 'Job already finished', state: result.state });
@@ -247,8 +256,6 @@ module.exports = function buildRouter(coreApi) {
     } catch (err) {
       if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
       res.status(502).json({ error: 'Failed to cancel job', message: err.message });
-    } finally {
-      conn.release();
     }
   });
 

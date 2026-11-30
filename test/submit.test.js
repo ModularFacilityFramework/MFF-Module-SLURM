@@ -116,3 +116,130 @@ test('every other route that reads a body also answers an unparsed request witho
     assert.ok(!/destructure|Cannot read properties/i.test(res.text), `${url}: ${res.text}`);
   }
 });
+
+// ---- sbatch worked, the record did not -----------------------------------
+
+const submitted = require('../backend/services/slurmSubmitted');
+const BODY = JSON.stringify({ workDir: '/work/job1', jobName: 'doppio' });
+
+// Breaks the module's database for the INSERT only, until repaired.
+function breakInserts(how) {
+  const real = pool.getConnection.bind(pool);
+  const state = { broken: true, attempts: 0 };
+  pool.getConnection = async () => {
+    if (state.broken && how === 'no connection') { state.attempts++; throw new Error('pool timeout'); }
+    const conn = await real();
+    const query = conn.query.bind(conn);
+    conn.query = async (sql, params) => {
+      if (state.broken && /^\s*INSERT INTO slurm_submitted_job/.test(sql)) {
+        state.attempts++;
+        if (how === 'hangs') await new Promise(resolve => { state.unhang = resolve; });
+        else throw new Error('Duplicate entry or table is read only');
+      }
+      return query(sql, params);
+    };
+    return conn;
+  };
+  return state;
+}
+
+function fakeAccounting() {
+  const sacct = path.join(stubs.dir, 'sacct');
+  fs.writeFileSync(sacct, '#!/bin/sh\necho \'{"jobs":[{"job_id":4242,"state":{"current":["RUNNING"],"reason":"None"}}]}\'\n', { mode: 0o755 });
+  const scancel = path.join(stubs.dir, 'scancel');
+  fs.writeFileSync(scancel, `#!/bin/sh\necho "$*" >> "${path.join(stubs.dir, 'scancel.log')}"\n`, { mode: 0o755 });
+  Object.assign(config, { sacctBin: sacct, scancelBin: scancel });
+}
+const until = async check => {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise(r => setTimeout(r, 10));
+  assert.ok(check(), 'timed out');
+};
+
+test.describe('the record cannot be written after sbatch queued the job', () => {
+  const saved = { ...submitted.timing };
+  test.beforeEach(() => { submitted.forget(); Object.assign(submitted.timing, { waitMs: 200, retryMs: 60000 }); });
+  test.afterEach(() => { submitted.forget(); Object.assign(submitted.timing, saved); });
+
+  async function answeredWithId(how) {
+    await start();
+    const db = breakInserts(how);
+    const res = await submit(BODY, JSON_TYPE);
+    assert.strictEqual(res.status, 200, res.text);
+    assert.strictEqual(res.body.jobId, 4242);
+    assert.strictEqual(res.body.recorded, false);
+    assert.match(res.body.warning, /Job 4242 is queued - do not submit it again/);
+    assert.strictEqual(sbatchRuns().length, 1);
+    assert.ok(logged.some(l => /WARNING: job 4242 IS QUEUED/.test(l) && l.includes('"workDir":"/work/job1"') && l.includes('"userId":10')), logged.join('\n'));
+    if (db.unhang) {
+      db.broken = false;
+      db.unhang(); // the slow write completes after the answer
+      await until(() => pool.tables.slurm_submitted_job.length === 1);
+      assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
+    }
+  }
+  for (const how of ['insert fails', 'no connection', 'hangs']) {
+    test(`${how}: the answer is the job id, with a warning in it and in the log`, () => answeredWithId(how));
+  }
+
+  test('its submitter can still read and cancel it; another user cannot; it is written once the database is back', async () => {
+    await start();
+    fakeAccounting();
+    const db = breakInserts('insert fails');
+    assert.strictEqual((await submit(BODY, JSON_TYPE)).status, 200);
+    const status = await send('GET', '/external/jobs/4242');
+    assert.strictEqual(status.status, 200, status.text);
+    assert.strictEqual(status.body.state, 'RUNNING');
+    assert.strictEqual(submitted.unrecordedOwner(4242), 10);
+    const cancel = await send('POST', '/external/jobs/4242/cancel');
+    assert.strictEqual(cancel.status, 200, cancel.text);
+
+    // the read-only views must not hand it to someone else with the same Slurm name
+    const readonly = require('../backend/services/slurmReadonly');
+    const view = userId => readonly.getJobState('4242', { username: 'alice', userId, staff: false, pool });
+    fs.writeFileSync(config.sacctBin, '#!/bin/sh\necho \'{"jobs":[{"job_id":4242,"user":"alice","state":{"current":["RUNNING"]},"time":{}}]}\'\n', { mode: 0o755 });
+    assert.strictEqual((await view(99)), null, 'another user');
+    assert.strictEqual((await view(10)).jobId, 4242, 'the submitter');
+
+    db.broken = false;
+    await send('GET', '/external/jobs/4242'); // asking tries the write again
+    await until(() => pool.tables.slurm_submitted_job.length === 1);
+    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'doppio', workDir: '/work/job1' });
+    assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
+    assert.strictEqual(sbatchRuns().length, 1);
+  });
+
+  test('it is retried by itself, and the held record needs no database to be checked', async () => {
+    await start();
+    submitted.timing.retryMs = 20;
+    const db = breakInserts('no connection');
+    await submit(BODY, JSON_TYPE);
+    await until(() => db.attempts >= 3);
+    db.broken = false;
+    await until(() => pool.tables.slurm_submitted_job.length === 1);
+    await new Promise(r => setTimeout(r, 80));
+    assert.strictEqual(pool.tables.slurm_submitted_job.length, 1, 'written once');
+  });
+
+  test('another user is refused the held job', async () => {
+    await start();
+    fakeAccounting();
+    breakInserts('insert fails');
+    // held for somebody else
+    await submitted.record(pool, { jobId: 5000, userId: 77, username: 'other', jobName: null, workDir: '/w' });
+    for (const [method, url] of [['GET', '/external/jobs/5000'], ['POST', '/external/jobs/5000/cancel']]) {
+      const res = await send(method, url);
+      assert.strictEqual(res.status, 403, res.text);
+      assert.strictEqual(res.body.error, 'Not your job');
+    }
+    assert.ok(!fs.existsSync(path.join(stubs.dir, 'scancel.log')));
+  });
+});
+
+test('sbatch itself failing is still a 400, and nothing is recorded', async () => {
+  await start();
+  fs.writeFileSync(config.sbatchBin, '#!/bin/sh\necho "sbatch: error: invalid partition" >&2\nexit 1\n', { mode: 0o755 });
+  const res = await submit(BODY, JSON_TYPE);
+  assert.strictEqual(res.status, 400, res.text);
+  assert.match(res.body.message, /invalid partition/);
+  assert.strictEqual(pool.tables.slurm_submitted_job.length, 0);
+});
