@@ -20,7 +20,8 @@ function startServer() {
   pool = fakePool();
   const coreApi = {
     pool,
-    authenticateToken: (req, res, next) => { req.user = current; next(); },
+    // job submissions are only taken from named modules, through core
+    authenticateToken: (req, res, next) => { req.user = current; if (req.path === '/jobs' && req.method === 'POST') req.delegatedFrom = 'abcfold'; next(); },
     checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' })),
     listUsers: async () => [
       { id: 1, username: 'alice', email: 'a@x', first_name: 'Alice', last_name: 'A', status: 'active', roles: [] },

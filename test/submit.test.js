@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
@@ -11,14 +12,16 @@ const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const { setupStubs, fakePool } = require('./support');
 
-let stubs; let server; let base; let pool; let ran; let logged;
+let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
+const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'doppio' });
 
 async function start({ appParser = false } = {}) {
   pool = fakePool();
   const coreApi = {
     pool,
     authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'doppio'; next(); },
-    checkRole: () => (req, res, next) => next()
+    checkRole: () => (req, res, next) => next(),
+    getUserWorkspacePath: async () => ({ active: true, path: workspace, reason: null })
   };
   const app = express();
   if (appParser) app.use(express.json());
@@ -54,21 +57,30 @@ test.beforeEach(t => {
   logged = [];
   t.mock.method(console, 'error', line => logged.push(String(line)));
   stubs = setupStubs();
+  // a real job folder where doppio puts it (which folders pass: workdir.test.js)
+  workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mff-ws-')));
+  jobDir = path.join(workspace, 'doppio-sessions', '1');
+  fs.mkdirSync(jobDir, { recursive: true });
+  fs.writeFileSync(path.join(jobDir, 'submit.sh'), '#!/bin/sh\n');
   ran = path.join(stubs.dir, 'sbatch.log');
   const sbatch = path.join(stubs.dir, 'sbatch');
   fs.writeFileSync(sbatch, `#!/bin/sh\necho "$*" >> "${ran}"\necho "Submitted batch job 4242"\n`, { mode: 0o755 });
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, sbatchBin: sbatch });
   acc.invalidateCache();
 });
-test.afterEach(async () => { await new Promise(r => server.close(r)); stubs.cleanup(); });
+test.afterEach(async () => {
+  await new Promise(r => server.close(r));
+  stubs.cleanup();
+  fs.rmSync(workspace, { recursive: true, force: true });
+});
 
 async function goodSubmit(appParser) {
   await start({ appParser });
-  const res = await submit(JSON.stringify({ workDir: '/work/job1', jobName: 'doppio' }), JSON_TYPE);
+  const res = await submit(BODY_FOR(), JSON_TYPE);
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { jobId: 4242 });
   assert.strictEqual(sbatchRuns().length, 1);
-  assert.match(sbatchRuns()[0], /--chdir \/work\/job1 /);
+  assert.ok(sbatchRuns()[0].startsWith(`--chdir ${jobDir} `), sbatchRuns()[0]);
   assert.strictEqual(pool.tables.slurm_submitted_job.length, 1);
 }
 test('a JSON job is submitted and recorded with no other body parser', () => goodSubmit(false));
@@ -120,7 +132,6 @@ test('every other route that reads a body also answers an unparsed request witho
 // ---- sbatch worked, the record did not -----------------------------------
 
 const submitted = require('../backend/services/slurmSubmitted');
-const BODY = JSON.stringify({ workDir: '/work/job1', jobName: 'doppio' });
 
 // Breaks the module's database for the INSERT only, until repaired.
 function breakInserts(how) {
@@ -163,13 +174,13 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
   async function answeredWithId(how) {
     await start();
     const db = breakInserts(how);
-    const res = await submit(BODY, JSON_TYPE);
+    const res = await submit(BODY_FOR(), JSON_TYPE);
     assert.strictEqual(res.status, 200, res.text);
     assert.strictEqual(res.body.jobId, 4242);
     assert.strictEqual(res.body.recorded, false);
     assert.match(res.body.warning, /Job 4242 is queued - do not submit it again/);
     assert.strictEqual(sbatchRuns().length, 1);
-    assert.ok(logged.some(l => /WARNING: job 4242 IS QUEUED/.test(l) && l.includes('"workDir":"/work/job1"') && l.includes('"userId":10')), logged.join('\n'));
+    assert.ok(logged.some(l => /WARNING: job 4242 IS QUEUED/.test(l) && l.includes(`"workDir":"${jobDir}"`) && l.includes('"userId":10')), logged.join('\n'));
     if (db.unhang) {
       db.broken = false;
       db.unhang(); // the slow write completes after the answer
@@ -185,7 +196,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     await start();
     fakeAccounting();
     const db = breakInserts('insert fails');
-    assert.strictEqual((await submit(BODY, JSON_TYPE)).status, 200);
+    assert.strictEqual((await submit(BODY_FOR(), JSON_TYPE)).status, 200);
     const status = await send('GET', '/external/jobs/4242');
     assert.strictEqual(status.status, 200, status.text);
     assert.strictEqual(status.body.state, 'RUNNING');
@@ -203,7 +214,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     db.broken = false;
     await send('GET', '/external/jobs/4242'); // asking tries the write again
     await until(() => pool.tables.slurm_submitted_job.length === 1);
-    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'doppio', workDir: '/work/job1' });
+    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'doppio', workDir: jobDir });
     assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
     assert.strictEqual(sbatchRuns().length, 1);
   });
@@ -212,7 +223,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     await start();
     submitted.timing.retryMs = 20;
     const db = breakInserts('no connection');
-    await submit(BODY, JSON_TYPE);
+    await submit(BODY_FOR(), JSON_TYPE);
     await until(() => db.attempts >= 3);
     db.broken = false;
     await until(() => pool.tables.slurm_submitted_job.length === 1);
@@ -238,7 +249,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
 test('sbatch itself failing is still a 400, and nothing is recorded', async () => {
   await start();
   fs.writeFileSync(config.sbatchBin, '#!/bin/sh\necho "sbatch: error: invalid partition" >&2\nexit 1\n', { mode: 0o755 });
-  const res = await submit(BODY, JSON_TYPE);
+  const res = await submit(BODY_FOR(), JSON_TYPE);
   assert.strictEqual(res.status, 400, res.text);
   assert.match(res.body.message, /invalid partition/);
   assert.strictEqual(pool.tables.slurm_submitted_job.length, 0);

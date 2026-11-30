@@ -9,6 +9,7 @@ const express = require('express');
 const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
 const submitted = require('../services/slurmSubmitted');
+const workDirs = require('../services/slurmWorkDir');
 const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
 
@@ -147,19 +148,45 @@ module.exports = function buildRouter(coreApi) {
     next();
   }
 
+  // Refusals about who is calling or which folder (services/slurmWorkDir.js).
+  function refusePolicy(req, res, err) {
+    if (!(err instanceof workDirs.Refused)) {
+      console.error(`[slurm] could not check a job submission: ${err.message}`);
+      return res.status(502).json({ error: 'Failed to submit job', message: 'The job folder could not be checked (see the backend log). Nothing was submitted.' });
+    }
+    console.error(`[slurm] job submission refused (${err.reason}) for '${(req.user && req.user.username) || ''}'${req.delegatedFrom ? ` via ${req.delegatedFrom}` : ''}: ${err.message}${req.body && typeof req.body.workDir === 'string' ? ` workDir: ${JSON.stringify(req.body.workDir.slice(0, 600))}` : ''}`);
+    res.status(err.status).json({ error: 'Failed to submit job', reason: err.reason, message: `${err.message} Nothing was submitted.` });
+  }
+
+  // first of all: only the named modules, through core, may submit
+  const namedCaller = (req, res, next) => {
+    try {
+      req.submitCaller = workDirs.callerOf(req);
+    } catch (err) {
+      return refusePolicy(req, res, err);
+    }
+    next();
+  };
+
   // POST /api/slurm/external/jobs - submit a job on the calling user's
   // behalf. Body: { workDir, jobName? }. workDir is an already-prepared
-  // directory - containing a submit.sh script (backend/services/
-  // slurmJobs.js's SCRIPT_FILENAME) and any input files the job needs -
-  // that the CALLER supplies. This module never creates, writes into, or
-  // reads that directory itself; it only ever passes it straight through
-  // to `sbatch --chdir`. Provisioning it (and writing the script/input
-  // files there) is entirely the caller's/core's responsibility.
-  router.post('/jobs', coreApi.authenticateToken, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
+  // directory, holding a submit.sh script (slurmJobs.js's SCRIPT_FILENAME)
+  // and the job's input files. Only the modules named in slurmWorkDir.js may
+  // call it, each only with a folder inside its own base in the submitting
+  // user's workspace. This module checks the folder and the names of the
+  // script and output files in it; it never creates or writes anything there
+  // and never reads a file's content.
+  router.post('/jobs', coreApi.authenticateToken, namedCaller, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
     const { workDir, jobName } = req.body;
+    let checked;
+    try {
+      checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir);
+    } catch (err) {
+      return refusePolicy(req, res, err);
+    }
     let result;
     try {
-      result = await slurmJobs.submitJob({ workDir, jobName });
+      result = await slurmJobs.submitJob({ workDir: checked, jobName });
     } catch (err) {
       return res.status(400).json({ error: 'Failed to submit job', message: err.message });
     }
