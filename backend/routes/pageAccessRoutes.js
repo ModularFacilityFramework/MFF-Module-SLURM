@@ -44,7 +44,7 @@ module.exports = function buildRouter(coreApi) {
 
   // PUT /api/slurm/page-access - admin-only, replaces the full grant set
   router.put('/page-access', coreApi.authenticateToken, admin, async (req, res) => {
-    const { access } = req.body;
+    const { access } = req.body || {};
     if (!access || typeof access !== 'object') return res.status(400).json({ error: 'access object is required' });
 
     const conn = await coreApi.pool.getConnection();

@@ -143,6 +143,11 @@ function fakePool() {
       if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
         return tables.slurm_submitted_job.filter(r => params.includes(r.jobId));
       }
+      if (/^INSERT INTO slurm_submitted_job \(/.test(s)) {
+        const [jobId, userId, username, jobName, workDir] = params;
+        tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir });
+        return { affectedRows: 1 };
+      }
       throw new Error(`fakePool: unhandled query: ${s}`);
     }
   };

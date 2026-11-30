@@ -249,7 +249,7 @@ module.exports = function buildRouter(coreApi) {
 
   // POST /api/slurm/gpu-models - upsert one {model, memoryGb} row
   router.post('/gpu-models', coreApi.authenticateToken, admin, async (req, res) => {
-    const { model, memoryGb } = req.body;
+    const { model, memoryGb } = req.body || {};
     if (!model || typeof model !== 'string' || !Number.isFinite(Number(memoryGb))) {
       return res.status(400).json({ error: 'model (string) and memoryGb (number) are required' });
     }
@@ -299,7 +299,7 @@ module.exports = function buildRouter(coreApi) {
 
   // POST /api/slurm/resource-profiles - upsert one profile row
   router.post('/resource-profiles', coreApi.authenticateToken, admin, async (req, res) => {
-    const { gpuCount, partition, gres, cpusPerTask, mem, time } = req.body;
+    const { gpuCount, partition, gres, cpusPerTask, mem, time } = req.body || {};
     if (!Number.isInteger(Number(gpuCount)) || !partition || !gres || !Number.isInteger(Number(cpusPerTask)) || !mem || !time) {
       return res.status(400).json({ error: 'gpuCount, partition, gres, cpusPerTask, mem, and time are all required' });
     }

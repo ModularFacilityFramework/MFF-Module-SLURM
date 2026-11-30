@@ -252,7 +252,8 @@ module.exports = function buildRouter(coreApi) {
 
   router.post('/config/preview', ...guard, async (req, res) => {
     try {
-      res.json(await configApply.previewChange({ file: req.body.file, content: req.body.content }));
+      const { file, content } = req.body || {};
+      res.json(await configApply.previewChange({ file, content }));
     } catch (err) {
       fail(res, err, 'Failed to preview the config change');
     }
@@ -260,7 +261,7 @@ module.exports = function buildRouter(coreApi) {
 
   async function runApply(req, res, { file, content, baseSha, mode, expectedNewSha, parentChangeId }) {
     try {
-      if (req.body.confirm !== true) {
+      if ((req.body || {}).confirm !== true) {
         return res.status(400).json({ error: 'Invalid request', message: 'confirm: true is required - show the diff and ask first' });
       }
       const normalised = normaliseText(content || '');
@@ -281,10 +282,10 @@ module.exports = function buildRouter(coreApi) {
     }
   }
 
-  router.post('/config/apply', ...guard, (req, res) => runApply(req, res, {
-    file: req.body.file, content: req.body.content, baseSha: req.body.baseSha,
-    mode: req.body.mode || 'auto', expectedNewSha: req.body.expectedNewSha
-  }));
+  router.post('/config/apply', ...guard, (req, res) => {
+    const { file, content, baseSha, mode, expectedNewSha } = req.body || {};
+    return runApply(req, res, { file, content, baseSha, mode: mode || 'auto', expectedNewSha });
+  });
 
   router.get('/config/changes', ...guard, async (req, res) => {
     try {
@@ -316,7 +317,7 @@ module.exports = function buildRouter(coreApi) {
       const change = await configApply.getChange(coreApi.pool, id);
       if (!change) return res.status(404).json({ error: 'Unknown change', message: `No config change #${id}` });
       if (!change.beforeContent) return res.status(400).json({ error: 'Invalid request', message: 'that change has no previous content to restore (the file did not exist before it)' });
-      return runApply(req, res, { file: change.fileName, content: change.beforeContent, mode: req.body.mode || 'auto', parentChangeId: id });
+      return runApply(req, res, { file: change.fileName, content: change.beforeContent, mode: (req.body || {}).mode || 'auto', parentChangeId: id });
     } catch (err) {
       fail(res, err, 'Failed to roll back the config change');
     }
