@@ -16,6 +16,7 @@
 // never needs its own configurable-position setting.
 import SlurmPage from './components/SlurmPage';
 import { PageStateProvider } from './components/usePageState';
+import { setCoreDates } from './components/dates';
 import manifest from '../module.manifest.json';
 
 // Page state (selected tab, filters, open items, form drafts) is kept per
@@ -30,6 +31,7 @@ function SlurmRoot({ coreApi }) {
 }
 
 export function register(coreApi) {
+  setCoreDates(coreApi.dates);
   coreApi.registerDashboardTab(manifest.id, {
     key: manifest.id,
     label: manifest.label,
