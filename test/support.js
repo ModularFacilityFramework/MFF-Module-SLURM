@@ -63,6 +63,9 @@ function setupStubs(overrides = {}) {
   for (const [name, json] of Object.entries(data)) fs.writeFileSync(path.join(dir, `sacctmgr-${name}.json`), JSON.stringify(json));
   fs.writeFileSync(path.join(dir, 'scontrol-node.json'), JSON.stringify(overrides.nodes || NODES));
   fs.writeFileSync(path.join(dir, 'scontrol-partition.json'), JSON.stringify(overrides.partitions || PARTITIONS));
+  // text form of the same partitions; only here does Slurm say which is default
+  fs.writeFileSync(path.join(dir, 'scontrol-partition.txt'), overrides.partitionText ?? (overrides.partitions || PARTITIONS).partitions
+    .map(p => `PartitionName=${p.name} AllowGroups=ALL AllocNodes=ALL Default=${p.name === 'gpu' ? 'YES' : 'NO'} QoS=N/A DefaultTime=NONE State=UP\n`).join(''));
   const sacctmgr = path.join(dir, 'sacctmgr');
   const scontrol = path.join(dir, 'scontrol');
   const getent = path.join(dir, 'getent');
@@ -77,6 +80,7 @@ echo ok
   fs.writeFileSync(scontrol, `#!/bin/bash
 D="${dir}"
 if [ "$1" = show ] && [ "$2" = node ]; then cat "$D/scontrol-node.json"; exit 0; fi
+if [ "$1" = show ] && [ "$2" = partition ] && [ "$3" = --oneliner ]; then cat "$D/scontrol-partition.txt"; exit 0; fi
 if [ "$1" = show ] && [ "$2" = partition ]; then cat "$D/scontrol-partition.json"; exit 0; fi
 (IFS='|'; echo "$*") >> "${log}"
 if [ -n "$STUB_FAIL_MATCH" ] && echo "$*" | grep -q -- "$STUB_FAIL_MATCH"; then echo "stub: refused" >&2; exit 1; fi

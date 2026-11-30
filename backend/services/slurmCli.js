@@ -32,6 +32,25 @@ function runJson(bin, args) {
   });
 }
 
+// The cluster's default partition(s). `scontrol show partition --json` does
+// not carry the flag (checked on 25.11.6), so it is read from the text form,
+// one partition per line with Default=YES|NO. Resolves to a Set of names, or
+// null when that cannot be read - "unknown" is not "no default".
+function getDefaultPartitions() {
+  return new Promise(resolve => {
+    execFile(config.scontrolBin, ['show', 'partition', '--oneliner'], { maxBuffer: 4 * 1024 * 1024, timeout: 20000 }, (err, stdout) => {
+      if (err) {
+        console.error(`[slurm] cannot read the default partition: ${err.message}`);
+        return resolve(null);
+      }
+      const rows = String(stdout).split('\n')
+        .map(line => /^PartitionName=(\S+).*?\sDefault=(YES|NO)(?=\s|$)/.exec(line))
+        .filter(Boolean);
+      resolve(rows.length ? new Set(rows.filter(r => r[2] === 'YES').map(r => r[1])) : null);
+    });
+  });
+}
+
 // A node (or partition, by extension - see getPartitions()) in any of these
 // states needs operator attention: DOWN/DRAIN(ED/ING) are self-explanatory,
 // UNK covers Slurm's UNKNOWN state (typically a node slurmctld hasn't heard
@@ -292,4 +311,4 @@ function resumeNode(nodeName) {
   });
 }
 
-module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode, runJson, gpuCountFromGres, getGpuCapacity };
+module.exports = { getNodes, getPartitions, getJobQueueSummary, getGpuPartitions, isProblemState, resumeNode, runJson, gpuCountFromGres, getGpuCapacity, getDefaultPartitions };

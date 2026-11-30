@@ -283,9 +283,9 @@ test('cluster-state, normal user: per partition only - no hosts, no state reason
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['generatedAt', 'partitions']);
   assert.deepStrictEqual(res.body.partitions, [
-    { name: 'cpu', state: 'UP', nodesUp: 1, nodesDown: 0, gpusTotal: 4, gpusFree: 2, cpusTotal: 16, cpusFree: 12 },
-    { name: 'gpu', state: 'UP', nodesUp: 1, nodesDown: 1, gpusTotal: 6, gpusFree: 2, cpusTotal: 24, cpusFree: 12 },
-    { name: 'old', state: 'DOWN', nodesUp: 0, nodesDown: 1, gpusTotal: 0, gpusFree: 0, cpusTotal: 8, cpusFree: 0 }
+    { name: 'cpu', isDefault: false, state: 'UP', nodesUp: 1, nodesDown: 0, gpusTotal: 4, gpusFree: 2, cpusTotal: 16, cpusFree: 12 },
+    { name: 'gpu', isDefault: true, state: 'UP', nodesUp: 1, nodesDown: 1, gpusTotal: 6, gpusFree: 2, cpusTotal: 24, cpusFree: 12 },
+    { name: 'old', isDefault: false, state: 'DOWN', nodesUp: 0, nodesDown: 1, gpusTotal: 0, gpusFree: 0, cpusTotal: 8, cpusFree: 0 }
   ]);
   noneOf(res.text, [...HOSTS, 'broke', 'responding', 'aicard', 'bob', ...NEVER], 'a normal user');
 });
@@ -322,4 +322,33 @@ test('reason codes for normal users never carry anything after the code word', (
   assert.strictEqual(R.reasonFor('Nodes required for job are DOWN: HOST-ALPHA', false), 'Nodes');
   assert.strictEqual(R.reasonFor('HOST-ALPHA is down', false), null, 'a hyphenated host name is not a code word');
   assert.strictEqual(R.reasonFor('None', false), null);
+});
+
+test('cluster-state isDefault: from the text listing, for every role and scope', async () => {
+  const flags = async url => Object.fromEntries((await get(url)).body.partitions.map(p => [p.name, p.isDefault]));
+  const write = text => fs.writeFileSync(path.join(stubs.dir, 'scontrol-partition.txt'), text);
+  current = PEOPLE[STAFF[0]];
+  for (const url of ['/cluster-state', '/cluster-state?scope=own']) {
+    assert.deepStrictEqual(await flags(url), { cpu: false, gpu: true, old: false }, url);
+  }
+  // no partition is marked as default
+  write('PartitionName=cpu Default=NO QoS=N/A\nPartitionName=gpu Default=NO QoS=N/A\n');
+  assert.deepStrictEqual(await flags('/cluster-state'), { cpu: false, gpu: false, old: false });
+  // 'DefaultTime=' and a Default= inside another word are not the flag
+  write('PartitionName=cpu AllowQos=ALL Default=YES QoS=N/A\nPartitionName=gpu DefaultTime=NONE MyDefault=YES Default=NO\n');
+  assert.deepStrictEqual(await flags('/cluster-state'), { cpu: true, gpu: false, old: false });
+});
+
+test('cluster-state isDefault is null when it cannot be read; the rest still answers', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const make of [
+    file => fs.writeFileSync(file, 'nothing useful here\n'),
+    file => fs.rmSync(file) // the command fails
+  ]) {
+    make(path.join(stubs.dir, 'scontrol-partition.txt'));
+    const res = await get('/cluster-state');
+    assert.strictEqual(res.status, 200, res.text);
+    assert.deepStrictEqual(res.body.partitions.map(p => p.isDefault), [null, null, null]);
+    assert.strictEqual(res.body.partitions[0].gpusTotal, 4);
+  }
 });
