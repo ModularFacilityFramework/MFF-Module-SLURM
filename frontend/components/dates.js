@@ -1,9 +1,17 @@
 // User's rule: every date on screen (and in exports) is day month year -
 // dd/MM/yyyy, dd/MM/yyyy HH:mm or dd MMM yyyy. Never year-first, month-first
-// or the browser's locale default. All date display goes through this file
-// (swap its insides for core's shared formatter once core has one). ISO stays
-// for storage, the API and values used to sort.
+// or the browser's locale default. All date display goes through this file,
+// which uses core's shared formatter (coreApi.dates, core >= 0.1.247) and only
+// on an older core formats by itself. ISO stays for storage, the API and
+// values used to sort.
 // No React and no imports, so the tests can load it.
+
+let core = null;
+// Called once from register(); an older core passes nothing.
+export function setCoreDates(dates) {
+  core = dates || null;
+}
+const coreFn = name => (core && typeof core[name] === 'function' ? core[name] : null);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = n => String(n).padStart(2, '0');
@@ -30,19 +38,25 @@ const shown = (value, format) => {
   return value === null || value === undefined ? '' : String(value);
 };
 
+const viaCore = (name, own) => value => {
+  const fn = coreFn(name);
+  return fn ? fn(value) : shown(value, own);
+};
+
 // 30/11/2026
-export const formatDate = value => shown(value, p => `${two(p.d)}/${two(p.m)}/${p.y}`);
+export const formatDate = viaCore('formatDate', p => `${two(p.d)}/${two(p.m)}/${p.y}`);
 // 30/11/2026 14:05
-export const formatDateTime = value => shown(value, p => `${two(p.d)}/${two(p.m)}/${p.y} ${p.hh}:${p.mm}`);
+export const formatDateTime = viaCore('formatDateTime', p => `${two(p.d)}/${two(p.m)}/${p.y} ${p.hh}:${p.mm}`);
 // 30 Nov 2026
-export const formatDayName = value => shown(value, p => `${two(p.d)} ${MONTHS[p.m - 1]} ${p.y}`);
-// 14:05 (24-hour, whatever the browser's locale)
+export const formatDayName = viaCore('formatDateShort', p => `${two(p.d)} ${MONTHS[p.m - 1]} ${p.y}`);
+// 14:05 (24-hour, whatever the browser's locale; core has no time-only form)
 export const formatTime = value => shown(value, p => `${p.hh}:${p.mm}`);
 
 // '2026-11' -> Nov 2026
 export function formatMonth(value) {
   const m = /^(\d{4})-(\d{2})$/.exec(String(value));
-  return m && MONTHS[Number(m[2]) - 1] ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(value);
+  const names = (core && core.MONTHS_SHORT) || MONTHS;
+  return m && names[Number(m[2]) - 1] ? `${names[Number(m[2]) - 1]} ${m[1]}` : String(value);
 }
 
 // Log files, command output and stored messages carry their own dates. Both

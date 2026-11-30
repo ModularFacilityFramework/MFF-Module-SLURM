@@ -10,10 +10,14 @@ const slurmRecover = require('../services/slurmRecover');
 const requireServerInfoAccess = require('../services/slurmServerInfo');
 const { logAdmin } = require('../services/slurmAudit');
 
-// Download names carry the date day month year: 30-11-2026_14-05
-function fileStamp(d = new Date()) {
+// Download names carry the date day month year: 30-11-2026_14-05. Core's
+// shared formatter writes it; an older core has none.
+function fileStamp(dates, now = new Date()) {
   const two = n => String(n).padStart(2, '0');
-  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()}_${two(d.getHours())}-${two(d.getMinutes())}`;
+  const text = dates && dates.formatDateTime
+    ? dates.formatDateTime(now)
+    : `${two(now.getDate())}/${two(now.getMonth() + 1)}/${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
+  return text.replace(/\//g, '-').replace(' ', '_').replace(':', '-');
 }
 
 // Whitelisted, never interpolated from anything other than this table, so
@@ -156,7 +160,7 @@ module.exports = function buildRouter(coreApi) {
     try {
       const log = await slurmLogs.fetchControllerLog();
       res.setHeader('Content-Type', 'text/plain');
-      res.setHeader('Content-Disposition', `attachment; filename="slurmctld-${fileStamp()}.log"`);
+      res.setHeader('Content-Disposition', `attachment; filename="slurmctld-${fileStamp(coreApi.dates)}.log"`);
       res.send(log);
     } catch (err) {
       res.status(502).json({ error: 'Failed to fetch controller log', message: err.message });

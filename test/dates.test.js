@@ -74,6 +74,25 @@ test('download names carry the date day month year', () => {
   assert.strictEqual(D.fileStamp(new Date(2026, 10, 30, 14, 5)), '30-11-2026_14-05');
 });
 
+test("core's shared formatter is used when core has it, our own only on an older core", () => {
+  // a stand-in that marks what it was asked: not core's real code
+  const mark = name => v => `core:${name}:${v instanceof Date ? 'date' : v}`;
+  D.setCoreDates({ formatDate: mark('date'), formatDateTime: mark('datetime'), formatDateShort: mark('short'), MONTHS_SHORT: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] });
+  try {
+    assert.strictEqual(D.formatDate('2026-11-30'), 'core:date:2026-11-30');
+    assert.strictEqual(D.formatDateTime('2026-11-30T14:05:00Z'), 'core:datetime:2026-11-30T14:05:00Z');
+    assert.strictEqual(D.formatDayName('2026-11-30'), 'core:short:2026-11-30');
+    assert.strictEqual(D.formatMonth('2026-11'), 'N 2026');
+    assert.strictEqual(D.formatTime('2026-11-30T14:05:00Z'), '14:05', 'core has no time-only form');
+    assert.strictEqual(D.dayFirstText('at 2026-11-30T12:00:00Z'), 'at core:datetime:date:00');
+  } finally {
+    D.setCoreDates(undefined);
+  }
+  assert.strictEqual(D.formatDate('2026-11-30'), '30/11/2026');
+  const entry = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.js'), 'utf8');
+  assert.match(entry, /setCoreDates\(coreApi\.dates\)/);
+});
+
 const root = path.join(__dirname, '..', 'frontend');
 const sources = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
   const p = path.join(dir, e.name);
