@@ -14,6 +14,7 @@ const { execFile } = require('child_process');
 const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const { isTerminalState } = require('./slurmJobs');
+const submitted = require('./slurmSubmitted');
 
 const STAFF_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
 
@@ -36,7 +37,13 @@ async function submittedByOthers(pool, ids, userId) {
       `SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN (${wanted.map(() => '?').join(',')})`,
       wanted
     );
-    return new Set(rows.filter(r => Number(r.userId) !== Number(userId)).map(r => Number(r.jobId)));
+    const owners = new Map(rows.map(r => [Number(r.jobId), Number(r.userId)]));
+    // records still waiting to be written count too
+    for (const id of wanted) {
+      const waiting = submitted.unrecordedOwner(id);
+      if (waiting !== undefined) owners.set(Number(id), Number(waiting));
+    }
+    return new Set([...owners].filter(([, owner]) => owner !== Number(userId)).map(([id]) => id));
   } finally {
     conn.release();
   }
