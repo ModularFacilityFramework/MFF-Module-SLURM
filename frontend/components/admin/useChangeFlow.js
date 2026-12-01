@@ -4,6 +4,7 @@
 // refresh whatever it lists.
 import React, { useCallback, useState } from 'react';
 import ConfirmChange, { errorText } from './ConfirmChange';
+import useHoldReload from '../useHoldReload';
 
 export default function useChangeFlow(coreApi, onDone) {
   const { apiPost } = coreApi;
@@ -12,6 +13,9 @@ export default function useChangeFlow(coreApi, onDone) {
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
   const [topError, setTopError] = useState('');
+  // The review dialog and its results are not page state, and what was typed
+  // into the form behind it is already forgotten.
+  useHoldReload(coreApi, pending, 'A Slurm change is open for review');
 
   const propose = useCallback((url, body, title) => {
     setTopError('');

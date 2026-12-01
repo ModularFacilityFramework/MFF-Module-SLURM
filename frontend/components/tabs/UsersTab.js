@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
-import LimitsForm from '../admin/LimitsForm';
+import LimitsForm, { limitsDraftKeys } from '../admin/LimitsForm';
 import useChangeFlow from '../admin/useChangeFlow';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/ConfirmChange';
@@ -146,7 +146,12 @@ function UsersTab({ coreApi, isAdmin }) {
   // Add / default account / limits change things straight away: the form
   // closes on success (banner shows the result), stays open with the error otherwise.
   function submitForm(url, body) {
-    direct.run(url, body).then(ok => { if (ok) { if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget); setForm(null); } });
+    direct.run(url, body).then(ok => {
+      if (!ok) return;
+      if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget);
+      if (form && form.type === 'limits') limitsDraftKeys(`users.limits.${form.user.name}.${form.account}`).forEach(forget);
+      setForm(null);
+    });
   }
   const closeForm = () => { if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget); setForm(null); direct.clearError(); };
 
@@ -178,6 +183,7 @@ function UsersTab({ coreApi, isAdmin }) {
         <LimitsForm
           title={`Limits and QOS of ${form.user.name} in ${form.account}`}
           draftKey={`users.limits.${form.user.name}.${form.account}`}
+          keepOnSubmit
           initial={form.user.accounts.find(a => a.account === form.account && !a.partition)}
           qosOptions={data.qos}
           onCancel={closeForm}

@@ -11,6 +11,7 @@ import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
 import { formatDate, formatDateTime, dayFirstText } from '../dates';
+import useHoldReload from '../useHoldReload';
 
 const STATUS = {
   mapped: ['Mapped', 'chipGreen'],
@@ -94,6 +95,8 @@ function AllocationsTab({ coreApi, isAdmin }) {
   const [result, setResult] = useState(null);
   const [auto, setAuto] = useState(false);
   const [hour, setHour] = useState(1);
+  useHoldReload(coreApi, data && (auto !== data.settings.autoEnabled || Number(hour) !== Number(data.settings.syncHour)),
+    'The daily sync setting is changed but not saved');
   const table = useTable(coreApi, data ? data.groups : [], {
     group: g => g.groupName,
     account: g => g.account || '',
