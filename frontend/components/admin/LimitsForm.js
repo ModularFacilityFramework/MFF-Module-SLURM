@@ -18,13 +18,14 @@ const TRES_FIELDS = [
 
 const show = v => (v === null || v === undefined ? '' : String(v));
 
-const DRAFT_PARTS = ['values', 'qos', 'defaultQos'];
+export const limitsDraftKeys = draftKey => ['values', 'qos', 'defaultQos'].map(part => `${draftKey}.${part}`);
 
 // draftKey: where this form's unsaved values are kept (per user, survives
-// leaving the tab and reload); forgotten on cancel and on a valid submit.
-function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey }) {
+// leaving the tab and reload); forgotten on cancel and on a valid submit -
+// with keepOnSubmit the caller forgets them once the save has succeeded.
+function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
   const forget = useForget();
-  const forgetDraft = () => DRAFT_PARTS.forEach(part => forget(`${draftKey}.${part}`));
+  const forgetDraft = () => limitsDraftKeys(draftKey).forEach(forget);
   const [values, setValues] = usePageState(`${draftKey}.values`, {
     grpTres: show(initial.grpTres), maxTres: show(initial.maxTres),
     maxJobs: show(initial.maxJobs), maxSubmitJobs: show(initial.maxSubmitJobs), grpJobs: show(initial.grpJobs)
@@ -61,7 +62,7 @@ function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabe
       return;
     }
     setProblem('');
-    forgetDraft();
+    if (!keepOnSubmit) forgetDraft();
     onSubmit(payload);
   }
 

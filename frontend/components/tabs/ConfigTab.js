@@ -11,6 +11,7 @@ import { errorText } from '../admin/ConfirmChange';
 import { formatDateTime, dayFirstText } from '../dates';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
+import useHoldReload from '../useHoldReload';
 
 function DiffView({ diff }) {
   if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
@@ -79,6 +80,10 @@ function ConfigTab({ coreApi, isAdmin }) {
   const [understood, setUnderstood] = useState(false);
   const [mode, setMode] = usePageState('config.mode', 'auto', v => typeof v === 'string');
   const [outcome, setOutcome] = useState(null);
+  // an edit is normally kept in page state; one too large for it is not
+  const opened = files && files.configured ? files.files.find(f => f.file === selected) : null;
+  useHoldReload(coreApi, opened && content !== opened.content && !(drafts[selected] && drafts[selected].content === content),
+    'An edit of a Slurm config file that is too large to be kept');
 
   const load = useCallback((keepSelection = true) => {
     return Promise.all([apiGet('/slurm/config/files'), apiGet('/slurm/config/changes?limit=30')])
