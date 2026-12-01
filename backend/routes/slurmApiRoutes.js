@@ -10,6 +10,7 @@ const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
 const submitted = require('../services/slurmSubmitted');
 const workDirs = require('../services/slurmWorkDir');
+const gpuLimits = require('../services/slurmGpuLimit');
 const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
 
@@ -72,6 +73,19 @@ module.exports = function buildRouter(coreApi) {
       res.status(500).json({ error: 'Failed to fetch resource profile', message: err.message });
     } finally {
       conn.release();
+    }
+  });
+
+  // GET /api/slurm/external/my-gpu-limit - how many GPUs the CALLING user is
+  // allowed, and which limit sets that number (services/slurmGpuLimit.js).
+  // Only ever the caller's own: nothing in the request can name another user.
+  router.get('/my-gpu-limit', coreApi.authenticateToken, slurmAccess, async (req, res) => {
+    try {
+      const limit = await gpuLimits.getGpuLimit(req.user.username);
+      res.json({ ...limit, generatedAt: new Date().toISOString() });
+    } catch (err) {
+      console.error(`[slurm] could not read the GPU limit of '${req.user.username}': ${err.message}`);
+      res.status(502).json({ error: 'Failed to read the GPU limit', message: 'The GPU limit could not be read from Slurm (see the backend log).' });
     }
   });
 
