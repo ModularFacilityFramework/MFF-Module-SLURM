@@ -58,7 +58,10 @@ function normaliseAssociation(a) {
     maxJobs: num(max.jobs && max.jobs.per && max.jobs.per.count),
     maxSubmitJobs: num(max.jobs && max.jobs.per && max.jobs.per.submitted),
     grpJobs: num(max.jobs && max.jobs.active),
-    grpSubmitJobs: num(max.jobs && max.jobs.total)
+    grpSubmitJobs: num(max.jobs && max.jobs.total),
+    // false when Slurm's answer lacks the limit lists: '' above would then
+    // not mean "no limit"
+    limitsRead: !!(max.tres && Array.isArray(max.tres.total) && max.tres.per && Array.isArray(max.tres.per.job))
   };
 }
 
@@ -94,6 +97,15 @@ function getAccounts() {
   });
 }
 
+// The gres/gpu counts of a QOS's GrpTRES, MaxTRES per job, per user and per
+// account; null when Slurm's answer lacks those lists.
+function qosGpuLimits(q) {
+  const tres = q.limits && q.limits.max && q.limits.max.tres;
+  const lists = tres && tres.per ? [tres.total, tres.per.job, tres.per.user, tres.per.account] : [];
+  if (lists.length === 0 || !lists.every(Array.isArray)) return null;
+  return lists.flat().filter(t => t && t.type === 'gres' && t.name === 'gpu').map(t => t.count);
+}
+
 function getQos() {
   return cached('qos', async () => {
     const data = await slurmCli.runJson(config.sacctmgrBin, ['show', 'qos', '--json']);
@@ -101,7 +113,8 @@ function getQos() {
     return data.qos.map(q => ({
       name: String(q.name || ''),
       description: q.description || '',
-      priority: num(q.priority)
+      priority: num(q.priority),
+      gpuLimits: qosGpuLimits(q)
     })).filter(q => q.name);
   });
 }

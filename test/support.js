@@ -7,20 +7,29 @@ const path = require('path');
 
 const wrap = (number, set = true) => ({ set, infinite: !set, number: set ? number : 0 });
 
-function assoc({ user = '', account, parent = 'root', isDefault = false, gpu, cpu, maxJobs, maxSubmit, qos = ['normal'], partition = '' }) {
+function assoc({ user = '', account, parent = 'root', isDefault = false, gpu, cpu, maxJobs, maxSubmit, qos = ['normal'], partition = '', perJob, defaultQos = '' }) {
   const total = [];
   if (gpu !== undefined) total.push({ type: 'gres', name: 'gpu', id: 1001, count: gpu });
   if (cpu !== undefined) total.push({ type: 'cpu', name: '', id: 1, count: cpu });
   return {
     account, user, partition, parent_account: parent, is_default: isDefault, qos,
-    default: { qos: '' },
+    default: { qos: defaultQos },
     max: {
       jobs: {
         per: { count: wrap(maxJobs, maxJobs !== undefined), submitted: wrap(maxSubmit, maxSubmit !== undefined) },
         active: wrap(0, false), total: wrap(0, false)
       },
-      tres: { total, per: { job: [] } }
+      tres: { total, per: { job: perJob === undefined ? [] : [{ type: 'gres', name: 'gpu', id: 1001, count: perJob }] } }
     }
+  };
+}
+
+// A QOS as Slurm gives it; each of grp/job/user/account is a gres/gpu limit
+function qos(name, { grp, job, user: perUser, account } = {}, priority = 0) {
+  const gpu = n => (n === undefined ? [] : [{ type: 'gres', name: 'gpu', id: 1001, count: n }]);
+  return {
+    name, description: name[0], priority: wrap(priority),
+    limits: { max: { tres: { total: gpu(grp), per: { job: gpu(job), user: gpu(perUser), account: gpu(account), node: [] } } } }
   };
 }
 
@@ -29,7 +38,7 @@ const user = (name, account, level = 'None') => ({ name, default: { account }, a
 const FIXTURE = {
   user: { users: [user('alice', 'labA'), user('bob', 'labB'), user('carol', 'labA'), user('root', 'root', 'Administrator')] },
   account: { accounts: [{ name: 'labA', description: 'labA', organization: 'x' }, { name: 'labB', description: 'labB', organization: 'x' }] },
-  qos: { qos: [{ name: 'normal', description: 'n', priority: wrap(0) }, { name: 'high', description: 'h', priority: wrap(100) }] },
+  qos: { qos: [qos('normal', {}, 0), qos('high', {}, 100)] },
   assoc: {
     associations: [
       assoc({ account: 'root', parent: '' }),
@@ -154,4 +163,4 @@ function fakePool() {
   return { tables, async getConnection() { return conn; } };
 }
 
-module.exports = { setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap };
+module.exports = { setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap, qos, user };
