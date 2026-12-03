@@ -108,8 +108,6 @@ function SlurmPage({ coreApi }) {
 
   return (
     <div className={styles.widgetContainer}>
-      <h3>SLURM</h3>
-
       {visibleTabs.length === 0 ? (
         <p className={styles.empty}>You don't have access to any tab in this module.</p>
       ) : (
