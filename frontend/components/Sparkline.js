@@ -3,7 +3,7 @@ import React from 'react';
 // Tiny, dependency-free, axis-less trend line - the normal convention for a
 // compact inline sparkline, as opposed to HistoryChart.js's full chart
 // (which does have labeled axes).
-function Sparkline({ values, width = 120, height = 32, color = '#007bff' }) {
+function Sparkline({ values, width = 120, height = 32, color = 'var(--brand)' }) {
   if (!values || values.length === 0) {
     return <svg width={width} height={height} />;
   }
@@ -20,7 +20,7 @@ function Sparkline({ values, width = 120, height = 32, color = '#007bff' }) {
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="24h trend">
-      <path d={path} fill="none" stroke={color} strokeWidth="1.5" />
+      <path d={path} fill="none" style={{ stroke: color }} strokeWidth="1.5" />
     </svg>
   );
 }
