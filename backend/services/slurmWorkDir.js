@@ -1,12 +1,10 @@
-// Who may submit a job through POST /external/jobs, and from which folder.
-// Both the caller and the folder are checked:
+// Which callers and which job folders POST /external/jobs accepts:
 //  - only a call core marks as coming from one of the modules below
 //    (req.delegatedFrom, a signature the browser or a user cannot make);
 //  - only a folder inside THAT module's own base in the submitting user's
 //    core workspace, judged on real paths (symlinks resolved).
 // Fixed here on purpose, not configurable. A new caller or a changed folder
 // layout is a code change.
-
 const fs = require('fs/promises');
 const path = require('path');
 const { SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME } = require('./slurmJobs');
@@ -14,8 +12,7 @@ const { SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME } = require('./slurmJo
 // module id -> its folder directly under the user's workspace
 const CALLER_BASES = Object.freeze({
   abcfold: 'module-ABCFold',               // module-ABCFold/J<n>
-  alphapulldown: 'module-AlphaPulldown',   // module-AlphaPulldown/P<n>/msa/run-<id>
-  doppio: 'doppio-sessions'                // doppio-sessions/<id>
+  alphapulldown: 'module-AlphaPulldown'    // module-AlphaPulldown/P<n>/msa/run-<id>
 });
 
 class Refused extends Error {
