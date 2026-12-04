@@ -17,9 +17,9 @@ async function insert(pool, row) {
   try {
     await conn.query(
       `INSERT INTO slurm_submitted_job
-       (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir, run_as)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [row.jobId, row.userId, row.username, row.jobName, row.workDir, row.runAs]
+       (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir, run_as, kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [row.jobId, row.userId, row.username, row.jobName, row.workDir, row.runAs, row.kind || null]
     );
   } finally {
     conn.release();

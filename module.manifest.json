@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.66",
+  "version": "0.1.67",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -17,6 +17,10 @@
     }
   ],
   "config": [
+    {
+      "key": "SLURM_ALPHAPULLDOWN_LIBRARY_DIR",
+      "description": "AlphaPulldown's shared library folder (the same value as its MODULE_ALPHAPULLDOWN_LIBRARY_DIR); needed only for its service jobs (whole-proteome precompute)"
+    },
     {
       "key": "DB_CONNECTION_LIMIT",
       "description": "Max connections in this module's own DB pool (default 5) - own database only, provisioned automatically"
