@@ -63,6 +63,18 @@ async function linkCode(pool, userId, username) {
   }
 }
 
+// The code already stored for this user under this name, else null. Writes
+// nothing: cancelling an older job must not change a renamed user's link.
+async function storedCode(pool, userId, username) {
+  const conn = await pool.getConnection();
+  try {
+    const row = (await conn.query('SELECT username, code FROM slurm_account_link WHERE user_id = ?', [userId]))[0];
+    return row && row.username === username ? row.code : null;
+  } finally {
+    conn.release();
+  }
+}
+
 const linkCommand = code =>
   `mkdir -p ~/.mff-slurm && chmod 700 ~/.mff-slurm && echo ${code} >> ~/.mff-slurm/allow && chmod 600 ~/.mff-slurm/allow`;
 
@@ -169,4 +181,4 @@ async function describe(pool, user) {
   }
 }
 
-module.exports = { PROTOCOL, ACCOUNT_RE, RunAsRefused, lookupAccount, linkCode, linkCommand, launch, prepare, describe };
+module.exports = { PROTOCOL, ACCOUNT_RE, RunAsRefused, lookupAccount, linkCode, storedCode, linkCommand, launch, prepare, describe };

@@ -378,6 +378,19 @@ test('cancel after the user switched it off is refused, not done as the backend'
   assert.deepStrictEqual(lines(scancelLog), []);
 });
 
+test('cancelling after the sender was renamed is refused and leaves the new link alone', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  const renamed = { username: 'carol', code: 'd'.repeat(64) };
+  pool.tables.slurm_account_link.set(10, { ...renamed });
+  const before = as.calls().length;
+  const res = await call('POST', '/external/jobs/4242/cancel');
+  assert.strictEqual(res.status, 403, JSON.stringify(res.body));
+  assert.match(res.body.message, /scancel 4242/);
+  assert.deepStrictEqual(pool.tables.slurm_account_link.get(10), renamed);
+  assert.strictEqual(as.calls().length, before);
+  assert.deepStrictEqual(lines(scancelLog), []);
+});
+
 test('a job queued before this change is still cancelled directly', async () => {
   pool.tables.slurm_submitted_job.push({ jobId: 4242, userId: 10, username: 'alice', runAs: null });
   const res = await call('POST', '/external/jobs/4242/cancel');
