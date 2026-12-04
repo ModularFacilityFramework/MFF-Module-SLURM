@@ -4,14 +4,13 @@
 MFF's backend starts the installed (root-owned) copy through sudo, as the user
 whose job it is. It takes no arguments: one JSON request on standard input, one
 JSON reply on standard output. It has no more rights than the account it runs
-as, and it does nothing for root, a system account or an administrator account,
-or for an account that has not opted in (a code in ~/.mff-slurm/allow, which
-only that account can write).
+as, and it does nothing for root, a system account or an administrator account
+(unless root has listed that administrator in the configuration).
 
-Request: {"protocol": 1, "action": "check"|"submit"|"cancel", "code": "...",
+Request: {"protocol": 2, "action": "check"|"submit"|"cancel",
           "workDir": "..." (submit), "jobId": 123 (cancel)}
-Reply:   {"protocol": 1, "ok": true, ...} or
-         {"protocol": 1, "ok": false, "reason": "...", "message": "..."}
+Reply:   {"protocol": 2, "ok": true, ...} or
+         {"protocol": 2, "ok": false, "reason": "...", "message": "..."}
 
 Install it root-owned; see launcher/README.md. After any change here, raise
 PROTOCOL if the backend must refuse the older copy.
@@ -25,7 +24,7 @@ import stat
 import subprocess
 import sys
 
-PROTOCOL = 1
+PROTOCOL = 2
 # Optional, root-owned: {"sbatch": path, "scancel": path,
 # "refusedAccounts": [], "refusedGroups": [], "allowAdminAccounts": []}
 CONFIG = '/etc/mff-slurm/launch.json'
@@ -35,8 +34,6 @@ SCANCEL = '/usr/bin/scancel'
 SHELL = '/bin/bash'
 PATH = '/usr/local/bin:/usr/bin:/bin'
 
-ALLOW_DIR = '.mff-slurm'
-ALLOW_FILE = 'allow'
 MIN_UID = 1000
 REFUSED_ACCOUNTS = ('root', 'slurm', 'slurmdbd', 'munge')
 # groups that give root, or as good as root
@@ -47,7 +44,6 @@ REFUSED_GROUPS = ('root', 'sudo', 'wheel', 'adm', 'admin', 'staff', 'docker', 'l
 SCRIPT = 'submit.sh'
 STDOUT = 'slurm.out'
 STDERR = 'slurm.err'
-CODE_RE = re.compile(r'^[0-9a-f]{64}$')
 
 
 class Refused(Exception):
@@ -124,38 +120,6 @@ def check_account(data):
         raise Refused('account_not_allowed',
                       f"Jobs are not run as '{name}': it is an administrator account on the server.")
     return name, home
-
-
-def own_and_private(fd, uid, kind):
-    info = os.fstat(fd)
-    return kind(info.st_mode) and info.st_uid == uid and not info.st_mode & 0o022
-
-
-def check_opted_in(name, home, code):
-    refusal = Refused('account_not_linked', f"The server account '{name}' has not opted in to MFF jobs yet.")
-    if not isinstance(code, str) or not CODE_RE.match(code):
-        raise Refused('bad_request', 'The request has no valid code.')
-    folder = handle = None
-    try:
-        folder = os.open(os.path.join(home, ALLOW_DIR), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        handle = os.open(ALLOW_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-        uid = os.getuid()
-        # whoever can change a folder on the way could put another file there
-        mine = os.stat(home)
-        if mine.st_uid != uid or mine.st_mode & 0o022 or \
-                not own_and_private(folder, uid, stat.S_ISDIR) or not own_and_private(handle, uid, stat.S_ISREG):
-            raise Refused('account_not_linked',
-                          f"The home folder of '{name}', ~/{ALLOW_DIR} and ~/{ALLOW_DIR}/{ALLOW_FILE} must belong "
-                          'to that account and be writable by nobody else (chmod go-w).')
-        lines = os.read(handle, 65536).decode('ascii', 'replace').split('\n')
-    except OSError:
-        raise refusal
-    finally:
-        for fd in (handle, folder):
-            if fd is not None:
-                os.close(fd)
-    if code not in (line.strip() for line in lines):
-        raise refusal
 
 
 def program(data, key, default):
@@ -242,7 +206,6 @@ def handle_request(raw):
         raise Refused('bad_request', 'Unknown action.')
     data = load_config()
     name, home = check_account(data)
-    check_opted_in(name, home, request.get('code'))
     if action == 'submit':
         return submit(data, request, name, home)
     if action == 'cancel':

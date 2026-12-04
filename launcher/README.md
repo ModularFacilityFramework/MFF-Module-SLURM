@@ -12,13 +12,11 @@ request on standard input, and only ever runs `sbatch` on the job folder's
 `submit.sh` or `scancel` on one job number. It refuses:
 
 - root, system accounts (uid under 1000) and Slurm's own service accounts;
-- accounts in a group that gives root or as good as root;
-- any account whose owner has not opted in.
+- accounts in a group that gives root or as good as root, except those root has
+  listed in `allowAdminAccounts` (below).
 
-Each user opts in once: the SLURM module's **My account** tab (and the refusal a
-submitting module shows) gives a command that writes a code into
-`~/.mff-slurm/allow`, which only that account can write. Removing the file
-switches it off.
+There is nothing for a user to do. The account is chosen by name alone, so give
+MFF user names only to the people who own the server account of that name.
 
 ## Install (as root)
 
@@ -43,11 +41,10 @@ backend's account, and a group holding the accounts that may run MFF jobs):
     sudo install -o root -g root -m 0440 /tmp/mff-slurm.sudoers /etc/sudoers.d/mff-slurm
     sudo visudo -c
 
-Then press Update for the module in MFF (it adds the new database column and
-table).
+Then press Update for the module in MFF (it adds the new database column).
 
-The backend account can run the launcher as anyone in that group who has opted
-in, so keep the group as small as is practical.
+The backend account can run the launcher as anyone in that group, so keep the
+group as small as is practical.
 
 ## Optional settings
 

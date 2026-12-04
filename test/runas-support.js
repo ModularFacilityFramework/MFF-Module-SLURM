@@ -1,13 +1,12 @@
 // Stand-in for sudo, for tests: the module's real code runs "sudo", which runs
 // the repository's real launcher as the account the tests run under. Only who
-// the launcher believes it is (name, uid, groups, home) is replaced; its file,
-// ownership and opt-in checks are real. No root, no real sudo, no real Slurm.
+// the launcher believes it is (name, uid, groups, home) is replaced; its file
+// and ownership checks are real. No root, no real sudo, no real Slurm.
 const fs = require('node:fs');
 const path = require('node:path');
 const config = require('../backend/config/slurmConfig');
 
 const LAUNCHER = path.join(__dirname, '..', 'launcher', 'slurm-launch');
-const CODE = 'a'.repeat(64);
 
 const HARNESS = `
 import importlib.machinery, importlib.util, json, os, sys
@@ -55,28 +54,17 @@ exec /usr/bin/python3 -I "${harness}" "${state}" "$3"
     fs.chmodSync(path.join(state, 'home', name), 0o755);
     return path.join(state, 'home', name);
   };
-  // what the user's own command does
-  const optIn = (name, code = CODE) => {
-    const folder = path.join(state, 'home', name, '.mff-slurm');
-    fs.mkdirSync(folder, { recursive: true });
-    fs.chmodSync(folder, 0o700);
-    fs.writeFileSync(path.join(folder, 'allow'), `${code}\n`);
-    fs.chmodSync(path.join(folder, 'allow'), 0o600);
-  };
   const configure = data => {
     fs.writeFileSync(path.join(state, 'launch.json'), JSON.stringify(data));
     fs.chmodSync(path.join(state, 'launch.json'), 0o644);
   };
   configure({ ...(sbatch ? { sbatch } : {}), ...(scancel ? { scancel } : {}) });
   account('alice');
-  optIn('alice');
   Object.assign(config, { sudoBin, launcherPath, launcherOwner: process.getuid() });
   return {
-    state, sudoBin, launcherPath, harness, account, optIn, configure,
-    calls: () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : []),
-    // alice (user 10) already has the code the tests put in her allow file
-    seed: pool => pool.tables.slurm_account_link.set(10, { username: 'alice', code: CODE })
+    state, sudoBin, launcherPath, harness, account, configure,
+    calls: () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [])
   };
 }
 
-module.exports = { setupRunAs, CODE, LAUNCHER };
+module.exports = { setupRunAs, LAUNCHER };

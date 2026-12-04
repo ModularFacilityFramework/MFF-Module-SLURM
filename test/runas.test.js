@@ -13,7 +13,7 @@ const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const runAs = require('../backend/services/slurmRunAs');
 const { setupStubs, fakePool } = require('./support');
-const { setupRunAs, CODE, LAUNCHER } = require('./runas-support');
+const { setupRunAs, LAUNCHER } = require('./runas-support');
 
 let stubs; let as; let pool; let server; let base; let workspace; let jobDir; let sbatchLog; let scancelLog; let who; let caller;
 
@@ -42,7 +42,6 @@ test.beforeEach(async t => {
   as = setupRunAs(stubs.dir, { sbatch, scancel });
   acc.invalidateCache();
   pool = fakePool();
-  as.seed(pool);
   who = { id: 10, username: 'alice', roles: ['facility_user'] };
   caller = 'abcfold';
   const coreApi = {
@@ -53,7 +52,6 @@ test.beforeEach(async t => {
   };
   const app = express();
   app.use('/external', require('../backend/routes/slurmApiRoutes')(coreApi));
-  app.use('/', require('../backend/routes/slurmRoutes')(coreApi));
   await new Promise(resolve => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
 });
 test.afterEach(async () => {
@@ -78,7 +76,7 @@ const submit = () => call('POST', '/external/jobs', { workDir: jobDir, jobName: 
 
 // The launcher alone, as the stand-in sudo runs it.
 function launcher(request, { name = 'alice', args = [] } = {}) {
-  const input = typeof request === 'string' ? request : JSON.stringify({ protocol: runAs.PROTOCOL, code: CODE, ...request });
+  const input = typeof request === 'string' ? request : JSON.stringify({ protocol: runAs.PROTOCOL, ...request });
   const done = spawnSync(args.length ? '/usr/bin/python3' : as.sudoBin,
     args.length ? ['-I', LAUNCHER, ...args] : ['-n', '-u', name, '--', as.launcherPath], { input });
   return JSON.parse(done.stdout.toString().trim().split('\n').pop());
@@ -87,7 +85,6 @@ const reason = (request, options) => {
   const reply = launcher(request, options);
   return reply.ok ? 'ok' : reply.reason;
 };
-const allowFile = () => path.join(as.state, 'home', 'alice', '.mff-slurm', 'allow');
 
 // ---- the launcher -------------------------------------------------------
 
@@ -104,42 +101,25 @@ test('launcher: root, system, service and administrator accounts are refused', (
   ];
   for (const [name, account] of cases) {
     as.account(name, account);
-    as.optIn(name);
     assert.strictEqual(reason({ action: 'check' }, { name }), 'account_not_allowed', name);
   }
   as.account('ordinary', { groups: ['users', 'Domain Users', 'video'] });
-  as.optIn('ordinary');
   assert.strictEqual(reason({ action: 'check' }, { name: 'ordinary' }), 'ok');
 });
 
 test('launcher: root may exempt a named administrator account, never root or a system account', () => {
   as.account('boss', { groups: ['sudo'] });
-  as.optIn('boss');
   as.account('root', { uid: 0 });
-  as.optIn('root');
   as.configure({ allowAdminAccounts: ['boss', 'root'], refusedAccounts: ['alice'] });
   assert.strictEqual(reason({ action: 'check' }, { name: 'boss' }), 'ok');
   assert.strictEqual(reason({ action: 'check' }, { name: 'root' }), 'account_not_allowed');
   assert.strictEqual(reason({ action: 'check' }), 'account_not_allowed', 'refusedAccounts');
 });
 
-test('launcher: nothing without the account owner\'s own opt-in', () => {
+test('launcher: an ordinary account needs nothing set up by its owner', () => {
   as.account('newbie');
-  assert.strictEqual(reason({ action: 'check' }, { name: 'newbie' }), 'account_not_linked');
-  assert.strictEqual(reason({ action: 'check', code: 'b'.repeat(64) }), 'account_not_linked', 'another code');
-  assert.strictEqual(reason({ action: 'check', code: 'short' }), 'bad_request');
-  assert.strictEqual(reason({ action: 'check' }), 'ok');
-  for (const [target, mode] of [[allowFile(), 0o620], [path.dirname(allowFile()), 0o702], [path.join(as.state, 'home', 'alice'), 0o775]]) {
-    const before = fs.statSync(target).mode;
-    fs.chmodSync(target, mode);
-    assert.strictEqual(reason({ action: 'check' }), 'account_not_linked', `${target} ${mode.toString(8)}`);
-    fs.chmodSync(target, before);
-  }
-  const elsewhere = path.join(stubs.dir, 'codes');
-  fs.writeFileSync(elsewhere, `${CODE}\n`, { mode: 0o600 });
-  fs.rmSync(allowFile());
-  fs.symlinkSync(elsewhere, allowFile());
-  assert.strictEqual(reason({ action: 'check' }), 'account_not_linked', 'a link as the file');
+  assert.strictEqual(reason({ action: 'check' }, { name: 'newbie' }), 'ok');
+  assert.deepStrictEqual(fs.readdirSync(path.join(as.state, 'home', 'newbie')), []);
 });
 
 test('launcher: bad requests, arguments, versions and configuration', () => {
@@ -173,13 +153,17 @@ test('launcher: only an ordinary submit.sh and ordinary output files', () => {
   assert.deepStrictEqual(lines(sbatchLog), []);
 });
 
-// The copy in the repository, run as the account the tests run under, with its
-// real account lookup: it must not take a request on trust.
-test('launcher: run directly, the real one answers one line of JSON and starts nothing', () => {
-  const done = spawnSync(LAUNCHER, [], { input: JSON.stringify({ protocol: runAs.PROTOCOL, action: 'check', code: 'c'.repeat(64) }) });
+// The copy in the repository, run directly with its real account lookup.
+test('launcher: run directly, the real one answers one line of JSON', () => {
+  const done = spawnSync(LAUNCHER, [], { input: JSON.stringify({ protocol: runAs.PROTOCOL, action: 'nothing' }) });
   const reply = JSON.parse(done.stdout.toString());
-  assert.strictEqual(reply.ok, false);
-  assert.ok(['account_not_allowed', 'account_not_linked'].includes(reply.reason), reply.reason);
+  assert.deepStrictEqual([reply.protocol, reply.ok, reply.reason], [runAs.PROTOCOL, false, 'bad_request']);
+});
+
+test('the installed copy of the previous version is refused as outdated', () => {
+  assert.strictEqual(runAs.PROTOCOL, 2);
+  assert.strictEqual(reason({ action: 'check', protocol: 1 }), 'launcher_outdated');
+  assert.match(fs.readFileSync(LAUNCHER, 'utf8'), /^PROTOCOL = 2$/m);
 });
 
 // ---- submission through the module --------------------------------------
@@ -262,35 +246,16 @@ async function refused(status, why) {
   return res.body.message;
 }
 
-test('not opted in: refused, with the command to run, which works', async () => {
-  fs.rmSync(allowFile());
-  const message = await refused(403, 'account_not_linked');
-  assert.ok(message.includes(runAs.linkCommand(CODE)), message);
-  assert.match(message, /Only run a command you see in your own MFF session/);
-  // the user runs it
-  execFileSync('/bin/sh', ['-c', runAs.linkCommand(CODE)], { env: { HOME: path.join(as.state, 'home', 'alice'), PATH: '/usr/bin:/bin' } });
+test('a user who has never done anything on the server can submit, and so can a renamed one', async () => {
+  assert.deepStrictEqual(fs.readdirSync(path.join(as.state, 'home', 'alice')), []);
   assert.strictEqual((await submit()).status, 200);
+  assert.deepStrictEqual(as.calls().slice(-1), [`-n -u alice -- ${as.launcherPath}`]);
 });
 
-test('the command is not shown to somebody viewing as the user', async () => {
-  fs.rmSync(allowFile());
-  who.viewAs = true;
-  const res = await call('GET', '/my-account');
-  assert.strictEqual(res.body.state, 'not_linked');
-  assert.strictEqual(res.body.command, null);
-  assert.ok(!JSON.stringify(res.body).includes(CODE));
-});
-
-test('a renamed MFF user is linked to nothing', async () => {
-  who.username = 'carol';
-  as.account('carol');
-  as.optIn('carol'); // with the code the same user had as alice
-  const res = await call('GET', '/my-account');
-  assert.strictEqual(res.body.state, 'not_linked', JSON.stringify(res.body));
-  const row = pool.tables.slurm_account_link.get(10);
-  assert.strictEqual(row.username, 'carol');
-  assert.notStrictEqual(row.code, CODE);
-  assert.ok(res.body.command.includes(row.code));
+test('an administrator account that root has listed can submit', async () => {
+  as.account('alice', { groups: ['sudo'] });
+  as.configure({ sbatch: path.join(stubs.dir, 'sbatch'), allowAdminAccounts: ['alice'] });
+  assert.strictEqual((await submit()).status, 200);
 });
 
 test('no such account on the server', async () => {
@@ -369,25 +334,12 @@ test('cancel runs as the account the job runs as, also for an administrator', as
   assert.deepStrictEqual(lines(scancelLog), ['4242']);
 });
 
-test('cancel after the user switched it off is refused, not done as the backend', async () => {
+test('cancel for an account that may no longer run jobs is refused, not done as the backend', async () => {
   assert.strictEqual((await submit()).status, 200);
-  fs.rmSync(allowFile());
+  as.account('alice', { groups: ['sudo'] });
   const res = await call('POST', '/external/jobs/4242/cancel');
   assert.strictEqual(res.status, 403, JSON.stringify(res.body));
-  assert.strictEqual(res.body.reason, 'account_not_linked');
-  assert.deepStrictEqual(lines(scancelLog), []);
-});
-
-test('cancelling after the sender was renamed is refused and leaves the new link alone', async () => {
-  assert.strictEqual((await submit()).status, 200);
-  const renamed = { username: 'carol', code: 'd'.repeat(64) };
-  pool.tables.slurm_account_link.set(10, { ...renamed });
-  const before = as.calls().length;
-  const res = await call('POST', '/external/jobs/4242/cancel');
-  assert.strictEqual(res.status, 403, JSON.stringify(res.body));
-  assert.match(res.body.message, /scancel 4242/);
-  assert.deepStrictEqual(pool.tables.slurm_account_link.get(10), renamed);
-  assert.strictEqual(as.calls().length, before);
+  assert.strictEqual(res.body.reason, 'account_not_allowed');
   assert.deepStrictEqual(lines(scancelLog), []);
 });
 
@@ -397,27 +349,6 @@ test('a job queued before this change is still cancelled directly', async () => 
   assert.strictEqual(res.status, 200, JSON.stringify(res.body));
   assert.deepStrictEqual(as.calls(), []);
   assert.deepStrictEqual(lines(scancelLog), ['4242']);
-});
-
-// ---- the account view ----------------------------------------------------
-
-test('both account routes say how things stand, only ever for the caller', async () => {
-  for (const url of ['/my-account', '/external/account']) {
-    const res = await call('GET', `${url}?username=bob`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.body.state, 'linked');
-    assert.strictEqual(res.body.username, 'alice');
-    assert.strictEqual(res.body.command, null);
-  }
-  fs.rmSync(allowFile());
-  let res = await call('GET', '/my-account');
-  assert.deepStrictEqual([res.body.state, res.body.command], ['not_linked', runAs.linkCommand(CODE)]);
-  as.account('alice', { groups: ['sudo'] });
-  res = await call('GET', '/my-account');
-  assert.strictEqual(res.body.state, 'not_allowed');
-  fs.rmSync(as.launcherPath);
-  res = await call('GET', '/my-account');
-  assert.strictEqual(res.body.state, 'unavailable');
 });
 
 // ---- what is installed ---------------------------------------------------

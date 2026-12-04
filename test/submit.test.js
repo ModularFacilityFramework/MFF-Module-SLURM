@@ -13,12 +13,11 @@ const acc = require('../backend/services/slurmAccounting');
 const { setupStubs, fakePool } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
-let stubs; let as; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
+let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
 const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'fold' });
 
 async function start({ appParser = false } = {}) {
   pool = fakePool();
-  as.seed(pool);
   const coreApi = {
     pool,
     authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'abcfold'; next(); },
@@ -68,7 +67,7 @@ test.beforeEach(t => {
   const sbatch = path.join(stubs.dir, 'sbatch');
   fs.writeFileSync(sbatch, `#!/bin/sh\necho "$*" >> "${ran}"\necho "Submitted batch job 4242"\n`, { mode: 0o755 });
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent });
-  as = setupRunAs(stubs.dir, { sbatch, scancel: path.join(stubs.dir, 'scancel') });
+  setupRunAs(stubs.dir, { sbatch, scancel: path.join(stubs.dir, 'scancel') });
   acc.invalidateCache();
 });
 test.afterEach(async () => {
