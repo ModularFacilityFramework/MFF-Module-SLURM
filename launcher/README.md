@@ -15,8 +15,7 @@ request on standard input, and only ever runs `sbatch` on the job folder's
 - accounts in a group that gives root or as good as root, except those root has
   listed in `allowAdminAccounts` (below).
 
-There is nothing for a user to do. The account is chosen by name alone, so give
-MFF user names only to the people who own the server account of that name.
+There is nothing for a user to do.
 
 ## Install (as root)
 
