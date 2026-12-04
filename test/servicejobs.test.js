@@ -14,7 +14,7 @@ const acc = require('../backend/services/slurmAccounting');
 const { setupStubs, fakePool } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
-let stubs; let server; let base; let pool; let runas; let top; let library; let set; let run; let ran; let scancelled;
+let stubs; let server; let base; let pool; let runas; let top; let library; let runs; let set; let run; let ran; let scancelled;
 let who; // { id, username, roles, from }
 
 const mkdir = p => { fs.mkdirSync(p); fs.chmodSync(p, 0o755); return p; };
@@ -51,12 +51,15 @@ test.beforeEach(async t => {
   top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mff-lib-')));
   fs.chmodSync(top, 0o755);
   library = mkdir(path.join(top, 'library'));
+  // the data store, written by others too
   mkdir(path.join(library, 'features'));
   set = mkdir(path.join(library, 'features', 'human'));
-  mkdir(path.join(set, 'runs'));
-  run = mkdir(path.join(set, 'runs', 'run-3-batch-1'));
+  put(path.join(set, 'P12345.pkl'), 'x', 0o664);
+  fs.chmodSync(path.join(library, 'features'), 0o2775);
+  fs.chmodSync(set, 0o2775);
+  runs = mkdir(path.join(library, 'precompute-runs'));
+  run = mkdir(path.join(runs, 'run-3-batch-1'));
   put(path.join(run, 'submit.sh'), '#!/bin/sh\n', 0o755);
-  put(path.join(set, 'P12345.pkl'));
 
   ran = path.join(stubs.dir, 'sbatch.log');
   const sbatch = put(path.join(stubs.dir, 'sbatch'), `#!/bin/sh
@@ -115,9 +118,10 @@ test('a library reached through a link may be named either way', async () => {
   const link = path.join(top, 'lib-link');
   fs.symlinkSync(library, link);
   config.alphapulldownLibraryDir = link;
-  const res = await submit(path.join(link, 'features', 'human', 'runs', 'run-3-batch-1'));
+  const named = path.join(link, 'precompute-runs', 'run-3-batch-1');
+  const res = await submit(named);
   assert.strictEqual(res.status, 200, res.text);
-  assert.ok(lines(ran)[0].startsWith(`--chdir ${path.join(link, 'features', 'human', 'runs', 'run-3-batch-1')} `), lines(ran)[0]);
+  assert.ok(lines(ran)[0].startsWith(`--chdir ${named} `), lines(ran)[0]);
 });
 
 test('only alphapulldown may ask for it, and only known kinds exist', async () => {
@@ -139,37 +143,37 @@ test('without a library setting there are no service jobs', async () => {
   await refused(await submit(), 503, 'service_not_configured', 'missing folder');
 });
 
-test('only a run folder of a feature set, by its real path', async () => {
+test('only a precompute run folder, by its real path', async () => {
   const outside = mkdir(path.join(top, 'run-3-batch-1'));
   put(path.join(outside, 'submit.sh'));
-  const other = mkdir(path.join(set, 'runs', 'mine'));
+  const other = mkdir(path.join(runs, 'mine'));
   put(path.join(other, 'submit.sh'));
-  const second = path.join(set, 'runs', 'run-9-batch-9');
+  const inStore = mkdir(path.join(set, 'run-3-batch-1'));
+  put(path.join(inStore, 'submit.sh'));
+  const second = path.join(runs, 'run-9-batch-9');
   fs.symlinkSync(run, second);
   const around = path.join(top, 'around');
-  fs.symlinkSync(set, around);
+  fs.symlinkSync(runs, around);
   const cases = {
     'the library': library,
-    'the set': set,
-    'the runs folder': path.join(set, 'runs'),
+    'the data store': inStore,
+    'the runs folder': runs,
     'another name': other,
     'outside the library': outside,
     'below a run': `${run}/..`,
     'a link to a run': second,
-    'a way round through a link': path.join(around, 'runs', 'run-3-batch-1'),
-    'a relative path': 'features/human/runs/run-3-batch-1',
-    'not there': path.join(set, 'runs', 'run-4-batch-1')
+    'a way round through a link': path.join(around, 'run-3-batch-1'),
+    'a relative path': 'precompute-runs/run-3-batch-1',
+    'not there': path.join(runs, 'run-4-batch-1')
   };
   for (const [what, workDir] of Object.entries(cases)) await refused(await submit(workDir), 403, 'workdir_not_allowed', what);
 });
 
-test('nothing on the way, in the set or in the run folder may be writable by others', async () => {
+test('nothing on the way or in the run folder may be writable by others', async () => {
   const entry = put(path.join(run, 'proteins.txt'));
   const nested = mkdir(path.join(run, 'input'));
   const deep = put(path.join(nested, 'a.fasta'));
-  const inSet = mkdir(path.join(set, 'logs'));
-  const targets = [top, library, path.join(library, 'features'), set, path.join(set, 'runs'), run, entry, nested, deep, inSet,
-    path.join(set, 'P12345.pkl'), path.join(run, 'submit.sh')];
+  const targets = [top, library, runs, run, entry, nested, deep, path.join(run, 'submit.sh')];
   for (const target of targets) {
     const { mode } = fs.statSync(target);
     for (const bit of [0o020, 0o002]) {
@@ -192,22 +196,21 @@ test('no links, hard links or other accounts\' write permission', async () => {
     await refused(await submit(), 403, 'service_folder_unsafe', what);
     fs.rmSync(p);
   }
-  fs.symlinkSync(top, path.join(set, 'logs'));
-  await refused(await submit(), 403, 'service_folder_unsafe', 'a link in the set');
-  fs.rmSync(path.join(set, 'logs'));
-
-  for (const target of [set, run, path.join(run, 'submit.sh')]) {
+  for (const target of [library, runs, run, path.join(run, 'submit.sh')]) {
     execFileSync('setfacl', ['-m', 'u:65534:rwx', target]);
     await refused(await submit(), 403, 'service_folder_unsafe', `ACL on ${path.basename(target)}`);
     execFileSync('setfacl', ['-b', target]);
   }
-  for (const target of [set, run]) {
+  for (const target of [library, runs, run]) {
     execFileSync('setfacl', ['-d', '-m', 'u:65534:rwx', target]);
     await refused(await submit(), 403, 'service_folder_unsafe', `default ACL on ${path.basename(target)}`);
     execFileSync('setfacl', ['-b', target]);
   }
-  // a default ACL that only lets others read is fine
-  execFileSync('setfacl', ['-d', '-m', 'u:65534:r-x', set]);
+  // a default ACL that only lets others read is fine, and the data store may
+  // give write access as it likes
+  execFileSync('setfacl', ['-d', '-m', 'u:65534:r-x', run]);
+  execFileSync('setfacl', ['-m', 'u:65534:rwx', set]);
+  execFileSync('setfacl', ['-d', '-m', 'u:65534:rwx', set]);
   assert.strictEqual((await submit()).status, 200);
 });
 
