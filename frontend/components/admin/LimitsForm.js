@@ -5,15 +5,17 @@ import React, { useState } from 'react';
 import { usePageState, useForget } from '../usePageState';
 import FormModal from './FormModal';
 import styles from '../../styles/Slurm.module.css';
+import { HelpTip } from '../help';
 
+// [field, label, key of its tip in tips.md]
 const INT_FIELDS = [
-  ['maxJobs', 'Max running jobs'],
-  ['maxSubmitJobs', 'Max submitted jobs'],
-  ['grpJobs', 'Group running jobs']
+  ['maxJobs', 'Max running jobs', 'max_jobs'],
+  ['maxSubmitJobs', 'Max submitted jobs', 'max_submit_jobs'],
+  ['grpJobs', 'Group running jobs', 'group_jobs']
 ];
 const TRES_FIELDS = [
-  ['grpTres', 'Group TRES (e.g. gres/gpu=4,cpu=64)'],
-  ['maxTres', 'Max TRES per job']
+  ['grpTres', 'Group TRES (e.g. gres/gpu=4,cpu=64)', 'group_tres'],
+  ['maxTres', 'Max TRES per job', 'max_tres']
 ];
 
 const show = v => (v === null || v === undefined ? '' : String(v));
@@ -23,7 +25,8 @@ export const limitsDraftKeys = draftKey => ['values', 'qos', 'defaultQos'].map(p
 // draftKey: where this form's unsaved values are kept (per user, survives
 // leaving the tab and reload); forgotten on cancel and on a valid submit -
 // with keepOnSubmit the caller forgets them once the save has succeeded.
-function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
+// help: { tab, anchor } of the page that explains these fields.
+function LimitsForm({ coreApi, help, title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
   const forget = useForget();
   const forgetDraft = () => limitsDraftKeys(draftKey).forEach(forget);
   const [values, setValues] = usePageState(`${draftKey}.values`, {
@@ -33,6 +36,8 @@ function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabe
   const [qos, setQos] = usePageState(`${draftKey}.qos`, initial.qos || [], v => Array.isArray(v) && v.every(n => qosOptions.includes(n)));
   const [defaultQos, setDefaultQos] = usePageState(`${draftKey}.defaultQos`, initial.defaultQos || '', v => v === '' || qosOptions.includes(v));
   const [problem, setProblem] = useState('');
+
+  const tipped = (tipKey, text) => <HelpTip coreApi={coreApi} {...help} tipKey={tipKey}>{text}</HelpTip>;
 
   function toggleQos(name) {
     setQos(q => (q.includes(name) ? q.filter(n => n !== name) : [...q, name]));
@@ -70,27 +75,27 @@ function LimitsForm({ title, initial, qosOptions, onSubmit, onCancel, submitLabe
     <FormModal title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
       {problem && <p className={styles.warningBanner}>{problem}</p>}
       <div className={styles.formGrid}>
-        {TRES_FIELDS.map(([key, label]) => (
+        {TRES_FIELDS.map(([key, label, tipKey]) => (
           <React.Fragment key={key}>
-            <label htmlFor={`lim-${key}`}>{label}</label>
+            <label htmlFor={`lim-${key}`}>{tipped(tipKey, label)}</label>
             <input id={`lim-${key}`} className={styles.inputWide} value={values[key]} placeholder="no limit"
               onChange={e => setValues({ ...values, [key]: e.target.value })} />
           </React.Fragment>
         ))}
-        {INT_FIELDS.map(([key, label]) => (
+        {INT_FIELDS.map(([key, label, tipKey]) => (
           <React.Fragment key={key}>
-            <label htmlFor={`lim-${key}`}>{label}</label>
+            <label htmlFor={`lim-${key}`}>{tipped(tipKey, label)}</label>
             <input id={`lim-${key}`} className={styles.inputWide} value={values[key]} placeholder="unlimited"
               onChange={e => setValues({ ...values, [key]: e.target.value })} />
           </React.Fragment>
         ))}
-        <label>QOS allowed</label>
+        <label>{tipped('qos', 'QOS allowed')}</label>
         <div className={styles.checkGrid}>
           {qosOptions.map(name => (
             <label key={name}><input type="checkbox" checked={qos.includes(name)} onChange={() => toggleQos(name)} /> {name}</label>
           ))}
         </div>
-        <label htmlFor="lim-defqos">Default QOS</label>
+        <label htmlFor="lim-defqos">{tipped('default_qos', 'Default QOS')}</label>
         <select id="lim-defqos" className={styles.inputWide} value={defaultQos} onChange={e => setDefaultQos(e.target.value)}>
           <option value="">(unchanged)</option>
           {qosOptions.map(name => <option key={name} value={name}>{name}</option>)}

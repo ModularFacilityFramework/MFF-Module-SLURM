@@ -12,6 +12,7 @@ import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
 import { formatDate, formatDateTime, dayFirstText } from '../dates';
 import useHoldReload from '../useHoldReload';
+import { HelpIcon, HelpTip } from '../help';
 
 const STATUS = {
   mapped: ['Mapped', 'chipGreen'],
@@ -153,7 +154,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
     <div>
       {error && <p className={styles.errorBanner}>{error}</p>}
       {data.financeError && (
-        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {dayFirstText(data.financeError)}. Nothing in Slurm is changed while this lasts.</p>
+        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {dayFirstText(data.financeError)}. Nothing in Slurm is changed while this lasts. <HelpIcon coreApi={coreApi} page="allocations" anchor="allocations-problems" label="this message" /></p>
       )}
       {unmapped.length > 0 && (
         <p className={styles.warningBanner}>
@@ -166,7 +167,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>GPU allocations - today is {formatDate(data.date)}</h4>
+          <h4>GPU allocations - today is {formatDate(data.date)} <HelpIcon coreApi={coreApi} page="allocations" label="GPU allocations" /></h4>
           <div>
             <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>
             <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>
@@ -186,6 +187,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
           </select>
           <span className={styles.mutedText}> server time </span>
+          <HelpTip coreApi={coreApi} tab="allocations" tipKey="auto_sync" anchor="allocations-sync" />
           <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>
           <span className={styles.mutedText}>
             {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
@@ -210,11 +212,11 @@ function AllocationsTab({ coreApi, isAdmin }) {
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={table} column="group">Group</Th>
-                <Th coreApi={coreApi} table={table} column="account">Slurm account</Th>
-                <Th coreApi={coreApi} table={table} column="today">GPUs today</Th>
-                <Th coreApi={coreApi} table={table} column="now">Account now</Th>
-                <Th coreApi={coreApi} table={table} column="next">Next change</Th>
-                <Th coreApi={coreApi} table={table} column="status">Status</Th>
+                <Th coreApi={coreApi} table={table} column="account" tip={{ tab: 'allocations', tipKey: 'account', anchor: 'allocations-sync' }}>Slurm account</Th>
+                <Th coreApi={coreApi} table={table} column="today" tip={{ tab: 'allocations', tipKey: 'today', anchor: 'allocations-quota' }}>GPUs today</Th>
+                <Th coreApi={coreApi} table={table} column="now" tip={{ tab: 'allocations', tipKey: 'now', anchor: 'allocations-quota' }}>Account now</Th>
+                <Th coreApi={coreApi} table={table} column="next" tip={{ tab: 'allocations', tipKey: 'next_change', anchor: 'allocations-quota' }}>Next change</Th>
+                <Th coreApi={coreApi} table={table} column="status" tip={{ tab: 'allocations', tipKey: 'status', anchor: 'allocations-problems' }}>Status</Th>
               </tr>
             </thead>
             <tbody>

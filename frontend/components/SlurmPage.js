@@ -30,6 +30,7 @@ import AuditTab from './tabs/AuditTab';
 import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dates';
+import { HelpIcon } from './help';
 
 const TABS = [
   { key: 'monitor', label: 'Monitor' },
@@ -83,7 +84,7 @@ function SlurmPage({ coreApi }) {
   useEffect(() => { refresh(); }, [refresh]);
 
   if (loading && !stats) return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
-  if (error) return <div className={styles.widgetContainer}><p className={styles.errorBanner}>{error}</p></div>;
+  if (error) return <div className={styles.widgetContainer}><p className={styles.errorBanner}>{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p></div>;
 
   const visibleTabs = TABS.filter(
     tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
@@ -109,7 +110,7 @@ function SlurmPage({ coreApi }) {
   return (
     <div className={styles.widgetContainer}>
       {visibleTabs.length === 0 ? (
-        <p className={styles.empty}>You don't have access to any tab in this module.</p>
+        <p className={styles.empty}>You don't have access to any tab in this module. <HelpIcon coreApi={coreApi} page="faq" anchor="faq-tabs" label="this message" /></p>
       ) : (
         <>
           <div className={styles.topTabBar}>

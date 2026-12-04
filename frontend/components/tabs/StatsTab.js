@@ -9,6 +9,7 @@ import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
 import { formatDate, formatMonth, dayFirstText } from '../dates';
+import { HelpIcon } from '../help';
 
 const GRANULARITIES = ['day', 'month', 'year'];
 
@@ -41,9 +42,9 @@ function UsageTable({ coreApi, partition, granularity, rows }) {
         <thead>
           <tr>
             <Th coreApi={coreApi} table={table} column="period">Period</Th>
-            <Th coreApi={coreApi} table={table} column="occupancy">Node occupancy</Th>
-            <Th coreApi={coreApi} table={table} column="running">Avg jobs running</Th>
-            <Th coreApi={coreApi} table={table} column="pending">Avg jobs pending</Th>
+            <Th coreApi={coreApi} table={table} column="occupancy" tip={{ tab: 'stats', tipKey: 'occupancy', anchor: 'stats-columns' }}>Node occupancy</Th>
+            <Th coreApi={coreApi} table={table} column="running" tip={{ tab: 'stats', tipKey: 'avg_running', anchor: 'stats-columns' }}>Avg jobs running</Th>
+            <Th coreApi={coreApi} table={table} column="pending" tip={{ tab: 'stats', tipKey: 'avg_pending', anchor: 'stats-columns' }}>Avg jobs pending</Th>
           </tr>
         </thead>
         <tbody>
@@ -82,7 +83,7 @@ function StatsTab({ coreApi }) {
   return (
     <div>
       <div className={styles.tabHeader}>
-        <h4>Stats</h4>
+        <h4>Stats <HelpIcon coreApi={coreApi} page="stats" label="Stats" /></h4>
         <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>

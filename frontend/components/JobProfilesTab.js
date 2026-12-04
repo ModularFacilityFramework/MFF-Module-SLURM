@@ -10,6 +10,7 @@ import { useTable, Th } from './sortableTable';
 import { slurmMinutes, memoryMb, numberOrEmpty } from './tableValues';
 import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dates';
+import { HelpIcon } from './help';
 
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
 const EMPTY_PROFILE = { gpuCount: '', partition: '', gres: '', cpusPerTask: '', mem: '', time: '' };
@@ -91,7 +92,7 @@ function JobProfilesTab({ coreApi, isAdmin }) {
       {error && <p className={styles.errorBanner}>{error}</p>}
 
       <div className={styles.section}>
-        <div className={styles.tabHeader}><h4>GPU models</h4></div>
+        <div className={styles.tabHeader}><h4>GPU models <HelpIcon coreApi={coreApi} page="job-profiles" anchor="job-profiles-models" label="GPU models" /></h4></div>
         <p className={styles.metaText}>
           Slurm reports GPU model and count only - memory size is a fact this module can't discover on its own,
           so it's entered here. Model name must match exactly what appears in Slurm's gres strings (e.g. quadro_rtx_5000).
@@ -100,8 +101,8 @@ function JobProfilesTab({ coreApi, isAdmin }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <Th coreApi={coreApi} table={modelTable} column="model">Model</Th>
-                <Th coreApi={coreApi} table={modelTable} column="memory">Memory (GB)</Th>
+                <Th coreApi={coreApi} table={modelTable} column="model" tip={{ tab: 'job-profiles', tipKey: 'model', anchor: 'job-profiles-models' }}>Model</Th>
+                <Th coreApi={coreApi} table={modelTable} column="memory" tip={{ tab: 'job-profiles', tipKey: 'memory_gb', anchor: 'job-profiles-models' }}>Memory (GB)</Th>
                 <th></th>
               </tr>
             </thead>
@@ -143,7 +144,7 @@ function JobProfilesTab({ coreApi, isAdmin }) {
       </div>
 
       <div className={styles.section}>
-        <div className={styles.tabHeader}><h4>Resource profiles</h4></div>
+        <div className={styles.tabHeader}><h4>Resource profiles <HelpIcon coreApi={coreApi} page="job-profiles" anchor="job-profiles-profiles" label="Resource profiles" /></h4></div>
         <p className={styles.metaText}>
           For a job requesting N GPUs, which partition/gres/cpus/mem/time this facility hands back to a requesting
           module (e.g. ABCFold's coreApi.slurm.getResourceProfile()). Genuinely a policy choice - not derivable from live Slurm state.
@@ -152,12 +153,12 @@ function JobProfilesTab({ coreApi, isAdmin }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <Th coreApi={coreApi} table={profileTable} column="gpuCount">GPU count</Th>
-                <Th coreApi={coreApi} table={profileTable} column="partition">Partition</Th>
-                <Th coreApi={coreApi} table={profileTable} column="gres">Gres</Th>
-                <Th coreApi={coreApi} table={profileTable} column="cpus">CPUs/task</Th>
-                <Th coreApi={coreApi} table={profileTable} column="mem">Mem</Th>
-                <Th coreApi={coreApi} table={profileTable} column="time">Time</Th>
+                <Th coreApi={coreApi} table={profileTable} column="gpuCount" tip={{ tab: 'job-profiles', tipKey: 'gpu_count', anchor: 'job-profiles-profiles' }}>GPU count</Th>
+                <Th coreApi={coreApi} table={profileTable} column="partition" tip={{ tab: 'job-profiles', tipKey: 'partition', anchor: 'job-profiles-profiles' }}>Partition</Th>
+                <Th coreApi={coreApi} table={profileTable} column="gres" tip={{ tab: 'job-profiles', tipKey: 'gres', anchor: 'job-profiles-profiles' }}>Gres</Th>
+                <Th coreApi={coreApi} table={profileTable} column="cpus" tip={{ tab: 'job-profiles', tipKey: 'cpus_per_task', anchor: 'job-profiles-profiles' }}>CPUs/task</Th>
+                <Th coreApi={coreApi} table={profileTable} column="mem" tip={{ tab: 'job-profiles', tipKey: 'mem', anchor: 'job-profiles-profiles' }}>Mem</Th>
+                <Th coreApi={coreApi} table={profileTable} column="time" tip={{ tab: 'job-profiles', tipKey: 'time', anchor: 'job-profiles-profiles' }}>Time</Th>
                 <th></th>
               </tr>
             </thead>

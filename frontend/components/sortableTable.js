@@ -7,8 +7,11 @@
 //   const table = useTable(coreApi, rows, { name: r => r.name }, 'page.table');
 //   <Th coreApi={coreApi} table={table} column="name">Name</Th>
 //   table.rows.map(...)
+//
+// tip={{ tab, tipKey, anchor }} puts core's help tip on the header text.
 import React from 'react';
 import { tableKey } from './tableValues';
+import { HelpTip } from './help';
 
 export function useTable(coreApi, rows, columns, id) {
   // Which of the two is used never changes while the app runs, so the hook
@@ -19,12 +22,13 @@ export function useTable(coreApi, rows, columns, id) {
   return coreHook(rows, columns, { rememberAs: tableKey(id) });
 }
 
-export function Th({ coreApi, table, column, label, children, ...rest }) {
-  if (table.plain) return <th {...rest}>{children}</th>;
+export function Th({ coreApi, table, column, label, tip, children, ...rest }) {
+  const shown = tip ? <HelpTip coreApi={coreApi} {...tip}>{children}</HelpTip> : children;
+  if (table.plain) return <th {...rest}>{shown}</th>;
   const { SortHeader } = coreApi.ui;
   return (
     <SortHeader {...rest} table={table} column={column} label={label || (typeof children === 'string' ? children : column)}>
-      {children}
+      {shown}
     </SortHeader>
   );
 }

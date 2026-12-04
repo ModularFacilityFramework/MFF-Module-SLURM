@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePageState } from './usePageState';
 import { dayFirstText } from './dates';
 import styles from '../styles/Slurm.module.css';
+import { HelpIcon } from './help';
 
 // Admin-only, destructive controls - rendering this component at all is
 // already gated by the caller (SlurmPage) checking coreApi.useRoles(). Every
@@ -48,7 +49,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
 
   return (
     <div className={styles.panel}>
-      <h4>Restart controls</h4>
+      <h4>Restart controls <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-admin" label="Restart controls" /></h4>
 
       <div className={styles.actionRow}>
         <select value={selectedNode} onChange={e => setSelectedNode(e.target.value)}>

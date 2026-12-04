@@ -5,6 +5,7 @@ import React from 'react';
 import NodeTable from '../NodeTable';
 import Sparkline from '../Sparkline';
 import styles from '../../styles/Slurm.module.css';
+import { HelpIcon, HelpTip } from '../help';
 
 // CPUs actually allocated to jobs submitted *to this partition*, as a % of
 // its total CPUs - not node-level busy/idle state, which is identical for
@@ -20,7 +21,7 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
   return (
     <div>
       <div className={styles.tabHeader}>
-        <h4>Partitions</h4>
+        <h4>Partitions <HelpIcon coreApi={coreApi} page="partitions" label="Partitions" /></h4>
         <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
@@ -43,10 +44,10 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
             <p className={styles.metaText}>
               Nodes: {p.nodesIdle} idle / {p.nodesAlloc} alloc / {p.nodesDown} down / {p.nodesOther} other (of {p.totalNodes})
               {' · '}CPUs in use (this partition): {p.cpusAllocated} / {p.totalCpus} ({p.cpuOccupancyPct}%)
-              {' · '}Max wall time: {p.limits.maxWallTimeMinutes ?? 'unlimited'} min
-              {' · '}Max nodes/job: {p.limits.maxNodesPerJob ?? 'unlimited'}
-              {' · '}Oversubscribe: {p.limits.oversubscribe ? 'yes' : 'no'}
-              {' · '}Priority tier: {p.limits.priorityTier ?? '–'}
+              {' · '}<HelpTip coreApi={coreApi} tab="partitions" tipKey="max_wall_time" anchor="partitions-panel">Max wall time</HelpTip>: {p.limits.maxWallTimeMinutes ?? 'unlimited'} min
+              {' · '}<HelpTip coreApi={coreApi} tab="partitions" tipKey="max_nodes" anchor="partitions-panel">Max nodes/job</HelpTip>: {p.limits.maxNodesPerJob ?? 'unlimited'}
+              {' · '}<HelpTip coreApi={coreApi} tab="partitions" tipKey="oversubscribe" anchor="partitions-panel">Oversubscribe</HelpTip>: {p.limits.oversubscribe ? 'yes' : 'no'}
+              {' · '}<HelpTip coreApi={coreApi} tab="partitions" tipKey="priority_tier" anchor="partitions-panel">Priority tier</HelpTip>: {p.limits.priorityTier ?? '–'}
             </p>
 
             <NodeTable tableId="partitions.nodes" nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />

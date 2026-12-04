@@ -11,6 +11,7 @@ import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/ConfirmChange';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
+import { HelpIcon, HelpTip } from '../help';
 
 function limitSummary(a) {
   const parts = [];
@@ -25,7 +26,7 @@ function limitSummary(a) {
 // One simple form: who, which account, how many GPUs. One button does it all.
 const addDraftKeys = user => ['name', 'account', 'gpus'].map(f => `users.add.${user || '_new'}.${f}`);
 
-function AddToAccountForm({ user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
+function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
   // Unsaved values are kept (per user) until the form is cancelled or done.
   const [kName, kAccount, kGpus] = addDraftKeys(user);
   const [name, setName] = usePageState(kName, user || '', v => typeof v === 'string');
@@ -37,26 +38,26 @@ function AddToAccountForm({ user, accounts, defaultAccount, onSubmit, onCancel, 
       submitDisabled={!name.trim() || !account || !validGpus}
       onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, gpuQuota: Number(gpus) })} onCancel={onCancel}>
       <div className={styles.formGrid}>
-        <label htmlFor="add-user">User name</label>
+        <label htmlFor="add-user"><HelpTip coreApi={coreApi} tab="users" tipKey="user_name" anchor="users-add">User name</HelpTip></label>
         <input id="add-user" className={styles.inputWide} value={name} disabled={lockUser} onChange={e => setName(e.target.value)} />
-        <label htmlFor="add-account">Account</label>
+        <label htmlFor="add-account"><HelpTip coreApi={coreApi} tab="users" tipKey="account" anchor="users-add">Account</HelpTip></label>
         <select id="add-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
           {accounts.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
-        <label htmlFor="add-gpus">GPU quota (number of GPUs)</label>
+        <label htmlFor="add-gpus"><HelpTip coreApi={coreApi} tab="users" tipKey="gpu_quota" anchor="users-add">GPU quota (number of GPUs)</HelpTip></label>
         <input id="add-gpus" className={styles.inputWide} type="number" min="0" step="1" value={gpus} onChange={e => setGpus(e.target.value)} />
       </div>
     </FormModal>
   );
 }
 
-function DefaultAccountForm({ user, onSubmit, onCancel, busy, error }) {
+function DefaultAccountForm({ coreApi, user, onSubmit, onCancel, busy, error }) {
   const mine = [...new Set(user.accounts.map(a => a.account))];
   const [account, setAccount] = useState(mine.find(a => a !== user.defaultAccount) || mine[0] || '');
   return (
     <FormModal title={`Default account of ${user.name}`} submitLabel="Save" busyLabel="Saving..." busy={busy} error={error} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
       <div className={styles.formGrid}>
-        <label htmlFor="def-account">Default account</label>
+        <label htmlFor="def-account"><HelpTip coreApi={coreApi} tab="users" tipKey="default_account" anchor="users-change">Default account</HelpTip></label>
         <select id="def-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
           {mine.map(a => <option key={a} value={a}>{a}{a === user.defaultAccount ? ' (current)' : ''}</option>)}
         </select>
@@ -168,12 +169,12 @@ function UsersTab({ coreApi, isAdmin }) {
       {flow.dialog}
       {direct.notice}
       {form && form.type === 'add' && (
-        <AddToAccountForm user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
+        <AddToAccountForm coreApi={coreApi} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
           busy={direct.busy} error={direct.error} onCancel={closeForm}
           onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body)} />
       )}
       {form && form.type === 'default' && (
-        <DefaultAccountForm user={form.user} busy={direct.busy} error={direct.error} onCancel={closeForm}
+        <DefaultAccountForm coreApi={coreApi} user={form.user} busy={direct.busy} error={direct.error} onCancel={closeForm}
           onSubmit={body => submitForm('/slurm/admin/users/default-account', body)} />
       )}
       {form && form.type === 'pick' && (
@@ -181,6 +182,8 @@ function UsersTab({ coreApi, isAdmin }) {
       )}
       {form && form.type === 'limits' && (
         <LimitsForm
+          coreApi={coreApi}
+          help={{ tab: 'users', anchor: 'users-limits' }}
           title={`Limits and QOS of ${form.user.name} in ${form.account}`}
           draftKey={`users.limits.${form.user.name}.${form.account}`}
           keepOnSubmit
@@ -204,7 +207,7 @@ function UsersTab({ coreApi, isAdmin }) {
 
       {data.mffAvailable && data.mffWithoutSlurm.length > 0 && (
         <div className={styles.section}>
-          <div className={styles.tabHeader}><h4>MFF users with no Slurm user</h4></div>
+          <div className={styles.tabHeader}><h4>MFF users with no Slurm user <HelpIcon coreApi={coreApi} page="users" anchor="users-add" label="Adding a person" /></h4></div>
           <p className={styles.metaText}>
             These people can log in to the app but cannot submit jobs: Slurm refuses them with
             "MFF user '...' is not a Slurm user". The MFF user name is used as the Slurm (Linux) user name.
@@ -232,7 +235,7 @@ function UsersTab({ coreApi, isAdmin }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>Slurm users</h4>
+          <h4>Slurm users <HelpIcon coreApi={coreApi} page="users" label="Slurm users" /></h4>
           <div>
             <input className={styles.filterInput} placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
             <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: '' })}>Add user...</button>
@@ -244,12 +247,12 @@ function UsersTab({ coreApi, isAdmin }) {
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={userTable} column="user">User</Th>
-                <Th coreApi={coreApi} table={userTable} column="mff">MFF</Th>
-                <Th coreApi={coreApi} table={userTable} column="defaultAccount">Default account</Th>
-                <Th coreApi={coreApi} table={userTable} column="accounts">Accounts and limits</Th>
-                <Th coreApi={coreApi} table={userTable} column="qos">QOS</Th>
-                <Th coreApi={coreApi} table={userTable} column="adminLevel">Admin level</Th>
-                <Th coreApi={coreApi} table={userTable} column="state">State</Th>
+                <Th coreApi={coreApi} table={userTable} column="mff" tip={{ tab: 'users', tipKey: 'mff', anchor: 'users-change' }}>MFF</Th>
+                <Th coreApi={coreApi} table={userTable} column="defaultAccount" tip={{ tab: 'users', tipKey: 'default_account', anchor: 'users-change' }}>Default account</Th>
+                <Th coreApi={coreApi} table={userTable} column="accounts" tip={{ tab: 'users', tipKey: 'limits', anchor: 'users-limits' }}>Accounts and limits</Th>
+                <Th coreApi={coreApi} table={userTable} column="qos" tip={{ tab: 'users', tipKey: 'qos', anchor: 'users-limits' }}>QOS</Th>
+                <Th coreApi={coreApi} table={userTable} column="adminLevel" tip={{ tab: 'users', tipKey: 'admin_level', anchor: 'users-change' }}>Admin level</Th>
+                <Th coreApi={coreApi} table={userTable} column="state" tip={{ tab: 'users', tipKey: 'block', anchor: 'users-change' }}>State</Th>
                 <th></th>
               </tr>
             </thead>
