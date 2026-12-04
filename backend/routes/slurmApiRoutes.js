@@ -306,9 +306,15 @@ module.exports = function buildRouter(coreApi) {
       const job = await loadOwnedJob(jobId, req);
       // cancelled as the account it runs as, with its submitter's own code
       // (also when an administrator cancels it)
-      const account = job.runAs
-        ? { name: job.runAs, code: await runAs.linkCode(coreApi.pool, job.submittedByUserId, job.runAs) }
-        : null;
+      let account = null;
+      if (job.runAs) {
+        const code = await runAs.storedCode(coreApi.pool, job.submittedByUserId, job.runAs);
+        if (!code) {
+          throw new runAs.RunAsRefused('account_not_linked',
+            `This job runs as the server account '${job.runAs}', which its sender's MFF user is no longer linked to. Cancel it on the server (scancel ${jobId}).`);
+        }
+        account = { name: job.runAs, code };
+      }
       const result = await slurmJobs.cancelJob(jobId, account);
       if (result.alreadyFinished) {
         return res.status(409).json({ error: 'Job already finished', state: result.state });
