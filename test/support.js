@@ -106,7 +106,7 @@ echo ok
 // Minimal in-memory stand-in for the mariadb pool, covering the queries
 // the module issues. Rows are plain objects keyed by table.
 function fakePool() {
-  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], now: () => new Date() };
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], slurm_account_link: new Map(), now: () => new Date() };
   const conn = {
     release() {},
     async query(sql, params = []) {
@@ -152,9 +152,24 @@ function fakePool() {
       if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
         return tables.slurm_submitted_job.filter(r => params.includes(r.jobId));
       }
+      if (/^SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs FROM slurm_submitted_job/.test(s)) {
+        return tables.slurm_submitted_job.filter(r => r.jobId === params[0]).map(r => ({ submittedByUserId: r.userId, runAs: r.runAs }));
+      }
+      if (/^SELECT username, code FROM slurm_account_link WHERE user_id/.test(s)) {
+        const row = tables.slurm_account_link.get(params[0]);
+        return row ? [{ ...row }] : [];
+      }
+      if (/^INSERT IGNORE INTO slurm_account_link/.test(s)) {
+        if (!tables.slurm_account_link.has(params[0])) tables.slurm_account_link.set(params[0], { username: params[1], code: params[2] });
+        return { affectedRows: 1 };
+      }
+      if (/^UPDATE slurm_account_link SET username/.test(s)) {
+        tables.slurm_account_link.set(params[2], { username: params[0], code: params[1] });
+        return { affectedRows: 1 };
+      }
       if (/^INSERT INTO slurm_submitted_job \(/.test(s)) {
-        const [jobId, userId, username, jobName, workDir] = params;
-        tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir });
+        const [jobId, userId, username, jobName, workDir, runAs] = params;
+        tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir, runAs });
         return { affectedRows: 1 };
       }
       throw new Error(`fakePool: unhandled query: ${s}`);

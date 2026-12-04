@@ -24,9 +24,8 @@ function isStaff(user) {
 
 const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 
-// For a job sent through POST /external/jobs the user name Slurm shows does not
-// say who submitted it, so a matching name is not enough: a job this module
-// recorded as submitted by somebody else is never the caller's own. Returns
+// A matching name is not enough: user names can be given again, and a job
+// this module recorded as submitted by somebody else is never the caller's own. Returns
 // those ids out of `ids`. A database error is thrown, never ignored.
 async function submittedByOthers(pool, ids, userId) {
   const wanted = [...new Set(ids.filter(Boolean))];

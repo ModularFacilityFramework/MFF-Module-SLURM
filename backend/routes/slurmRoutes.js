@@ -8,6 +8,7 @@ const slurmRestart = require('../services/slurmRestart');
 const slurmLogs = require('../services/slurmLogs');
 const slurmRecover = require('../services/slurmRecover');
 const requireServerInfoAccess = require('../services/slurmServerInfo');
+const runAs = require('../services/slurmRunAs');
 const { logAdmin } = require('../services/slurmAudit');
 const { ADMIN_ROLES } = require('../services/adminRoles');
 
@@ -59,6 +60,17 @@ module.exports = function buildRouter(coreApi) {
   // Server information: staff/developers or the user's own slurm grant, also
   // when the call comes through another module.
   const serverInfo = requireServerInfoAccess(coreApi);
+
+  // The caller's own server account: may their jobs run as it, and if not,
+  // what to do. Only ever about the caller.
+  router.get('/my-account', coreApi.authenticateToken, async (req, res) => {
+    try {
+      res.json(await runAs.describe(coreApi.pool, req.user));
+    } catch (err) {
+      console.error(`[slurm] could not check the account of '${req.user.username}': ${err.message}`);
+      res.status(502).json({ error: 'Failed to check your server account', message: 'The check failed (see the backend log).' });
+    }
+  });
 
   // GET /api/slurm/nodes - live node list
   router.get('/nodes', coreApi.authenticateToken, serverInfo, async (req, res) => {

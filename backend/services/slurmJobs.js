@@ -1,48 +1,26 @@
 // Job submission hand-off for other modules (e.g. ABCFold) via the
-// external API (backend/routes/slurmApiRoutes.js). This module never
-// creates, writes into, or reads from any directory itself - workDir is
-// an already-prepared directory (containing SCRIPT_FILENAME and whatever
-// input files the job needs) that the caller hands this module as an
-// opaque string, exactly like any other Slurm CLI argument (a node name,
-// a job id). Provisioning that directory and writing the script/input
-// files into it is entirely someone else's responsibility (core, or
-// whichever system core delegates that to) - this module only ever runs
-// `sbatch --chdir <workDir> ...` against it, never touching the
-// filesystem directly.
+// external API (backend/routes/slurmApiRoutes.js). workDir is an
+// already-prepared directory holding SCRIPT_FILENAME and the job's input
+// files. The job is submitted (and cancelled) as the submitting user's own
+// server account, through slurmRunAs.js; the script runs with that account's
+// rights, never the backend's.
 const { execFile } = require('child_process');
 const config = require('../config/slurmConfig');
+const runAs = require('./slurmRunAs');
 
 const SCRIPT_FILENAME = 'submit.sh';
 const STDOUT_FILENAME = 'slurm.out';
 const STDERR_FILENAME = 'slurm.err';
 
-async function submitJob({ workDir, jobName }) {
+// account: what slurmRunAs.prepare() answered. The launcher fixes the script
+// and output names (the same as above), so whoever owns workDir always knows
+// where to find them.
+async function submitJob({ workDir, jobName, account }) {
   if (!workDir || typeof workDir !== 'string') {
     throw new Error(`workDir is required - an already-prepared directory containing ${SCRIPT_FILENAME}`);
   }
-
-  // --output/--error are set explicitly to fixed names (rather than left
-  // to Slurm's own %j-based default, or to whatever the submitted script
-  // does or doesn't set) so whoever owns workDir always knows exactly
-  // where to find them afterwards.
-  const result = await new Promise(resolve => {
-    execFile(
-      config.sbatchBin,
-      ['--chdir', workDir, `--output=${STDOUT_FILENAME}`, `--error=${STDERR_FILENAME}`, SCRIPT_FILENAME],
-      (err, stdout, stderr) => {
-        resolve({ success: !err, stdout: stdout || '', stderr: stderr || (err ? err.message : '') });
-      }
-    );
-  });
-
-  if (!result.success) {
-    throw new Error(`sbatch failed: ${result.stderr.trim()}`);
-  }
-  const match = result.stdout.match(/Submitted batch job (\d+)/);
-  if (!match) {
-    throw new Error(`could not parse job id from sbatch output: ${result.stdout.trim()}`);
-  }
-  return { jobId: Number(match[1]), jobName: jobName || null };
+  const reply = await runAs.launch(account.name, { action: 'submit', code: account.code, workDir });
+  return { jobId: reply.jobId, jobName: jobName || null };
 }
 
 async function getJobStatus(jobId) {
@@ -88,19 +66,24 @@ function isTerminalState(state) {
 
 // Cancels one job. Refuses (returns { alreadyFinished: true, state }) when
 // the job is already in a terminal state, so scancel never runs against a
-// finished job. Otherwise runs `scancel <jobId>` - jobId is validated as a
-// positive integer and passed as its own argv entry, never a shell string.
-async function cancelJob(jobId) {
+// finished job. `account` is the account the job was submitted as; without one
+// (a job queued by an earlier version, which ran as the backend) scancel runs
+// directly. jobId is validated as a positive integer, never a shell string.
+async function cancelJob(jobId, account) {
   const status = await getJobStatus(jobId);
   if (isTerminalState(status.state)) {
     return { alreadyFinished: true, state: status.state };
   }
-  await new Promise((resolve, reject) => {
-    execFile(config.scancelBin, [String(jobId)], (err, stdout, stderr) => {
-      if (err) return reject(new Error(`scancel failed: ${(stderr || err.message).trim()}`));
-      resolve();
+  if (account) {
+    await runAs.launch(account.name, { action: 'cancel', code: account.code, jobId });
+  } else {
+    await new Promise((resolve, reject) => {
+      execFile(config.scancelBin, [String(jobId)], (err, stdout, stderr) => {
+        if (err) return reject(new Error(`scancel failed: ${(stderr || err.message).trim()}`));
+        resolve();
+      });
     });
-  });
+  }
   return { alreadyFinished: false, jobId, state: 'CANCELLED' };
 }
 

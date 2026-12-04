@@ -150,8 +150,22 @@ CREATE TABLE IF NOT EXISTS slurm_submitted_job (
   submitted_by_username VARCHAR(255) NOT NULL,
   job_name VARCHAR(255),
   work_dir VARCHAR(500),
+  -- the server account the job was submitted as; NULL for jobs queued before
+  -- jobs ran as the user
+  run_as VARCHAR(255),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_submitted_by (submitted_by_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE slurm_submitted_job ADD COLUMN IF NOT EXISTS run_as VARCHAR(255);
+
+-- One code for each MFF user (backend/services/slurmRunAs.js). The user writes
+-- it into their server account once, which lets MFF run their jobs as them.
+CREATE TABLE IF NOT EXISTS slurm_account_link (
+  user_id BIGINT NOT NULL PRIMARY KEY,
+  username VARCHAR(255) NOT NULL,
+  code CHAR(64) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Audit trail for every admin change made through the Users / Accounts /
