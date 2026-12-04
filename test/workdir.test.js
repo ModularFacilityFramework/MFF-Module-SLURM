@@ -44,12 +44,11 @@ test.beforeEach(async t => {
   const sbatch = path.join(stubs.dir, 'sbatch');
   fs.writeFileSync(sbatch, `#!/bin/sh\necho "$*" >> "${ran}"\necho "Submitted batch job 4242"\n`, { mode: 0o755 });
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent });
-  const as = setupRunAs(stubs.dir, { sbatch });
+  setupRunAs(stubs.dir, { sbatch });
   acc.invalidateCache();
   who = { delegatedFrom: 'abcfold' };
   workspaceAnswer = user => ({ active: true, path: ws(user.id), reason: null });
   pool = fakePool();
-  as.seed(pool);
   const coreApi = {
     pool,
     authenticateToken: (req, res, next) => {

@@ -201,7 +201,7 @@ module.exports = function buildRouter(coreApi) {
     try {
       checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir);
       // first that this account may run jobs at all, only then touch the folder
-      account = await runAs.prepare(coreApi.pool, req.user);
+      account = await runAs.prepare(req.user);
       await folderAccess.grant({ ...checked, uid: account.uid });
     } catch (err) {
       return refusePolicy(req, res, err);
@@ -304,17 +304,9 @@ module.exports = function buildRouter(coreApi) {
     if (jobId === null) return;
     try {
       const job = await loadOwnedJob(jobId, req);
-      // cancelled as the account it runs as, with its submitter's own code
-      // (also when an administrator cancels it)
-      let account = null;
-      if (job.runAs) {
-        const code = await runAs.storedCode(coreApi.pool, job.submittedByUserId, job.runAs);
-        if (!code) {
-          throw new runAs.RunAsRefused('account_not_linked',
-            `This job runs as the server account '${job.runAs}', which its sender's MFF user is no longer linked to. Cancel it on the server (scancel ${jobId}).`);
-        }
-        account = { name: job.runAs, code };
-      }
+      // cancelled as the account it runs as (also when an administrator
+      // cancels it)
+      const account = job.runAs ? { name: job.runAs } : null;
       const result = await slurmJobs.cancelJob(jobId, account);
       if (result.alreadyFinished) {
         return res.status(409).json({ error: 'Job already finished', state: result.state });
@@ -414,17 +406,6 @@ module.exports = function buildRouter(coreApi) {
       res.json(await readonly.getClusterState({ staff: readonly.isStaff(req.user) && !ownOnly }));
     } catch (err) {
       slurmUnavailable(res, 'the cluster state', err);
-    }
-  });
-
-  // GET /api/slurm/external/account - can the CALLING user's jobs run as
-  // their own server account, and if not, what to do about it.
-  router.get('/account', coreApi.authenticateToken, async (req, res) => {
-    try {
-      res.json(await runAs.describe(coreApi.pool, req.user));
-    } catch (err) {
-      console.error(`[slurm] could not check the account of '${req.user.username}': ${err.message}`);
-      res.status(502).json({ error: 'Failed to check your server account', message: 'The check failed (see the backend log).' });
     }
   });
 

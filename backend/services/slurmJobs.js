@@ -19,7 +19,7 @@ async function submitJob({ workDir, jobName, account }) {
   if (!workDir || typeof workDir !== 'string') {
     throw new Error(`workDir is required - an already-prepared directory containing ${SCRIPT_FILENAME}`);
   }
-  const reply = await runAs.launch(account.name, { action: 'submit', code: account.code, workDir });
+  const reply = await runAs.launch(account.name, { action: 'submit', workDir });
   return { jobId: reply.jobId, jobName: jobName || null };
 }
 
@@ -75,7 +75,7 @@ async function cancelJob(jobId, account) {
     return { alreadyFinished: true, state: status.state };
   }
   if (account) {
-    await runAs.launch(account.name, { action: 'cancel', code: account.code, jobId });
+    await runAs.launch(account.name, { action: 'cancel', jobId });
   } else {
     await new Promise((resolve, reject) => {
       execFile(config.scancelBin, [String(jobId)], (err, stdout, stderr) => {
