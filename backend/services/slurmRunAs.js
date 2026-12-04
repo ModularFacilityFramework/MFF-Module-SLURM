@@ -10,7 +10,9 @@ const path = require('path');
 const config = require('../config/slurmConfig');
 
 const PROTOCOL = 1; // of launcher/slurm-launch
-const LAUNCH_TIMEOUT_MS = 90000;
+// the launcher itself gives sbatch/scancel 60 s; the account check has no
+// Slurm call to wait for
+const LAUNCH_TIMEOUT_MS = { check: 20000, submit: 75000, cancel: 75000 };
 // keeps out '#0' (sudo reads it as uid 0), numbers and anything like an option
 const ACCOUNT_RE = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
 const INSTALL_HINT = 'An administrator must install the Slurm launcher on the server (see the Slurm module\'s install notes).';
@@ -104,7 +106,7 @@ async function launch(username, request) {
   const { err, stdout, stderr } = await new Promise(resolve => {
     const child = execFile(
       config.sudoBin, ['-n', '-u', username, '--', config.launcherPath],
-      { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, timeout: LAUNCH_TIMEOUT_MS },
+      { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, timeout: LAUNCH_TIMEOUT_MS[request.action] },
       (e, out, errOut) => resolve({ err: e, stdout: String(out || ''), stderr: String(errOut || '') })
     );
     child.stdin.on('error', () => {}); // sudo may refuse without reading
