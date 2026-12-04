@@ -42,6 +42,9 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // the page asks this before offering the Page Access tab (same guard as PUT)
+  router.get('/page-access/can-save', coreApi.authenticateToken, admin, (req, res) => res.json({ canSave: true }));
+
   // PUT /api/slurm/page-access - admin-only, replaces the full grant set
   router.put('/page-access', coreApi.authenticateToken, admin, async (req, res) => {
     const { access } = req.body || {};

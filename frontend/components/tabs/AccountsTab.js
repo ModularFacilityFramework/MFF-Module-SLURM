@@ -76,7 +76,7 @@ function AccountsTab({ coreApi, isAdmin }) {
     priority: { value: q => numberOrEmpty(q.priority), type: 'number' }
   }, 'accounts.qos');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm accounts.</p>;
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage Slurm accounts.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 

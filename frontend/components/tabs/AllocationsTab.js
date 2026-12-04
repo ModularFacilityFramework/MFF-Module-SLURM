@@ -144,7 +144,7 @@ function AllocationsTab({ coreApi, isAdmin }) {
     await refresh();
   });
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage GPU allocations.</p>;
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage GPU allocations.</p>;
   if (!data) return error ? <p className={styles.errorBanner}>{error}</p> : <p className={styles.loading}>Loading...</p>;
 
   const unmapped = data.groups.filter(g => g.status === 'unmapped' || g.status === 'account_missing');

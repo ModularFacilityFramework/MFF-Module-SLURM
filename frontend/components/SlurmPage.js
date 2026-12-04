@@ -43,11 +43,18 @@ function SlurmPage({ coreApi }) {
   const { apiGet, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { hasRole, roles: userRoles } = useRoles(userData);
-  // 'developer' outranks 'administrator' in this system and implies every
-  // admin capability - checking 'administrator' alone hid every admin
-  // control from developer-only users, who are actually the top of the
-  // hierarchy, not below it.
-  const isAdmin = hasRole('administrator') || hasRole('developer');
+  // Administrators and developers see every one of the four view tabs.
+  const seesAllTabs = hasRole('administrator') || hasRole('developer');
+  // What may be CHANGED is the server's answer, never a guess from the role
+  // names: the same guard as the routes behind the tabs and buttons.
+  const [may, setMay] = useState(null);
+  useEffect(() => {
+    const ask = url => apiGet(url).then(() => true).catch(() => false);
+    Promise.all([ask('/slurm/admin/can'), ask('/slurm/page-access/can-save')])
+      .then(([admin, pages]) => setMay({ admin, pages }));
+  }, [apiGet]);
+  const isAdmin = !!may && may.admin;
+  const canSavePages = !!may && may.pages;
 
   const [activeTab, setActiveTab] = usePageState('tab', 'monitor', v => typeof v === 'string');
   const [nodes, setNodes] = useState([]);
@@ -83,15 +90,15 @@ function SlurmPage({ coreApi }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  if (loading && !stats) return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
+  if ((loading && !stats) || !may) return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
   if (error) return <div className={styles.widgetContainer}><p className={styles.errorBanner}>{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p></div>;
 
   const visibleTabs = TABS.filter(
-    tab => isAdmin || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
+    tab => seesAllTabs || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
   );
   // Admin-only tabs: never governed by Page Access (a role grant can't
-  // hand out Slurm write power) - the backend routes behind them also
-  // require the administrator role.
+  // hand out Slurm write power) - offered only when the server says the
+  // routes behind them would accept this user.
   if (isAdmin) {
     visibleTabs.push(
       { key: 'users', label: 'Users' },
@@ -100,9 +107,13 @@ function SlurmPage({ coreApi }) {
       { key: 'runtime', label: 'Runtime' },
       { key: 'config', label: 'Config' },
       { key: 'audit', label: 'Audit' },
-      { key: 'page-access', label: 'Page Access' },
       { key: 'job-profiles', label: 'Job Profiles' }
     );
+  }
+  if (canSavePages) {
+    // before Job Profiles, where it has always been
+    const at = visibleTabs.findIndex(t => t.key === 'job-profiles');
+    visibleTabs.splice(at < 0 ? visibleTabs.length : at, 0, { key: 'page-access', label: 'Page Access' });
   }
 
   const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
@@ -156,7 +167,7 @@ function SlurmPage({ coreApi }) {
           {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
           {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={canSavePages} />}
           {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
         </>
       )}

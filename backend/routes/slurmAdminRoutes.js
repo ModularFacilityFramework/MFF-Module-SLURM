@@ -17,10 +17,11 @@ const { normaliseText } = require('../services/slurmConfigParser');
 const { logAdmin, listAudit } = require('../services/slurmAudit');
 const allocations = require('../services/slurmAllocations');
 const people = require('../services/slurmPeople');
+const { ADMIN_ROLES } = require('../services/adminRoles');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const admin = coreApi.checkRole(['administrator']);
+  const admin = coreApi.checkRole(ADMIN_ROLES);
   const guard = [coreApi.authenticateToken, admin];
 
   function fail(res, err, label) {
@@ -59,6 +60,10 @@ module.exports = function buildRouter(coreApi) {
 
   // GET /api/slurm/admin/users - every Slurm user with accounts, limits,
   // QOS, admin level, blocked flag, cross-checked against MFF users.
+  // The page asks this to decide whether to offer the administration tabs and
+  // buttons: the same guard as the routes behind them.
+  router.get('/admin/can', ...guard, (req, res) => res.json({ can: true }));
+
   router.get('/admin/users', ...guard, async (req, res) => {
     try {
       const overview = await accounting.listUsersOverview();

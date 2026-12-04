@@ -9,6 +9,7 @@ const slurmLogs = require('../services/slurmLogs');
 const slurmRecover = require('../services/slurmRecover');
 const requireServerInfoAccess = require('../services/slurmServerInfo');
 const { logAdmin } = require('../services/slurmAudit');
+const { ADMIN_ROLES } = require('../services/adminRoles');
 
 // Download names carry the date day month year: 30-11-2026_14-05. Core's
 // shared formatter writes it; an older core has none.
@@ -54,7 +55,7 @@ async function logRestart(pool, { action, target, user, success, detail }) {
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const admin = coreApi.checkRole(['administrator']);
+  const admin = coreApi.checkRole(ADMIN_ROLES);
   // Server information: staff/developers or the user's own slurm grant, also
   // when the call comes through another module.
   const serverInfo = requireServerInfoAccess(coreApi);
