@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.61",
+  "version": "0.1.62",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -74,12 +74,8 @@
       "description": "Override if 'sacct' isn't on PATH - used by the external API's job-status route"
     },
     {
-      "key": "SLURM_BIN_SBATCH",
-      "description": "Override if 'sbatch' isn't on PATH - used by the external API's job-submission route"
-    },
-    {
       "key": "SLURM_BIN_SCANCEL",
-      "description": "Override if 'scancel' isn't on PATH - used by the external API's job-cancel route"
+      "description": "Override if 'scancel' isn't on PATH - used to cancel jobs that were queued before jobs ran as the user"
     },
     {
       "key": "SLURM_BIN_GETENT",

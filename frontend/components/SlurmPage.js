@@ -1,5 +1,5 @@
-// The one and only module UI - a tab shell around 4 tabs (plus the
-// admin-only Users, Accounts, Allocations, Runtime, Config, Audit, Page Access and Job
+// The one and only module UI - a tab shell around 4 tabs (plus My account,
+// which everyone sees, and the admin-only Users, Accounts, Allocations, Runtime, Config, Audit, Page Access and Job
 // Profiles tabs), registered as a single Dashboard tab with
 // sidebarEntry: true (frontend/index.js) - the sidebar button and the
 // Dashboard tab are the same registration, so this always renders inside
@@ -27,6 +27,7 @@ import AllocationsTab from './tabs/AllocationsTab';
 import RuntimeTab from './tabs/RuntimeTab';
 import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
+import AccountTab from './tabs/AccountTab';
 import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dates';
@@ -96,6 +97,8 @@ function SlurmPage({ coreApi }) {
   const visibleTabs = TABS.filter(
     tab => seesAllTabs || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
   );
+  // Everyone's own, so Page Access does not govern it either.
+  visibleTabs.push({ key: 'account', label: 'My account' });
   // Admin-only tabs: never governed by Page Access (a role grant can't
   // hand out Slurm write power) - offered only when the server says the
   // routes behind them would accept this user.
@@ -120,57 +123,52 @@ function SlurmPage({ coreApi }) {
 
   return (
     <div className={styles.widgetContainer}>
-      {visibleTabs.length === 0 ? (
-        <p className={styles.empty}>You don't have access to any tab in this module. <HelpIcon coreApi={coreApi} page="faq" anchor="faq-tabs" label="this message" /></p>
-      ) : (
-        <>
-          <div className={styles.topTabBar}>
-            {visibleTabs.map(tab => (
-              <button
-                key={tab.key}
-                className={`${styles.topTab} ${currentTabKey === tab.key ? styles.topTabActive : ''}`}
-                onClick={() => setActiveTab(tab.key)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+      <div className={styles.topTabBar}>
+        {visibleTabs.map(tab => (
+          <button
+            key={tab.key}
+            className={`${styles.topTab} ${currentTabKey === tab.key ? styles.topTabActive : ''}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-          {currentTabKey === 'monitor' && (
-            <MonitorTab
-              coreApi={coreApi}
-              isAdmin={isAdmin}
-              nodes={nodes}
-              partitions={partitions}
-              stats={stats}
-              queueHistory={queueHistory}
-              loading={loading}
-              refresh={refresh}
-            />
-          )}
-          {currentTabKey === 'logs' && <LogsTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'stats' && <StatsTab coreApi={coreApi} />}
-          {currentTabKey === 'partitions' && (
-            <PartitionsTab
-              coreApi={coreApi}
-              isAdmin={isAdmin}
-              partitions={partitions}
-              nodes={nodes}
-              partitionHistory={partitionHistory}
-              loading={loading}
-              refresh={refresh}
-            />
-          )}
-          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={canSavePages} />}
-          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
-        </>
+      {currentTabKey === 'monitor' && (
+        <MonitorTab
+          coreApi={coreApi}
+          isAdmin={isAdmin}
+          nodes={nodes}
+          partitions={partitions}
+          stats={stats}
+          queueHistory={queueHistory}
+          loading={loading}
+          refresh={refresh}
+        />
       )}
+      {currentTabKey === 'logs' && <LogsTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'stats' && <StatsTab coreApi={coreApi} />}
+      {currentTabKey === 'partitions' && (
+        <PartitionsTab
+          coreApi={coreApi}
+          isAdmin={isAdmin}
+          partitions={partitions}
+          nodes={nodes}
+          partitionHistory={partitionHistory}
+          loading={loading}
+          refresh={refresh}
+        />
+      )}
+      {currentTabKey === 'users' && <UsersTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}
+      {currentTabKey === 'account' && <AccountTab coreApi={coreApi} />}
+      {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={canSavePages} />}
+      {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
     </div>
   );
 }

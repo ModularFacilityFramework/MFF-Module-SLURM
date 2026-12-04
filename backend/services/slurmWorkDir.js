@@ -15,6 +15,16 @@ const CALLER_BASES = Object.freeze({
   alphapulldown: 'module-AlphaPulldown'    // module-AlphaPulldown/P<n>/msa/run-<id>
 });
 
+// module id -> folders outside the job folder that its job also writes to,
+// worked out from where the job folder is (relative to the caller's base)
+const ALSO_WRITES = Object.freeze({
+  // P<n>/msa/run-<id> also fills the project's P<n>/features
+  alphapulldown: relative => {
+    const found = /^(P\d+)\/msa\/run-[^/]+$/.exec(relative);
+    return found ? [path.join(found[1], 'features')] : [];
+  }
+});
+
 class Refused extends Error {
   constructor(reason, message, status = 403) {
     super(message);
@@ -51,10 +61,11 @@ const entry = async p => {
   }
 };
 
-// Checks workDir for this caller and user. Returns the folder to give sbatch:
-// core's own spelling of the workspace (which the compute nodes know) followed
-// by the checked, link-free names below it, so nothing under the workspace can
-// be re-pointed through a link after the check.
+// Checks workDir for this caller and user. Returns { workspace, dir, also }:
+// also is the other folders the job writes to (those that exist), and dir is
+// the folder to give sbatch, core's own spelling of the workspace (which the
+// compute nodes know) followed by the checked, link-free names below it, so
+// nothing under the workspace can be re-pointed through a link after the check.
 async function checkWorkDir(coreApi, req, caller, workDir) {
   if (typeof coreApi.getUserWorkspacePath !== 'function') {
     throw new Refused('no_workspace', 'This core cannot tell where user workspaces are, so no job folder can be checked. Update mff-core.', 503);
@@ -85,7 +96,14 @@ async function checkWorkDir(coreApi, req, caller, workDir) {
       throw new Refused('bad_output_file', `${name} in workDir is a link or not an ordinary file. Remove it first.`, 400);
     }
   }
-  return path.join(workspace.path, path.relative(realWorkspace, dir));
+  const spelled = real => path.join(workspace.path, path.relative(realWorkspace, real));
+  const also = [];
+  for (const relative of (ALSO_WRITES[caller] || (() => []))(path.relative(base, dir))) {
+    const other = path.join(base, relative);
+    const found = await entry(other);
+    if (found && found.isDirectory()) also.push(spelled(other));
+  }
+  return { workspace: workspace.path, dir: spelled(dir), also };
 }
 
 module.exports = { CALLER_BASES, Refused, callerOf, checkWorkDir };

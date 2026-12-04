@@ -1,0 +1,6 @@
+# Lets MFF's backend account start the Slurm launcher, with no arguments, as
+# any member of one group. Replace both placeholders, check the result with
+# "visudo -cf", then install it as /etc/sudoers.d/mff-slurm (root:root 0440).
+#   mff-service-account  the account MFF's backend runs under
+#   mff-slurm-users      the group of the accounts that may run MFF jobs
+mff-service-account ALL=(%mff-slurm-users) NOPASSWD: /usr/local/libexec/mff-slurm/slurm-launch ""

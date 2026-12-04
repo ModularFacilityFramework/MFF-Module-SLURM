@@ -11,12 +11,14 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const { setupStubs, fakePool } = require('./support');
+const { setupRunAs } = require('./runas-support');
 
-let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
+let stubs; let as; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
 const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'fold' });
 
 async function start({ appParser = false } = {}) {
   pool = fakePool();
+  as.seed(pool);
   const coreApi = {
     pool,
     authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'abcfold'; next(); },
@@ -65,7 +67,8 @@ test.beforeEach(t => {
   ran = path.join(stubs.dir, 'sbatch.log');
   const sbatch = path.join(stubs.dir, 'sbatch');
   fs.writeFileSync(sbatch, `#!/bin/sh\necho "$*" >> "${ran}"\necho "Submitted batch job 4242"\n`, { mode: 0o755 });
-  Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, sbatchBin: sbatch });
+  Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent });
+  as = setupRunAs(stubs.dir, { sbatch, scancel: path.join(stubs.dir, 'scancel') });
   acc.invalidateCache();
 });
 test.afterEach(async () => {
@@ -138,7 +141,8 @@ function breakInserts(how) {
   const real = pool.getConnection.bind(pool);
   const state = { broken: true, attempts: 0 };
   pool.getConnection = async () => {
-    if (state.broken && how === 'no connection') { state.attempts++; throw new Error('pool timeout'); }
+    // only once sbatch has run: before that the database is needed for the account
+    if (state.broken && how === 'no connection' && fs.existsSync(ran)) { state.attempts++; throw new Error('pool timeout'); }
     const conn = await real();
     const query = conn.query.bind(conn);
     conn.query = async (sql, params) => {
@@ -159,7 +163,7 @@ function fakeAccounting() {
   fs.writeFileSync(sacct, '#!/bin/sh\necho \'{"jobs":[{"job_id":4242,"state":{"current":["RUNNING"],"reason":"None"}}]}\'\n', { mode: 0o755 });
   const scancel = path.join(stubs.dir, 'scancel');
   fs.writeFileSync(scancel, `#!/bin/sh\necho "$*" >> "${path.join(stubs.dir, 'scancel.log')}"\n`, { mode: 0o755 });
-  Object.assign(config, { sacctBin: sacct, scancelBin: scancel });
+  Object.assign(config, { sacctBin: sacct });
 }
 const until = async check => {
   for (let i = 0; i < 200 && !check(); i++) await new Promise(r => setTimeout(r, 10));
@@ -214,7 +218,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     db.broken = false;
     await send('GET', '/external/jobs/4242'); // asking tries the write again
     await until(() => pool.tables.slurm_submitted_job.length === 1);
-    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'fold', workDir: jobDir });
+    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'fold', workDir: jobDir, runAs: 'alice' });
     assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
     assert.strictEqual(sbatchRuns().length, 1);
   });
@@ -248,7 +252,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
 
 test('sbatch itself failing is still a 400, and nothing is recorded', async () => {
   await start();
-  fs.writeFileSync(config.sbatchBin, '#!/bin/sh\necho "sbatch: error: invalid partition" >&2\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(stubs.dir, 'sbatch'), '#!/bin/sh\necho "sbatch: error: invalid partition" >&2\nexit 1\n', { mode: 0o755 });
   const res = await submit(BODY_FOR(), JSON_TYPE);
   assert.strictEqual(res.status, 400, res.text);
   assert.match(res.body.message, /invalid partition/);

@@ -17,9 +17,9 @@ async function insert(pool, row) {
   try {
     await conn.query(
       `INSERT INTO slurm_submitted_job
-       (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir)
-       VALUES (?, ?, ?, ?, ?)`,
-      [row.jobId, row.userId, row.username, row.jobName, row.workDir]
+       (job_id, submitted_by_user_id, submitted_by_username, job_name, work_dir, run_as)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [row.jobId, row.userId, row.username, row.jobName, row.workDir, row.runAs]
     );
   } finally {
     conn.release();
@@ -59,13 +59,19 @@ async function record(pool, row) {
   return written === true;
 }
 
-// The submitter's user id of a job still waiting to be recorded, else
-// undefined. Asking also tries the write again.
-function unrecordedOwner(jobId) {
+// The row of a job still waiting to be recorded, else undefined. Asking also
+// tries the write again.
+function unrecordedRow(jobId) {
   const held = unrecorded.get(Number(jobId));
   if (!held) return undefined;
   write(held);
-  return held.row.userId;
+  return held.row;
+}
+
+// Its submitter's user id, else undefined.
+function unrecordedOwner(jobId) {
+  const row = unrecordedRow(jobId);
+  return row && row.userId;
 }
 
 // For the tests: drop what is held and stop its timers.
@@ -74,4 +80,4 @@ function forget() {
   unrecorded.clear();
 }
 
-module.exports = { record, unrecordedOwner, forget, timing };
+module.exports = { record, unrecordedRow, unrecordedOwner, forget, timing };

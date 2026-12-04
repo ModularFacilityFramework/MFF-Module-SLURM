@@ -37,9 +37,15 @@ const config = {
   adminUser: 'root',
   sacctmgrBin: 'sacctmgr',
   sacctBin: 'sacct',
-  sbatchBin: 'sbatch',
   scancelBin: 'scancel',
   getentBin: 'getent',
+  // Jobs run as the submitting user (slurmRunAs.js). Fixed here, not settings:
+  // they must match the sudo rule, and sbatch is named by the root-owned
+  // launcher itself. Only the tests change them.
+  sudoBin: '/usr/bin/sudo',
+  launcherPath: '/usr/local/libexec/mff-slurm/slurm-launch',
+  launcherOwner: 0,
+  setfaclBin: '/usr/bin/setfacl',
   // Persistent config editor (Config tab). Files are read from and written
   // to the controller AND every compute node over SSH (SLURM_SSH_USER),
   // with the remote command templates below. {path} is only ever replaced
@@ -84,7 +90,6 @@ function init(moduleConfig) {
   }
   if (moduleConfig.SLURM_BIN_SACCTMGR) config.sacctmgrBin = moduleConfig.SLURM_BIN_SACCTMGR;
   if (moduleConfig.SLURM_BIN_SACCT) config.sacctBin = moduleConfig.SLURM_BIN_SACCT;
-  if (moduleConfig.SLURM_BIN_SBATCH) config.sbatchBin = moduleConfig.SLURM_BIN_SBATCH;
   if (moduleConfig.SLURM_BIN_SCANCEL) config.scancelBin = moduleConfig.SLURM_BIN_SCANCEL;
   if (moduleConfig.SLURM_BIN_GETENT) config.getentBin = moduleConfig.SLURM_BIN_GETENT;
   if (moduleConfig.SLURM_CONF_DIR) config.confDir = moduleConfig.SLURM_CONF_DIR;

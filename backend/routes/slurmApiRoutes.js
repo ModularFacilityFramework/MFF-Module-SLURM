@@ -10,6 +10,8 @@ const slurmCli = require('../services/slurmCli');
 const slurmJobs = require('../services/slurmJobs');
 const submitted = require('../services/slurmSubmitted');
 const workDirs = require('../services/slurmWorkDir');
+const runAs = require('../services/slurmRunAs');
+const folderAccess = require('../services/slurmFolderAccess');
 const gpuLimits = require('../services/slurmGpuLimit');
 const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
@@ -162,9 +164,10 @@ module.exports = function buildRouter(coreApi) {
     next();
   }
 
-  // Refusals about who is calling or which folder (services/slurmWorkDir.js).
+  // Refusals about who is calling or which folder (services/slurmWorkDir.js)
+  // and about the account the job would run as (services/slurmRunAs.js).
   function refusePolicy(req, res, err) {
-    if (!(err instanceof workDirs.Refused)) {
+    if (!(err instanceof workDirs.Refused) && !(err instanceof runAs.RunAsRefused)) {
       console.error(`[slurm] could not check a job submission: ${err.message}`);
       return res.status(502).json({ error: 'Failed to submit job', message: 'The job folder could not be checked (see the backend log). Nothing was submitted.' });
     }
@@ -187,27 +190,39 @@ module.exports = function buildRouter(coreApi) {
   // directory, holding a submit.sh script (slurmJobs.js's SCRIPT_FILENAME)
   // and the job's input files. Only the modules named in slurmWorkDir.js may
   // call it, each only with a folder inside its own base in the submitting
-  // user's workspace. This module checks the folder and the names of the
-  // script and output files in it; it never creates or writes anything there
-  // and never reads a file's content.
+  // user's workspace. The job runs as the submitting user's own server account
+  // (slurmRunAs.js), which is given access to that folder
+  // (slurmFolderAccess.js). This module never creates a file there and never
+  // reads a file's content.
   router.post('/jobs', coreApi.authenticateToken, namedCaller, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
     const { workDir, jobName } = req.body;
     let checked;
+    let account;
     try {
       checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir);
+      // first that this account may run jobs at all, only then touch the folder
+      account = await runAs.prepare(coreApi.pool, req.user);
+      await folderAccess.grant({ ...checked, uid: account.uid });
     } catch (err) {
       return refusePolicy(req, res, err);
     }
     let result;
     try {
-      result = await slurmJobs.submitJob({ workDir: checked, jobName });
+      result = await slurmJobs.submitJob({ workDir: checked.dir, jobName, account });
     } catch (err) {
-      return res.status(400).json({ error: 'Failed to submit job', message: err.message });
+      // no answer in time: the job may be queued, so never "nothing was
+      // submitted", and a status a caller does not retry by itself
+      if (err.reason === 'slurm_timeout') {
+        console.error(`[slurm] job submission for '${req.user.username}' had no answer: ${err.message}`);
+        return res.status(409).json({ error: 'Failed to submit job', reason: err.reason, message: err.message });
+      }
+      if (err instanceof runAs.RunAsRefused && err.reason !== 'sbatch_failed') return refusePolicy(req, res, err);
+      return res.status(400).json({ error: 'Failed to submit job', message: `sbatch failed: ${err.message}` });
     }
     // From here the job is queued: whatever happens to the record, the answer
     // is its id, never an error that would make the caller submit it again.
     const recorded = await submitted.record(coreApi.pool, {
-      jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir
+      jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir, runAs: account.name
     });
     if (recorded) return res.json({ jobId: result.jobId });
     res.json({
@@ -225,12 +240,12 @@ module.exports = function buildRouter(coreApi) {
   // rather than duplicating the same 404/403 shape three times.
   async function recordedJob(jobId) {
     // a record still waiting to be written comes first, and needs no database
-    const waiting = submitted.unrecordedOwner(jobId);
-    if (waiting !== undefined) return { submittedByUserId: waiting };
+    const waiting = submitted.unrecordedRow(jobId);
+    if (waiting !== undefined) return { submittedByUserId: waiting.userId, runAs: waiting.runAs };
     const conn = await coreApi.pool.getConnection();
     try {
       const rows = await conn.query(
-        'SELECT submitted_by_user_id AS submittedByUserId FROM slurm_submitted_job WHERE job_id = ?',
+        'SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs FROM slurm_submitted_job WHERE job_id = ?',
         [jobId]
       );
       return rows[0];
@@ -288,14 +303,22 @@ module.exports = function buildRouter(coreApi) {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     try {
-      await loadOwnedJob(jobId, req);
-      const result = await slurmJobs.cancelJob(jobId);
+      const job = await loadOwnedJob(jobId, req);
+      // cancelled as the account it runs as, with its submitter's own code
+      // (also when an administrator cancels it)
+      const account = job.runAs
+        ? { name: job.runAs, code: await runAs.linkCode(coreApi.pool, job.submittedByUserId, job.runAs) }
+        : null;
+      const result = await slurmJobs.cancelJob(jobId, account);
       if (result.alreadyFinished) {
         return res.status(409).json({ error: 'Job already finished', state: result.state });
       }
       res.json({ jobId: result.jobId, state: result.state });
     } catch (err) {
       if (err.statusCode) return res.status(err.statusCode).json({ error: err.publicError, message: err.message });
+      if (err instanceof runAs.RunAsRefused) {
+        return res.status(err.status).json({ error: 'Failed to cancel job', reason: err.reason, message: err.message });
+      }
       res.status(502).json({ error: 'Failed to cancel job', message: err.message });
     }
   });
@@ -388,11 +411,20 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
+  // GET /api/slurm/external/account - can the CALLING user's jobs run as
+  // their own server account, and if not, what to do about it.
+  router.get('/account', coreApi.authenticateToken, async (req, res) => {
+    try {
+      res.json(await runAs.describe(coreApi.pool, req.user));
+    } catch (err) {
+      console.error(`[slurm] could not check the account of '${req.user.username}': ${err.message}`);
+      res.status(502).json({ error: 'Failed to check your server account', message: 'The check failed (see the backend log).' });
+    }
+  });
+
   // No file-listing/download routes here on purpose: this module never
-  // reads or serves files out of a job's working directory - it never
-  // touches that directory at all beyond handing its path straight to
-  // `sbatch --chdir` in submitJob() above. Whoever provisions workDir
-  // (core) owns serving its contents back to a caller, if that's needed.
+  // reads or serves files out of a job's working directory. Whoever
+  // provisions workDir owns serving its contents back to a caller.
 
   return router;
 };
