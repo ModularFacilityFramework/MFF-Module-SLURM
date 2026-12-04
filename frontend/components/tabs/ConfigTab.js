@@ -113,7 +113,7 @@ function ConfigTab({ coreApi, isAdmin }) {
     result: h => h.status
   }, 'config.history');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can edit the Slurm configuration.</p>;
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can edit the Slurm configuration.</p>;
   if (error && !files) return <p className={styles.errorBanner}>{error}</p>;
   if (!files) return <p className={styles.loading}>Loading...</p>;
   if (!files.configured) {

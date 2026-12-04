@@ -140,7 +140,7 @@ function UsersTab({ coreApi, isAdmin }) {
     state: u => (u.blocked ? 'blocked' : 'active')
   }, 'users.slurmUsers');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can manage Slurm users.</p>;
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage Slurm users.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 

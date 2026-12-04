@@ -84,7 +84,7 @@ function JobProfilesTab({ coreApi, isAdmin }) {
   if (loading) return <p className={styles.loading}>Loading...</p>;
 
   if (!isAdmin) {
-    return <p className={styles.warningBanner}>Only administrator/developer users can manage job profiles.</p>;
+    return <p className={styles.warningBanner}>Only administrators can manage job profiles.</p>;
   }
 
   return (

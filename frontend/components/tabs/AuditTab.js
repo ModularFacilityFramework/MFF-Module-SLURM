@@ -29,7 +29,7 @@ function AuditTab({ coreApi, isAdmin }) {
     result: r => (r.success ? 'ok' : 'failed')
   }, 'audit.log');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrator/developer users can read the audit log.</p>;
+  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can read the audit log.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!rows) return <p className={styles.loading}>Loading...</p>;
 
