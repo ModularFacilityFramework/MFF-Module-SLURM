@@ -152,12 +152,12 @@ function fakePool() {
       if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
         return tables.slurm_submitted_job.filter(r => params.includes(r.jobId));
       }
-      if (/^SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs FROM slurm_submitted_job/.test(s)) {
-        return tables.slurm_submitted_job.filter(r => r.jobId === params[0]).map(r => ({ submittedByUserId: r.userId, runAs: r.runAs }));
+      if (/^SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs, kind FROM slurm_submitted_job/.test(s)) {
+        return tables.slurm_submitted_job.filter(r => r.jobId === params[0]).map(r => ({ submittedByUserId: r.userId, runAs: r.runAs, kind: r.kind }));
       }
       if (/^INSERT INTO slurm_submitted_job \(/.test(s)) {
-        const [jobId, userId, username, jobName, workDir, runAs] = params;
-        tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir, runAs });
+        const [jobId, userId, username, jobName, workDir, runAs, kind] = params;
+        tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir, runAs, ...(kind ? { kind } : {}) });
         return { affectedRows: 1 };
       }
       throw new Error(`fakePool: unhandled query: ${s}`);

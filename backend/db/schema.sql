@@ -153,11 +153,15 @@ CREATE TABLE IF NOT EXISTS slurm_submitted_job (
   -- the server account the job was submitted as; NULL for jobs queued before
   -- jobs ran as the user
   run_as VARCHAR(255),
+  -- set for a service job (slurmServiceJobs.js), which runs under the
+  -- backend's account; NULL for an ordinary one
+  kind VARCHAR(32),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_submitted_by (submitted_by_user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE slurm_submitted_job ADD COLUMN IF NOT EXISTS run_as VARCHAR(255);
+ALTER TABLE slurm_submitted_job ADD COLUMN IF NOT EXISTS kind VARCHAR(32);
 
 -- Audit trail for every admin change made through the Users / Accounts /
 -- Runtime / Config tabs (backend/routes/slurmAdminRoutes.js): who, what,

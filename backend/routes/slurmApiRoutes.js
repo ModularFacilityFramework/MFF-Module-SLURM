@@ -12,6 +12,7 @@ const submitted = require('../services/slurmSubmitted');
 const workDirs = require('../services/slurmWorkDir');
 const runAs = require('../services/slurmRunAs');
 const folderAccess = require('../services/slurmFolderAccess');
+const serviceJobs = require('../services/slurmServiceJobs');
 const gpuLimits = require('../services/slurmGpuLimit');
 const readonly = require('../services/slurmReadonly');
 const { getSlurmAccess } = require('../services/slurmUsers');
@@ -157,6 +158,9 @@ module.exports = function buildRouter(coreApi) {
     if (typeof body.workDir !== 'string' || !body.workDir.trim()) {
       return refuseSubmit(req, res, 'bad_work_dir', 'workDir is required: the path of an already-prepared job directory containing submit.sh.');
     }
+    if (body.kind !== undefined && body.kind !== null && !serviceJobs.isKind(body.kind)) {
+      return refuseSubmit(req, res, 'bad_kind', `Unknown kind of job. Leave kind out, or use: ${Object.keys(serviceJobs.KINDS).join(', ')}.`);
+    }
     // checked before sbatch: a bad value must not break the record afterwards
     if (body.jobName !== undefined && body.jobName !== null && typeof body.jobName !== 'string') {
       return refuseSubmit(req, res, 'bad_job_name', 'jobName must be text when given.');
@@ -194,8 +198,17 @@ module.exports = function buildRouter(coreApi) {
   // (slurmRunAs.js), which is given access to that folder
   // (slurmFolderAccess.js). This module never creates a file there and never
   // reads a file's content.
-  router.post('/jobs', coreApi.authenticateToken, namedCaller, slurmAccessForSubmit, jsonBody, checkSubmitBody, async (req, res) => {
-    const { workDir, jobName } = req.body;
+  // A service job is the facility's, not the sender's: the sender need not be
+  // a Slurm user. Asked for by another module than its own, it is treated as
+  // an ordinary request here and refused further down.
+  const submitGate = (req, res, next) => {
+    if (serviceJobs.isService(req.body && req.body.kind, req.submitCaller)) return next();
+    slurmAccessForSubmit(req, res, next);
+  };
+
+  router.post('/jobs', coreApi.authenticateToken, namedCaller, jsonBody, submitGate, checkSubmitBody, async (req, res) => {
+    const { workDir, jobName, kind } = req.body;
+    if (kind) return submitService(req, res, kind);
     let checked;
     let account;
     try {
@@ -219,18 +232,45 @@ module.exports = function buildRouter(coreApi) {
       if (err instanceof runAs.RunAsRefused && err.reason !== 'sbatch_failed') return refusePolicy(req, res, err);
       return res.status(400).json({ error: 'Failed to submit job', message: `sbatch failed: ${err.message}` });
     }
-    // From here the job is queued: whatever happens to the record, the answer
-    // is its id, never an error that would make the caller submit it again.
-    const recorded = await submitted.record(coreApi.pool, {
+    return answerQueued(res, result.jobId, {
       jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir, runAs: account.name
     });
-    if (recorded) return res.json({ jobId: result.jobId });
-    res.json({
-      jobId: result.jobId,
-      recorded: false,
-      warning: `Job ${result.jobId} is queued - do not submit it again. The Slurm module could not save its record yet and keeps trying.`
-    });
   });
+
+  async function submitService(req, res, kind) {
+    if (!serviceJobs.isService(kind, req.submitCaller)) {
+      return refusePolicy(req, res, new workDirs.Refused('caller_not_allowed',
+        `Jobs of kind '${kind}' can only be submitted by module '${serviceJobs.KINDS[kind]}', through core.`));
+    }
+    const { workDir, jobName } = req.body;
+    let result;
+    try {
+      result = await serviceJobs.submit({ workDir: await serviceJobs.checkPrecomputeDir(workDir), jobName });
+    } catch (err) {
+      if (err.reason === 'slurm_timeout') {
+        console.error(`[slurm] service job submission for '${req.user.username}' had no answer: ${err.message}`);
+        return res.status(409).json({ error: 'Failed to submit job', reason: err.reason, message: err.message });
+      }
+      if (err instanceof workDirs.Refused) return refusePolicy(req, res, err);
+      console.error(`[slurm] service job submission for '${req.user.username}' failed: ${err.message}`);
+      return res.status(400).json({ error: 'Failed to submit job', message: `sbatch failed: ${err.message}` });
+    }
+    console.log(`[slurm] service job ${result.jobId} (${kind}) submitted for '${req.user.username}' from ${JSON.stringify(workDir)}`);
+    return answerQueued(res, result.jobId, {
+      jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir, runAs: null, kind
+    });
+  }
+
+  // From here the job is queued: whatever happens to the record, the answer is
+  // its id, never an error that would make the caller submit it again.
+  async function answerQueued(res, jobId, row) {
+    if (await submitted.record(coreApi.pool, row)) return res.json({ jobId });
+    return res.json({
+      jobId,
+      recorded: false,
+      warning: `Job ${jobId} is queued - do not submit it again. The Slurm module could not save its record yet and keeps trying.`
+    });
+  }
 
   // Shared ownership check for every /jobs/:jobId* route below - a job's
   // original submitter or an mff-core admin, distinct from
@@ -241,11 +281,11 @@ module.exports = function buildRouter(coreApi) {
   async function recordedJob(jobId) {
     // a record still waiting to be written comes first, and needs no database
     const waiting = submitted.unrecordedRow(jobId);
-    if (waiting !== undefined) return { submittedByUserId: waiting.userId, runAs: waiting.runAs };
+    if (waiting !== undefined) return { submittedByUserId: waiting.userId, runAs: waiting.runAs, kind: waiting.kind };
     const conn = await coreApi.pool.getConnection();
     try {
       const rows = await conn.query(
-        'SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs FROM slurm_submitted_job WHERE job_id = ?',
+        'SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs, kind FROM slurm_submitted_job WHERE job_id = ?',
         [jobId]
       );
       return rows[0];
@@ -264,7 +304,12 @@ module.exports = function buildRouter(coreApi) {
     }
     const roles = req.user.roles || [];
     const isAdmin = roles.includes('administrator') || roles.includes('developer');
-    if (submittedJob.submittedByUserId !== req.user.id && !isAdmin) {
+    // a service job belongs to its module, which decides who among its users may
+    // see or cancel it; otherwise only an administrator may
+    const allowed = submittedJob.kind
+      ? serviceJobs.isService(submittedJob.kind, req.delegatedFrom)
+      : submittedJob.submittedByUserId === req.user.id;
+    if (!allowed && !isAdmin) {
       const err = new Error('You may only access jobs you submitted.');
       err.statusCode = 403;
       err.publicError = 'Not your job';
@@ -282,8 +327,23 @@ module.exports = function buildRouter(coreApi) {
     return jobId;
   }
 
+  // As on submission: its own module's callers need not be Slurm users for a
+  // service job.
+  const jobGate = async (req, res, next) => {
+    const jobId = Number(req.params.jobId);
+    if (req.delegatedFrom && Number.isInteger(jobId) && jobId > 0) {
+      try {
+        const job = await recordedJob(jobId);
+        if (job && serviceJobs.isService(job.kind, req.delegatedFrom)) return next();
+      } catch (err) {
+        return res.status(502).json({ error: 'Failed to check the job', message: 'The record of the job could not be read (see the backend log).' });
+      }
+    }
+    return slurmAccess(req, res, next);
+  };
+
   // GET /api/slurm/external/jobs/:jobId - status of a previously-submitted job.
-  router.get('/jobs/:jobId', coreApi.authenticateToken, slurmAccess, async (req, res) => {
+  router.get('/jobs/:jobId', coreApi.authenticateToken, jobGate, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     try {
@@ -299,7 +359,7 @@ module.exports = function buildRouter(coreApi) {
   // submitted job. Same access checks, in the same order, as the status
   // route above. 409 (and no scancel) if the job already reached a
   // terminal state.
-  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, slurmAccess, async (req, res) => {
+  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, jobGate, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     try {

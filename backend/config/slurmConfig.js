@@ -46,6 +46,12 @@ const config = {
   launcherPath: '/usr/local/libexec/mff-slurm/slurm-launch',
   launcherOwner: 0,
   setfaclBin: '/usr/bin/setfacl',
+  // Service jobs (slurmServiceJobs.js) run under the backend's own account.
+  // The shared library they may be started from is a setting; the programs are
+  // fixed (the tests change them).
+  alphapulldownLibraryDir: null,
+  sbatchBin: '/usr/bin/sbatch',
+  getfaclBin: '/usr/bin/getfacl',
   // Persistent config editor (Config tab). Files are read from and written
   // to the controller AND every compute node over SSH (SLURM_SSH_USER),
   // with the remote command templates below. {path} is only ever replaced
@@ -90,6 +96,7 @@ function init(moduleConfig) {
   }
   if (moduleConfig.SLURM_BIN_SACCTMGR) config.sacctmgrBin = moduleConfig.SLURM_BIN_SACCTMGR;
   if (moduleConfig.SLURM_BIN_SACCT) config.sacctBin = moduleConfig.SLURM_BIN_SACCT;
+  if (moduleConfig.SLURM_ALPHAPULLDOWN_LIBRARY_DIR) config.alphapulldownLibraryDir = moduleConfig.SLURM_ALPHAPULLDOWN_LIBRARY_DIR;
   if (moduleConfig.SLURM_BIN_SCANCEL) config.scancelBin = moduleConfig.SLURM_BIN_SCANCEL;
   if (moduleConfig.SLURM_BIN_GETENT) config.getentBin = moduleConfig.SLURM_BIN_GETENT;
   if (moduleConfig.SLURM_CONF_DIR) config.confDir = moduleConfig.SLURM_CONF_DIR;
