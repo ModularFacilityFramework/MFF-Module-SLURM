@@ -10,6 +10,7 @@ import { usePageState } from './usePageState';
 import { useTable, Th } from './sortableTable';
 import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dates';
+import { HelpIcon } from './help';
 
 function PageAccessTab({ coreApi, isAdmin }) {
   const { apiGet, apiPut } = coreApi;
@@ -71,7 +72,7 @@ function PageAccessTab({ coreApi, isAdmin }) {
 
   return (
     <div>
-      <div className={styles.tabHeader}><h4>Page access</h4></div>
+      <div className={styles.tabHeader}><h4>Page access <HelpIcon coreApi={coreApi} page="page-access" label="Page access" /></h4></div>
       {!isAdmin && (
         <p className={styles.warningBanner}>
           Read-only - only administrator/developer users can change page access.
@@ -81,7 +82,7 @@ function PageAccessTab({ coreApi, isAdmin }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <Th coreApi={coreApi} table={table} column="page">Page</Th>
+              <Th coreApi={coreApi} table={table} column="page" tip={{ tab: 'page-access', tipKey: 'page', anchor: 'page-access-notes' }}>Page</Th>
               {roles.map(role => <Th key={role} coreApi={coreApi} table={table} column={`role:${role}`} label={role}>{role}</Th>)}
             </tr>
           </thead>

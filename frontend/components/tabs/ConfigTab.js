@@ -12,6 +12,7 @@ import { formatDateTime, dayFirstText } from '../dates';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import useHoldReload from '../useHoldReload';
+import { HelpIcon, HelpTip } from '../help';
 
 function DiffView({ diff }) {
   if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
@@ -162,7 +163,7 @@ function ConfigTab({ coreApi, isAdmin }) {
       {error && <p className={styles.errorBanner}>{error}</p>}
       {needsAttention && (
         <p className={styles.errorBanner}>
-          The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {dayFirstText(latest.detail)}
+          The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {dayFirstText(latest.detail)} <HelpIcon coreApi={coreApi} page="config" anchor="config-problems" label="this message" />
         </p>
       )}
 
@@ -179,7 +180,7 @@ function ConfigTab({ coreApi, isAdmin }) {
             )}
             {confirming.note && <p>{confirming.note}</p>}
             <div className={styles.formGrid}>
-              <label htmlFor="cfg-mode">How to apply</label>
+              <label htmlFor="cfg-mode"><HelpTip coreApi={coreApi} tab="config" tipKey="apply_mode" anchor="config-change">How to apply</HelpTip></label>
               <select id="cfg-mode" className={styles.inputWide} value={mode} onChange={e => setMode(e.target.value)}>
                 <option value="auto">Automatic (what the change needs)</option>
                 <option value="restart">Always restart slurmctld and every slurmd</option>
@@ -234,7 +235,7 @@ function ConfigTab({ coreApi, isAdmin }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>Slurm configuration</h4>
+          <h4>Slurm configuration <HelpIcon coreApi={coreApi} page="config" label="Slurm configuration" /></h4>
           <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => load(true)}>Reload from controller</button>
         </div>
         <p className={styles.metaText}>
@@ -293,7 +294,7 @@ function ConfigTab({ coreApi, isAdmin }) {
       )}
 
       <div className={styles.section}>
-        <h4>History</h4>
+        <h4>History <HelpIcon coreApi={coreApi} page="config" anchor="config-history" label="History" /></h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead><tr>
@@ -302,7 +303,7 @@ function ConfigTab({ coreApi, isAdmin }) {
               <Th coreApi={coreApi} table={historyTable} column="who">Who</Th>
               <Th coreApi={coreApi} table={historyTable} column="file">File</Th>
               <Th coreApi={coreApi} table={historyTable} column="action">Applied by</Th>
-              <Th coreApi={coreApi} table={historyTable} column="result">Result</Th>
+              <Th coreApi={coreApi} table={historyTable} column="result" tip={{ tab: 'config', tipKey: 'result', anchor: 'config-problems' }}>Result</Th>
               <th></th>
             </tr></thead>
             <tbody>

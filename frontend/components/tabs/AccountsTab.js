@@ -10,10 +10,11 @@ import { errorText } from '../admin/ConfirmChange';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
+import { HelpIcon, HelpTip } from '../help';
 
 const CREATE_DRAFT_KEYS = ['name', 'parent', 'description'].map(f => `accounts.create.${f}`);
 
-function CreateAccountForm({ accounts, onSubmit, onCancel }) {
+function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel }) {
   const forget = useForget();
   const forgetDraft = () => CREATE_DRAFT_KEYS.forEach(forget);
   const [name, setName] = usePageState(CREATE_DRAFT_KEYS[0], '', v => typeof v === 'string');
@@ -24,14 +25,14 @@ function CreateAccountForm({ accounts, onSubmit, onCancel }) {
       onSubmit={() => { forgetDraft(); onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) }); }}
       onCancel={() => { forgetDraft(); onCancel(); }}>
       <div className={styles.formGrid}>
-        <label htmlFor="acc-name">Account name</label>
+        <label htmlFor="acc-name"><HelpTip coreApi={coreApi} tab="accounts" tipKey="account_name" anchor="accounts-change">Account name</HelpTip></label>
         <input id="acc-name" className={styles.inputWide} value={name} onChange={e => setName(e.target.value)} />
-        <label htmlFor="acc-parent">Parent account</label>
+        <label htmlFor="acc-parent"><HelpTip coreApi={coreApi} tab="accounts" tipKey="parent" anchor="accounts-change">Parent account</HelpTip></label>
         <select id="acc-parent" className={styles.inputWide} value={parent} onChange={e => setParent(e.target.value)}>
           <option value="root">root</option>
           {accounts.map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
         </select>
-        <label htmlFor="acc-desc">Description (no spaces)</label>
+        <label htmlFor="acc-desc"><HelpTip coreApi={coreApi} tab="accounts" tipKey="description" anchor="accounts-change">Description (no spaces)</HelpTip></label>
         <input id="acc-desc" className={styles.inputWide} value={description} placeholder="defaults to the name" onChange={e => setDescription(e.target.value)} />
       </div>
     </FormModal>
@@ -84,18 +85,18 @@ function AccountsTab({ coreApi, isAdmin }) {
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
       {flow.dialog}
       {form && form.type === 'create' && (
-        <CreateAccountForm accounts={data.accounts} onCancel={() => setForm(null)}
+        <CreateAccountForm coreApi={coreApi} accounts={data.accounts} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/accounts', body, 'Create account'); }} />
       )}
       {form && form.type === 'limits' && (
-        <LimitsForm title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
+        <LimitsForm coreApi={coreApi} help={{ tab: 'accounts', anchor: 'accounts-notes' }} title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
           qosOptions={data.qos.map(q => q.name)} onCancel={() => setForm(null)}
           onSubmit={payload => { setForm(null); flow.propose('/slurm/admin/accounts/limits', { account: form.account.name, ...payload }, 'Change account limits / QOS'); }} />
       )}
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>Slurm accounts</h4>
+          <h4>Slurm accounts <HelpIcon coreApi={coreApi} page="accounts" label="Slurm accounts" /></h4>
           <div>
             <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'create' })}>Create account...</button>
             <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
@@ -109,10 +110,10 @@ function AccountsTab({ coreApi, isAdmin }) {
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={accountTable} column="name">Account</Th>
-                <Th coreApi={coreApi} table={accountTable} column="parent">Parent</Th>
+                <Th coreApi={coreApi} table={accountTable} column="parent" tip={{ tab: 'accounts', tipKey: 'parent', anchor: 'accounts-notes' }}>Parent</Th>
                 <Th coreApi={coreApi} table={accountTable} column="users">Users</Th>
-                <Th coreApi={coreApi} table={accountTable} column="grpTres">Group TRES</Th>
-                <Th coreApi={coreApi} table={accountTable} column="maxTres">Max TRES/job</Th>
+                <Th coreApi={coreApi} table={accountTable} column="grpTres" tip={{ tab: 'accounts', tipKey: 'group_tres', anchor: 'accounts-notes' }}>Group TRES</Th>
+                <Th coreApi={coreApi} table={accountTable} column="maxTres" tip={{ tab: 'accounts', tipKey: 'max_tres', anchor: 'accounts-notes' }}>Max TRES/job</Th>
                 <Th coreApi={coreApi} table={accountTable} column="jobs">Run / Submit / Group jobs</Th>
                 <Th coreApi={coreApi} table={accountTable} column="qos">QOS</Th>
                 <th></th>
@@ -137,7 +138,7 @@ function AccountsTab({ coreApi, isAdmin }) {
       </div>
 
       <div className={styles.section}>
-        <h4>QOS</h4>
+        <h4>QOS <HelpIcon coreApi={coreApi} page="accounts" anchor="accounts-notes" label="QOS" /></h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead><tr>

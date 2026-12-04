@@ -6,6 +6,7 @@ import { usePageState } from '../usePageState';
 import { errorText } from '../admin/ConfirmChange';
 import { useTable, Th } from '../sortableTable';
 import { formatDateTime, dayFirstText } from '../dates';
+import { HelpIcon } from '../help';
 
 function AuditTab({ coreApi, isAdmin }) {
   const { apiGet } = coreApi;
@@ -35,7 +36,7 @@ function AuditTab({ coreApi, isAdmin }) {
   return (
     <div className={styles.section}>
       <div className={styles.tabHeader}>
-        <h4>Admin audit log</h4>
+        <h4>Admin audit log <HelpIcon coreApi={coreApi} page="audit" label="Audit log" /></h4>
         <div>
           <select className={styles.input} value={category} onChange={e => setCategory(e.target.value)}>
             <option value="">All</option>
@@ -50,7 +51,7 @@ function AuditTab({ coreApi, isAdmin }) {
             <Th coreApi={coreApi} table={table} column="when">When</Th>
             <Th coreApi={coreApi} table={table} column="who">Who</Th>
             <Th coreApi={coreApi} table={table} column="action">Action</Th>
-            <Th coreApi={coreApi} table={table} column="target">Target</Th>
+            <Th coreApi={coreApi} table={table} column="target" tip={{ tab: 'audit', tipKey: 'target', anchor: 'audit-use' }}>Target</Th>
             <Th coreApi={coreApi} table={table} column="result">Result</Th>
             <th></th>
           </tr></thead>

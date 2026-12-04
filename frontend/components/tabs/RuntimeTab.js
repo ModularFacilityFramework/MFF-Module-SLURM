@@ -11,8 +11,9 @@ import { dayFirstText } from '../dates';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { slurmMinutes } from '../tableValues';
+import { HelpIcon, HelpTip } from '../help';
 
-function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
+function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCancel }) {
   const forget = useForget();
   const keys = ['state', 'maxTime', 'nodes'].map(f => `runtime.partition.${partition.name}.${f}`);
   const forgetDraft = () => keys.forEach(forget);
@@ -35,7 +36,7 @@ function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
         <select id="part-state" className={styles.inputWide} value={state} onChange={e => setState(e.target.value)}>
           {[...new Set([partition.state, ...states])].map(s => <option key={s} value={s}>{s}</option>)}
         </select>
-        <label htmlFor="part-time">MaxTime</label>
+        <label htmlFor="part-time"><HelpTip coreApi={coreApi} tab="runtime" tipKey="max_time" anchor="runtime-change">MaxTime</HelpTip></label>
         <input id="part-time" className={styles.inputWide} value={maxTime} onChange={e => setMaxTime(e.target.value)} placeholder="INFINITE, 60, 12:00:00, 7-00:00:00" />
         <label>Nodes</label>
         <div className={styles.checkGrid}>
@@ -49,7 +50,7 @@ function PartitionForm({ partition, states, allNodes, onSubmit, onCancel }) {
   );
 }
 
-function DrainForm({ node, onSubmit, onCancel }) {
+function DrainForm({ coreApi, node, onSubmit, onCancel }) {
   const forget = useForget();
   const key = `runtime.drain.${node.name}.reason`;
   const [reason, setReason] = usePageState(key, '', v => typeof v === 'string');
@@ -57,7 +58,7 @@ function DrainForm({ node, onSubmit, onCancel }) {
     <FormModal title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3}
       onSubmit={() => { forget(key); onSubmit({ node: node.name, reason: reason.trim() }); }} onCancel={() => { forget(key); onCancel(); }}>
       <div className={styles.formGrid}>
-        <label htmlFor="drain-reason">Reason</label>
+        <label htmlFor="drain-reason"><HelpTip coreApi={coreApi} tab="runtime" tipKey="drain_reason" anchor="runtime-change">Reason</HelpTip></label>
         <input id="drain-reason" className={styles.inputWide} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. replacing a GPU" />
       </div>
       <p className={styles.mutedText}>Running jobs finish; no new jobs start on the node.</p>
@@ -108,22 +109,22 @@ function RuntimeTab({ coreApi, isAdmin }) {
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
       {flow.dialog}
       {form && form.type === 'partition' && (
-        <PartitionForm partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={() => setForm(null)}
+        <PartitionForm coreApi={coreApi} partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/partitions/update', body, 'Update partition'); }} />
       )}
       {form && form.type === 'drain' && (
-        <DrainForm node={form.node} onCancel={() => setForm(null)}
+        <DrainForm coreApi={coreApi} node={form.node} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/nodes/drain', body, 'Drain node'); }} />
       )}
 
       <div className={styles.section}>
-        <div className={styles.tabHeader}><h4>Partitions (live)</h4><button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button></div>
+        <div className={styles.tabHeader}><h4>Partitions (live) <HelpIcon coreApi={coreApi} page="runtime" label="Runtime changes" /></h4><button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button></div>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead><tr>
               <Th coreApi={coreApi} table={partitionTable} column="name">Partition</Th>
               <Th coreApi={coreApi} table={partitionTable} column="state">State</Th>
-              <Th coreApi={coreApi} table={partitionTable} column="maxTime">MaxTime</Th>
+              <Th coreApi={coreApi} table={partitionTable} column="maxTime" tip={{ tab: 'runtime', tipKey: 'max_time', anchor: 'runtime-change' }}>MaxTime</Th>
               <Th coreApi={coreApi} table={partitionTable} column="nodes">Nodes</Th>
               <th></th>
             </tr></thead>
@@ -140,7 +141,7 @@ function RuntimeTab({ coreApi, isAdmin }) {
       </div>
 
       <div className={styles.section}>
-        <h4>Nodes</h4>
+        <h4>Nodes <HelpIcon coreApi={coreApi} page="runtime" anchor="runtime-change" label="Drain and resume" /></h4>
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead><tr>

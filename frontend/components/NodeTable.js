@@ -39,12 +39,12 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
         <thead>
           <tr>
             <Th coreApi={coreApi} table={table} column="name">Node</Th>
-            <Th coreApi={coreApi} table={table} column="state">State</Th>
+            <Th coreApi={coreApi} table={table} column="state" tip={{ tab: 'monitor', tipKey: 'state', anchor: 'monitor-tables' }}>State</Th>
             <Th coreApi={coreApi} table={table} column="partitions">Partitions</Th>
-            <Th coreApi={coreApi} table={table} column="cpus">CPUs (alloc/total)</Th>
-            <Th coreApi={coreApi} table={table} column="gpus">GPUs (alloc/total)</Th>
-            <Th coreApi={coreApi} table={table} column="memory">Memory MB (alloc/total)</Th>
-            <Th coreApi={coreApi} table={table} column="reason">Reason</Th>
+            <Th coreApi={coreApi} table={table} column="cpus" tip={{ tab: 'monitor', tipKey: 'cpus', anchor: 'monitor-tables' }}>CPUs (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="gpus" tip={{ tab: 'monitor', tipKey: 'gpus', anchor: 'monitor-tables' }}>GPUs (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="memory" tip={{ tab: 'monitor', tipKey: 'memory', anchor: 'monitor-tables' }}>Memory MB (alloc/total)</Th>
+            <Th coreApi={coreApi} table={table} column="reason" tip={{ tab: 'monitor', tipKey: 'reason', anchor: 'monitor-tables' }}>Reason</Th>
             {isAdmin && <th>Actions</th>}
           </tr>
         </thead>

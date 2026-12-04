@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { dayFirstText, fileStamp } from '../dates';
+import { HelpIcon } from '../help';
 
 async function extractErrorMessage(err) {
   if (err.response?.data instanceof Blob) {
@@ -25,7 +26,7 @@ function LogsTab({ coreApi, isAdmin }) {
   if (!isAdmin) {
     return (
       <div>
-        <div className={styles.tabHeader}><h4>Logs</h4></div>
+        <div className={styles.tabHeader}><h4>Logs <HelpIcon coreApi={coreApi} page="logs" label="Logs" /></h4></div>
         <p className={styles.empty}>Administrator access required to download Slurm logs.</p>
       </div>
     );
@@ -54,7 +55,7 @@ function LogsTab({ coreApi, isAdmin }) {
 
   return (
     <div>
-      <div className={styles.tabHeader}><h4>Logs</h4></div>
+      <div className={styles.tabHeader}><h4>Logs <HelpIcon coreApi={coreApi} page="logs" label="Logs" /></h4></div>
       <p className={styles.metaText}>Downloads the most recent lines of the Slurm controller's log
         (<code>slurmctld.log</code>) over SSH.</p>
       <button className={`${styles.btn} ${styles.btnTeal} ${styles.btnStandalone}`} onClick={download} disabled={busy}>
