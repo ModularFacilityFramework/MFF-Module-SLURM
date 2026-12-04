@@ -13,13 +13,13 @@ const acc = require('../backend/services/slurmAccounting');
 const { setupStubs, fakePool } = require('./support');
 
 let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
-const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'doppio' });
+const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'fold' });
 
 async function start({ appParser = false } = {}) {
   pool = fakePool();
   const coreApi = {
     pool,
-    authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'doppio'; next(); },
+    authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'abcfold'; next(); },
     checkRole: () => (req, res, next) => next(),
     getUserWorkspacePath: async () => ({ active: true, path: workspace, reason: null })
   };
@@ -57,9 +57,9 @@ test.beforeEach(t => {
   logged = [];
   t.mock.method(console, 'error', line => logged.push(String(line)));
   stubs = setupStubs();
-  // a real job folder where doppio puts it (which folders pass: workdir.test.js)
+  // a real job folder where abcfold puts it (which folders pass: workdir.test.js)
   workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mff-ws-')));
-  jobDir = path.join(workspace, 'doppio-sessions', '1');
+  jobDir = path.join(workspace, 'module-ABCFold', 'J1');
   fs.mkdirSync(jobDir, { recursive: true });
   fs.writeFileSync(path.join(jobDir, 'submit.sh'), '#!/bin/sh\n');
   ran = path.join(stubs.dir, 'sbatch.log');
@@ -113,7 +113,7 @@ test('no usable body: a clear 400, never a 500, nothing submitted or recorded', 
   assert.strictEqual(pool.tables.slurm_submitted_job.length, 0);
   // the backend log says who, through which module, and what arrived
   assert.strictEqual(logged.length, cases.length);
-  assert.match(logged[1], /refused \(no_body\) for 'alice' via doppio: .*Content-Type: none, Content-Length: 16/);
+  assert.match(logged[1], /refused \(no_body\) for 'alice' via abcfold: .*Content-Type: none, Content-Length: 16/);
 });
 
 test('every other route that reads a body also answers an unparsed request without crashing', async () => {
@@ -214,7 +214,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     db.broken = false;
     await send('GET', '/external/jobs/4242'); // asking tries the write again
     await until(() => pool.tables.slurm_submitted_job.length === 1);
-    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'doppio', workDir: jobDir });
+    assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'fold', workDir: jobDir });
     assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
     assert.strictEqual(sbatchRuns().length, 1);
   });

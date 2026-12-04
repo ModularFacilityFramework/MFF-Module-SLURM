@@ -32,8 +32,7 @@ function job(dir, files = ['submit.sh']) {
 }
 const LAYOUTS = {
   abcfold: () => job(path.join(ws(), 'module-ABCFold', 'J7'), ['submit.sh', 'model.input.json', 'job.json']),
-  alphapulldown: () => job(path.join(ws(), 'module-AlphaPulldown', 'P3', 'msa', 'run-12'), ['submit.sh', 'run_one.sh', 'capture_env.py']),
-  doppio: () => job(path.join(ws(), 'doppio-sessions', '44'))
+  alphapulldown: () => job(path.join(ws(), 'module-AlphaPulldown', 'P3', 'msa', 'run-12'), ['submit.sh', 'run_one.sh', 'capture_env.py'])
 };
 
 test.beforeEach(async t => {
@@ -93,8 +92,8 @@ async function refused(workDir, reason, status = 403, label = workDir) {
   assert.strictEqual(pool.tables.slurm_submitted_job.length, before, `${label}: recorded`);
 }
 
-test('exactly these three modules, each with its own folder', () => {
-  assert.deepStrictEqual(CALLER_BASES, { abcfold: 'module-ABCFold', alphapulldown: 'module-AlphaPulldown', doppio: 'doppio-sessions' });
+test('exactly these two modules, each with its own folder', () => {
+  assert.deepStrictEqual(CALLER_BASES, { abcfold: 'module-ABCFold', alphapulldown: 'module-AlphaPulldown' });
   assert.ok(Object.isFrozen(CALLER_BASES));
 });
 
@@ -121,9 +120,9 @@ test('a background call (abcfold\'s queue timer) passes; a mark that disagrees d
   await refused(dir, 'caller_not_allowed');
 });
 
-test('doppio: a reused session folder with its own links to outside and old output files passes', async () => {
-  who = { delegatedFrom: 'doppio' };
-  const dir = LAYOUTS.doppio();
+test('a reused job folder with its own links to outside and old output files passes', async () => {
+  who = { delegatedFrom: 'abcfold' };
+  const dir = LAYOUTS.abcfold();
   fs.mkdirSync(path.join(dir, 'config'));
   fs.symlinkSync(path.join(tmp, 'outside'), path.join(dir, 'config', 'ccpem'));
   fs.writeFileSync(path.join(dir, 'slurm.out'), 'old');
@@ -142,7 +141,7 @@ test('harmless spellings of a real folder pass (workspace through its link or no
 
 test('refused callers: a direct call by anyone (staff too), other modules, and faked headers', async () => {
   const dir = LAYOUTS.abcfold();
-  for (const from of [undefined, '', 'ai', 'science', 'slurm', 'cryoem', 'ABCFold', 'abcfold2', 'toString', '__proto__', 'constructor']) {
+  for (const from of [undefined, '', 'ai', 'science', 'slurm', 'cryoem', 'doppio', 'ABCFold', 'abcfold2', 'toString', '__proto__', 'constructor']) {
     who = { delegatedFrom: from, roles: ['administrator', 'developer'] };
     await refused(dir, 'caller_not_allowed', 403, `from ${from}`);
   }
