@@ -3,10 +3,11 @@
 // "precompute", the features of a whole proteome.
 //
 // Such a job has the backend's rights, so what it is started from must be
-// something only the backend can change: every folder on the way, the feature
-// set it fills and the whole run folder. Who may ask for one is checked by the
-// calling module (core cannot tell this module another module's page rights);
-// this module accepts the kind only from that module, through core.
+// something only the backend can change: every folder on the way and the whole
+// run folder. The data store it fills (features/ in the library) is written by
+// others too; it is not what the job is started from and is not checked here.
+// Who may ask for one is checked by the calling module; this module accepts the
+// kind only from that module, through core.
 const { execFile } = require('child_process');
 const fs = require('fs/promises');
 const os = require('os');
@@ -18,8 +19,9 @@ const { SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME } = require('./slurmJo
 
 // kind -> the one module that may ask for it
 const KINDS = Object.freeze({ precompute: 'alphapulldown' });
-// features/<set>/runs/run-<n>-batch-<n> under the shared library
-const RUN_RE = /^features\/(?!\.)[^/]+\/runs\/run-\d+-batch-\d+$/;
+// precompute-runs/run-<n>-batch-<n> under the shared library
+const RUNS_DIR = 'precompute-runs';
+const RUN_RE = /^precompute-runs\/run-\d+-batch-\d+$/;
 const MAX_ENTRIES = 100000;
 const SBATCH_TIMEOUT_MS = 60000;
 
@@ -27,7 +29,7 @@ const isKind = kind => typeof kind === 'string' && Object.prototype.hasOwnProper
 const isService = (kind, delegatedFrom) => isKind(kind) && KINDS[kind] === delegatedFrom;
 
 const notAllowed = () => new Refused('workdir_not_allowed',
-  'workDir must be an existing run folder features/<set>/runs/run-<n>-batch-<n> in the shared library, given by its real path.');
+  `workDir must be an existing run folder ${RUNS_DIR}/run-<n>-batch-<n> in the shared library, given by its real path.`);
 
 function unsafe(where, why) {
   return new Refused('service_folder_unsafe',
@@ -69,7 +71,7 @@ async function checkAbove(folder) {
 
 // A default ACL would make files the job creates writable by somebody else.
 async function checkDefaultAcls(folders) {
-  // in batches: a set may hold more folders than one command line takes
+  // in batches: there may be more folders than one command line takes
   for (let i = 0; i < folders.length; i += 500) {
     const out = await new Promise((resolve, reject) => {
       execFile(config.getfaclBin, ['-c', '-p', '-n', '--', ...folders.slice(i, i + 500)], { maxBuffer: 4 * 1024 * 1024 },
@@ -77,7 +79,7 @@ async function checkDefaultAcls(folders) {
     });
     if (out.split('\n').some(line => /^default:(user:[^:]+|group:[^:]*|other:):.w/.test(line))) {
       throw new Refused('service_folder_unsafe',
-        'A folder of the feature set has a default ACL that would let other accounts write what the job creates. It must be removed.');
+        'A folder the job is started from has a default ACL that would let other accounts write what is created there. It must be removed.');
     }
   }
 }
@@ -106,33 +108,23 @@ async function checkPrecomputeDir(workDir) {
 
   const shown = p => path.relative(library, p) || 'the library folder';
   await checkAbove(library);
-  const [, setName] = relative.split('/');
-  const set = path.join(library, 'features', setName);
-  const folders = [library, path.join(library, 'features'), set, path.join(set, 'runs'), dir];
+  const folders = [library, path.join(library, RUNS_DIR), dir];
   for (const folder of folders) {
     const info = await lstat(folder);
     checkOwn(info, shown(folder));
     if (!info.isDirectory()) throw notAllowed();
   }
+  // and everything in the run folder
   let count = 0;
-  const check = async p => {
-    if (++count > MAX_ENTRIES) throw unsafe(shown(set), `holds more than ${MAX_ENTRIES} entries`);
-    const info = await lstat(p);
-    checkOwn(info, shown(p));
-    return info;
-  };
-  // what is directly in the set (the job reads it and publishes into it)
-  for (const name of await fs.readdir(set)) {
-    const p = path.join(set, name);
-    if ((await check(p)).isDirectory() && name !== 'runs') folders.push(p);
-  }
-  // and the whole run folder
   const queue = [dir];
   while (queue.length > 0) {
     const current = queue.shift();
     for (const name of await fs.readdir(current)) {
+      if (++count > MAX_ENTRIES) throw unsafe(shown(dir), `holds more than ${MAX_ENTRIES} entries`);
       const p = path.join(current, name);
-      if ((await check(p)).isDirectory()) {
+      const info = await lstat(p);
+      checkOwn(info, shown(p));
+      if (info.isDirectory()) {
         queue.push(p);
         folders.push(p);
       }
