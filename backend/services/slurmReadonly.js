@@ -13,7 +13,7 @@
 const { execFile } = require('child_process');
 const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
-const { isTerminalState } = require('./slurmJobs');
+const { isTerminalState, stillAlive } = require('./slurmJobs');
 const submitted = require('./slurmSubmitted');
 
 const STAFF_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
@@ -189,17 +189,20 @@ async function getJobState(id, { username, userId, staff, ownOnly, pool }) {
     const others = await submittedByOthers(pool, ids, userId);
     if (others.size > 0) return null;
   }
-  const state = stateText(job.state && job.state.current);
+  const recorded = stateText(job.state && job.state.current);
+  // a requeued job is not finished, whatever accounting still says
+  const alive = isTerminalState(recorded) ? await stillAlive(job.job_id, recorded) : null;
+  const state = alive ? alive.state : recorded;
   const t = job.time || {};
   return {
     jobId: job.job_id,
     state,
-    reason: reasonFor(job.state && job.state.reason, seesAll),
+    reason: reasonFor(alive ? alive.reason : job.state && job.state.reason, seesAll),
     // Slurm reports 0 before a job has ended; only a finished job has one.
     exitCode: isTerminalState(state) ? num(job.exit_code && job.exit_code.return_code) : null,
     submittedAt: time(t.submission),
-    startedAt: time(t.start),
-    endedAt: time(t.end)
+    startedAt: time(alive ? alive.startedAt : t.start),
+    endedAt: alive ? null : time(t.end)
   };
 }
 

@@ -352,3 +352,14 @@ test('cluster-state isDefault is null when it cannot be read; the rest still ans
     assert.strictEqual(res.body.partitions[0].gpusTotal, 4);
   }
 });
+
+test('job-state: a job requeued after a preemption is not shown as finished', async () => {
+  const record = JSON.stringify({ jobs: [sacctJob({ job_id: 101, user: 'alice', state: { current: ['PREEMPTED'], reason: 'None' } })] });
+  write(config.sacctBin, `#!/bin/sh\necho '${record}'\n`);
+  const controller = jobs => write(config.scontrolBin, `#!/bin/sh\necho '${JSON.stringify({ jobs })}'\n`);
+  controller([{ job_id: 101, requeue: true, job_state: ['PENDING'], state_reason: 'BeginTime', start_time: { number: 999 } }]);
+  const waiting = (await get('/job-state/101?scope=own')).body;
+  assert.deepStrictEqual([waiting.state, waiting.reason, waiting.exitCode, waiting.startedAt, waiting.endedAt], ['PENDING', 'BeginTime', null, null, null]);
+  controller([]);
+  assert.strictEqual((await get('/job-state/101')).body.state, 'PREEMPTED', 'forgotten by the controller: it ended');
+});

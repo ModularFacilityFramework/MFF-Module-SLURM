@@ -127,4 +127,4 @@ async function cancelJob(jobId, account) {
   return { alreadyFinished: false, jobId, state: 'CANCELLED' };
 }
 
-module.exports = { submitJob, getJobStatus, cancelJob, isTerminalState, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
+module.exports = { submitJob, getJobStatus, stillAlive, cancelJob, isTerminalState, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
