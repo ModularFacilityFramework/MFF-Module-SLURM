@@ -7,6 +7,7 @@
 const { execFile } = require('child_process');
 const config = require('../config/slurmConfig');
 const runAs = require('./slurmRunAs');
+const slurmCli = require('./slurmCli');
 
 const SCRIPT_FILENAME = 'submit.sh';
 const STDOUT_FILENAME = 'slurm.out';
@@ -41,14 +42,53 @@ async function getJobStatus(jobId) {
   if (!job) {
     throw new Error(`unknown job id: ${jobId}`);
   }
-  return {
+  const status = {
     jobId,
     state: Array.isArray(job.state?.current) ? job.state.current.join('+') : 'UNKNOWN',
     reason: job.state?.reason || null,
     exitCode: job.exit_code?.return_code?.number ?? null,
     submittedAt: job.time?.submission ?? null,
     startedAt: job.time?.start ?? null,
-    endedAt: job.time?.end ?? null
+    endedAt: job.time?.end ?? null,
+    restarts: job.restart_cnt ?? 0
+  };
+  if (!isTerminalState(status.state)) return status;
+  return { ...status, ...await stillAlive(jobId, status.state) };
+}
+
+// Accounting alone can call a requeued job finished: from a preemption (or a
+// node failure) until the new run is recorded, its latest record is the ended
+// one. So a finished answer is checked with the controller, which keeps the
+// job. Resolves what to answer instead, or null when it really has ended.
+async function stillAlive(jobId, recorded) {
+  let data;
+  try {
+    data = await slurmCli.runJson(config.scontrolBin, ['show', 'job', String(jobId), '--json']);
+    if (!Array.isArray(data.jobs)) throw new Error("'scontrol show job --json' returned no 'jobs' array");
+  } catch (err) {
+    // after these two a job may be requeued: better no answer than "finished"
+    if (/PREEMPTED|NODE_FAIL/.test(recorded) && !/Invalid job id/i.test(err.message)) {
+      throw new Error(`the controller could not be asked whether job ${jobId} was requeued: ${err.message}`);
+    }
+    return null;
+  }
+  const job = data.jobs.find(j => j.job_id === jobId); // none: long ended
+  if (!job) return null;
+  const states = [].concat(job.job_state || []);
+  const has = list => list.some(s => states.includes(s));
+  let state = ['RUNNING', 'SUSPENDED', 'CONFIGURING', 'PENDING'].find(s => states.includes(s));
+  if (!state && has(['REQUEUED', 'REQUEUE_HOLD', 'REQUEUE_FED', 'SPECIAL_EXIT'])) state = 'PENDING';
+  // being cleared off its node, with the requeue still to come
+  if (!state && job.requeue && states.includes('COMPLETING') && has(['PREEMPTED', 'NODE_FAIL'])) state = 'COMPLETING';
+  if (!state) return null;
+  return {
+    state,
+    reason: job.state_reason || null,
+    exitCode: null,
+    // for a waiting job the controller's start time is only a forecast
+    startedAt: state === 'RUNNING' ? job.start_time?.number ?? null : null,
+    endedAt: null,
+    restarts: job.restart_cnt ?? 0
   };
 }
 

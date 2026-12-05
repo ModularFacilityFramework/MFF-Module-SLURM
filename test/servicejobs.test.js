@@ -263,6 +263,63 @@ test('status and cancel belong to the module, not to whoever started it', async 
   assert.strictEqual((await send('GET', '/external/jobs/4242')).status, 200);
 });
 
+// ---- requeued jobs -------------------------------------------------------
+
+// accounting's latest record, and what the controller says now
+function slurmSays(recorded, controller) {
+  put(config.sacctBin, `#!/bin/sh\necho '${JSON.stringify({ jobs: [{ job_id: 4242, state: { current: [recorded], reason: 'None' }, restart_cnt: 0, time: { submission: 100, start: 110, end: 120 } }] })}'\n`, 0o755);
+  const answer = controller === 'down'
+    ? 'echo "slurm_load_jobs error: Unable to contact slurm controller" >&2; exit 1'
+    : `echo '${JSON.stringify({ jobs: controller ? [{ job_id: 4242, requeue: true, restart_cnt: 1, state_reason: 'BeginTime', start_time: { number: 999 }, job_state: controller }] : [], errors: [] })}'`;
+  put(config.scontrolBin, `#!/bin/sh\n[ "$1 $2 $3 $4" = "show job 4242 --json" ] || exit 9\n${answer}\n`, 0o755);
+}
+
+test('a job requeued after a preemption or node failure is not reported finished, and can be cancelled', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  const cases = [
+    ['PREEMPTED', ['PENDING', 'COMPLETING'], 'PENDING', null],
+    ['PREEMPTED', ['PENDING'], 'PENDING', null],
+    ['NODE_FAIL', ['RUNNING'], 'RUNNING', 999],
+    ['PREEMPTED', ['PREEMPTED', 'COMPLETING'], 'COMPLETING', null]
+  ];
+  for (const [recorded, controller, state, startedAt] of cases) {
+    slurmSays(recorded, controller);
+    const res = await send('GET', '/external/jobs/4242');
+    assert.strictEqual(res.status, 200, res.text);
+    assert.deepStrictEqual(res.body, { jobId: 4242, state, reason: 'BeginTime', exitCode: null, submittedAt: 100, startedAt, endedAt: null, restarts: 1 });
+    const cancel = await send('POST', '/external/jobs/4242/cancel');
+    assert.strictEqual(cancel.status, 200, `${recorded} ${controller}: ${cancel.text}`);
+  }
+  assert.strictEqual(lines(scancelled).length, cases.length);
+});
+
+test('a job that really ended stays ended', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  const cases = [
+    ['PREEMPTED', null], // forgotten by the controller
+    ['PREEMPTED', ['PREEMPTED']],
+    ['CANCELLED', ['CANCELLED', 'COMPLETING']],
+    ['COMPLETED', ['COMPLETED']],
+    ['COMPLETED', 'down']
+  ];
+  for (const [recorded, controller] of cases) {
+    slurmSays(recorded, controller);
+    const res = await send('GET', '/external/jobs/4242');
+    assert.strictEqual(res.body.state, recorded, `${recorded} ${controller}: ${res.text}`);
+    assert.strictEqual(res.body.endedAt, 120);
+    assert.strictEqual((await send('POST', '/external/jobs/4242/cancel')).status, 409);
+  }
+  assert.deepStrictEqual(lines(scancelled), []);
+});
+
+test('when the controller cannot say whether a preempted job was requeued, there is no answer', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  slurmSays('PREEMPTED', 'down');
+  assert.strictEqual((await send('GET', '/external/jobs/4242')).status, 502);
+  assert.strictEqual((await send('POST', '/external/jobs/4242/cancel')).status, 502);
+  assert.deepStrictEqual(lines(scancelled), []);
+});
+
 test('alphapulldown gets no say over ordinary jobs of other users', async () => {
   pool.tables.slurm_submitted_job.push({ jobId: 4242, userId: 10, username: 'alice', runAs: 'alice' });
   who = { id: 12, username: 'alice', roles: ['facility_user'], from: 'alphapulldown' };
