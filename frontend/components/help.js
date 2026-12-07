@@ -1,7 +1,8 @@
 // Core's user help (core >= 0.1.303): the "?" beside a title and the tip on a
-// field or column. The texts live in MFF-docs, docs/help/slurm/: a page per
-// tab (named after its key), tips in tips.md. On an older core nothing is
-// added: no icon, and a tip's children are shown unchanged.
+// field or column. The texts live in MFF-Module-Help-Documentation,
+// docs/help/slurm/: a page per tab (named after its key), tips in tips.md. On
+// an older core nothing is added: no icon, and a tip's children are shown
+// unchanged.
 //
 //   <HelpIcon coreApi={coreApi} page="stats" anchor="stats-columns" label="Stats" />
 //   <HelpTip coreApi={coreApi} tab="stats" tipKey="occupancy">Node occupancy</HelpTip>
