@@ -321,7 +321,7 @@ async function listRuns(pool, limit = 20) {
 // Asks the finance module for its allocation lines. `callModuleAsUser` is
 // coreApi's: it never throws and returns {ok,status,data,error[,refused,reason]}.
 async function fetchAllocations(callModuleAsUser, userId, date = ymd()) {
-  if (!userId) throw new Error('no administrator is set to act for the scheduled run - open the Allocations tab and press Sync now once');
+  if (!userId) throw new Error('nobody is set to act for the scheduled run - open the Allocations tab and press Sync now once');
   const res = await callModuleAsUser(userId, 'finance', 'GET', config.allocationsPath, { params: { date }, timeoutMs: 20000 });
   if (!res) throw new Error('core did not answer');
   if (res.refused) throw new Error(`core refused the call to finance (${res.reason}${res.error ? `: ${res.error}` : ''})`);

@@ -21,7 +21,7 @@ function chipClass(state) {
   return styles.chipGray;
 }
 
-function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
+function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
   const table = useTable(coreApi, nodes, {
     name: n => n.name,
     state: n => n.state,
@@ -45,7 +45,7 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
             <Th coreApi={coreApi} table={table} column="gpus" tip={{ tab: 'monitor', tipKey: 'gpus', anchor: 'monitor-tables' }}>GPUs (alloc/total)</Th>
             <Th coreApi={coreApi} table={table} column="memory" tip={{ tab: 'monitor', tipKey: 'memory', anchor: 'monitor-tables' }}>Memory MB (alloc/total)</Th>
             <Th coreApi={coreApi} table={table} column="reason" tip={{ tab: 'monitor', tipKey: 'reason', anchor: 'monitor-tables' }}>Reason</Th>
-            {isAdmin && <th>Actions</th>}
+            {canChangeNodes && <th>Actions</th>}
           </tr>
         </thead>
         <tbody>
@@ -58,7 +58,7 @@ function NodeTable({ nodes, coreApi, isAdmin, onChanged, tableId }) {
               <td>{n.gpusAlloc} / {n.gpusTotal}</td>
               <td>{n.memAllocMb} / {n.memTotalMb}</td>
               <td>{dayFirstText(n.stateReason || '')}</td>
-              {isAdmin && (
+              {canChangeNodes && (
                 <td>
                   {isProblemState(n.state) && (
                     <NodeRecovery coreApi={coreApi} node={n} onChanged={onChanged} />

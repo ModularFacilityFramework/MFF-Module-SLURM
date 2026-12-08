@@ -41,7 +41,7 @@ function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel }) {
 
 const lim = v => (v === null || v === undefined ? '-' : v);
 
-function AccountsTab({ coreApi, isAdmin }) {
+function AccountsTab({ coreApi }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -76,7 +76,6 @@ function AccountsTab({ coreApi, isAdmin }) {
     priority: { value: q => numberOrEmpty(q.priority), type: 'number' }
   }, 'accounts.qos');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage Slurm accounts.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 

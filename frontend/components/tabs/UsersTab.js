@@ -82,7 +82,7 @@ function PickAccountForm({ user, onPick, onCancel }) {
   );
 }
 
-function UsersTab({ coreApi, isAdmin }) {
+function UsersTab({ coreApi }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -140,7 +140,6 @@ function UsersTab({ coreApi, isAdmin }) {
     state: u => (u.blocked ? 'blocked' : 'active')
   }, 'users.slurmUsers');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage Slurm users.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 

@@ -1,4 +1,4 @@
-// Admin-only management of the two lookup tables that back the external
+// Management of the two lookup tables that back the external
 // API's GET /external/resource-profile and GET /external/gpu-partitions
 // (backend/routes/slurmApiRoutes.js) - the facility-policy pieces Slurm
 // itself has no opinion on (GPU memory size per model, and which
@@ -15,7 +15,7 @@ import { HelpIcon } from './help';
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
 const EMPTY_PROFILE = { gpuCount: '', partition: '', gres: '', cpusPerTask: '', mem: '', time: '' };
 
-function JobProfilesTab({ coreApi, isAdmin }) {
+function JobProfilesTab({ coreApi }) {
   const { apiGet, apiPost, apiDelete } = coreApi;
   const [gpuModels, setGpuModels] = useState([]);
   const [profiles, setProfiles] = useState([]);
@@ -82,10 +82,6 @@ function JobProfilesTab({ coreApi, isAdmin }) {
   }
 
   if (loading) return <p className={styles.loading}>Loading...</p>;
-
-  if (!isAdmin) {
-    return <p className={styles.warningBanner}>Only administrators can manage job profiles.</p>;
-  }
 
   return (
     <div>

@@ -10,7 +10,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool } = require('./support');
+const { setupStubs, fakePool, corePages } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
 let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
@@ -20,6 +20,7 @@ async function start({ appParser = false } = {}) {
   pool = fakePool();
   const coreApi = {
     pool,
+    ...corePages,
     authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'abcfold'; next(); },
     checkRole: () => (req, res, next) => next(),
     getUserWorkspacePath: async () => ({ active: true, path: workspace, reason: null })
@@ -29,7 +30,6 @@ async function start({ appParser = false } = {}) {
   app.use('/external', require('../backend/routes/slurmApiRoutes')(coreApi));
   // every other route that reads a body
   app.use('/', require('../backend/routes/slurmAdminRoutes')({ ...coreApi, checkRole: () => (req, res, next) => next() }));
-  app.use('/', require('../backend/routes/pageAccessRoutes')(coreApi));
   app.use('/', require('../backend/routes/slurmRoutes')(coreApi));
   await new Promise(resolve => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
 }
@@ -121,7 +121,7 @@ test('no usable body: a clear 400, never a 500, nothing submitted or recorded', 
 test('every other route that reads a body also answers an unparsed request without crashing', async () => {
   await start();
   const calls = [
-    ['PUT', '/page-access'], ['POST', '/gpu-models'], ['POST', '/resource-profiles'],
+    ['POST', '/gpu-models'], ['POST', '/resource-profiles'],
     ['POST', '/config/preview'], ['POST', '/config/apply'], ['POST', '/admin/users/block'], ['POST', '/admin/nodes/drain']
   ];
   for (const [method, url] of calls) {

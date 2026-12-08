@@ -1,7 +1,5 @@
-// The one and only module UI - a tab shell around 4 tabs (plus the
-// admin-only Users, Accounts, Allocations, Runtime, Config, Audit, Page Access and Job
-// Profiles tabs), registered as a single Dashboard tab with
-// sidebarEntry: true (frontend/index.js) - the sidebar button and the
+// The one and only module UI - a tab shell, registered as a single Dashboard
+// tab with sidebarEntry: true (frontend/index.js) - the sidebar button and the
 // Dashboard tab are the same registration, so this always renders inside
 // Dashboard's own content wrapper (which already applies padding: 20px -
 // this component must never add its own on top of that, per
@@ -10,16 +8,13 @@
 // never a direct import of anything under an mff-core checkout. See
 // docs/MFF-Core_module-core-api.md for the contract.
 //
-// Which of the 4 real tabs a non-admin user actually sees is controlled by
-// slurm_page_access (backend/routes/pageAccessRoutes.js, edited via the
-// Page Access tab below) - a tab with no roles granted yet is visible only
-// to admin-tier users, deliberately closed by default until configured.
+// Which tabs a user sees is core's decision (its Access page): each tab is one
+// of the manifest's "pages", and the routes behind it ask core the same.
 import React, { useCallback, useEffect, useState } from 'react';
 import MonitorTab from './tabs/MonitorTab';
 import LogsTab from './tabs/LogsTab';
 import StatsTab from './tabs/StatsTab';
 import PartitionsTab from './tabs/PartitionsTab';
-import PageAccessTab from './PageAccessTab';
 import JobProfilesTab from './JobProfilesTab';
 import UsersTab from './tabs/UsersTab';
 import AccountsTab from './tabs/AccountsTab';
@@ -31,30 +26,32 @@ import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dates';
 import { HelpIcon } from './help';
+import manifest from '../../module.manifest.json';
 
+// `page` is the key in the manifest where it differs from the tab's own.
 const TABS = [
   { key: 'monitor', label: 'Monitor' },
   { key: 'logs', label: 'Logs' },
   { key: 'stats', label: 'Stats' },
-  { key: 'partitions', label: 'Partitions' }
+  { key: 'partitions', label: 'Partitions' },
+  { key: 'users', label: 'Users' },
+  { key: 'accounts', label: 'Accounts' },
+  { key: 'allocations', label: 'Allocations' },
+  { key: 'runtime', label: 'Runtime' },
+  { key: 'config', label: 'Config' },
+  { key: 'audit', label: 'Audit' },
+  { key: 'job-profiles', label: 'Job Profiles', page: 'job_profiles' }
 ];
 
 function SlurmPage({ coreApi }) {
-  const { apiGet, useAuth, useRoles } = coreApi;
-  const { userData } = useAuth();
-  const { hasRole, roles: userRoles } = useRoles(userData);
-  // Administrators and developers see every one of the four view tabs.
-  const seesAllTabs = hasRole('administrator') || hasRole('developer');
-  // What may be CHANGED is the server's answer, never a guess from the role
-  // names: the same guard as the routes behind the tabs and buttons.
-  const [may, setMay] = useState(null);
-  useEffect(() => {
-    const ask = url => apiGet(url).then(() => true).catch(() => false);
-    Promise.all([ask('/slurm/admin/can'), ask('/slurm/page-access/can-save')])
-      .then(([admin, pages]) => setMay({ admin, pages }));
-  }, [apiGet]);
-  const isAdmin = !!may && may.admin;
-  const canSavePages = !!may && may.pages;
+  const { apiGet, useModuleAccess } = coreApi;
+  const access = useModuleAccess(manifest.id);
+  const pages = access.pages || [];
+  const visibleTabs = TABS.filter(tab => pages.includes(tab.page || tab.key));
+  // the Recover and restart buttons on the node tables belong to Runtime
+  const canChangeNodes = pages.includes('runtime');
+  // the cluster's state is loaded only for someone who has a tab that shows it
+  const needsCluster = pages.includes('monitor') || pages.includes('partitions');
 
   const [activeTab, setActiveTab] = usePageState('tab', 'monitor', v => typeof v === 'string');
   const [nodes, setNodes] = useState([]);
@@ -62,61 +59,38 @@ function SlurmPage({ coreApi }) {
   const [stats, setStats] = useState(null);
   const [queueHistory, setQueueHistory] = useState([]);
   const [partitionHistory, setPartitionHistory] = useState([]);
-  const [pageAccess, setPageAccess] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const refresh = useCallback(() => {
+    if (!needsCluster) return;
     setLoading(true);
     Promise.all([
       apiGet('/slurm/nodes'),
       apiGet('/slurm/partitions'),
       apiGet('/slurm/stats'),
-      apiGet('/slurm/stats/history?hours=24'),
-      apiGet('/slurm/page-access')
+      apiGet('/slurm/stats/history?hours=24')
     ])
-      .then(([nodesRes, partitionsRes, statsRes, historyRes, pageAccessRes]) => {
+      .then(([nodesRes, partitionsRes, statsRes, historyRes]) => {
         setNodes(nodesRes.data);
         setPartitions(partitionsRes.data);
         setStats(statsRes.data);
         setQueueHistory(historyRes.data.queue);
         setPartitionHistory(historyRes.data.partitions);
-        setPageAccess(pageAccessRes.data.access);
         setError('');
       })
       .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)))
       .finally(() => setLoading(false));
-  }, [apiGet]);
+  }, [apiGet, needsCluster]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  if ((loading && !stats) || !may) return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
-  if (error) return <div className={styles.widgetContainer}><p className={styles.errorBanner}>{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p></div>;
-
-  const visibleTabs = TABS.filter(
-    tab => seesAllTabs || (pageAccess?.[tab.key] || []).some(role => userRoles.includes(role))
-  );
-  // Admin-only tabs: never governed by Page Access (a role grant can't
-  // hand out Slurm write power) - offered only when the server says the
-  // routes behind them would accept this user.
-  if (isAdmin) {
-    visibleTabs.push(
-      { key: 'users', label: 'Users' },
-      { key: 'accounts', label: 'Accounts' },
-      { key: 'allocations', label: 'Allocations' },
-      { key: 'runtime', label: 'Runtime' },
-      { key: 'config', label: 'Config' },
-      { key: 'audit', label: 'Audit' },
-      { key: 'job-profiles', label: 'Job Profiles' }
-    );
-  }
-  if (canSavePages) {
-    // before Job Profiles, where it has always been
-    const at = visibleTabs.findIndex(t => t.key === 'job-profiles');
-    visibleTabs.splice(at < 0 ? visibleTabs.length : at, 0, { key: 'page-access', label: 'Page Access' });
-  }
-
   const currentTabKey = visibleTabs.some(t => t.key === activeTab) ? activeTab : visibleTabs[0]?.key;
+  const showsCluster = currentTabKey === 'monitor' || currentTabKey === 'partitions';
+
+  if (access.loading || (showsCluster && !stats && !error)) {
+    return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
+  }
 
   return (
     <div className={styles.widgetContainer}>
@@ -136,10 +110,13 @@ function SlurmPage({ coreApi }) {
             ))}
           </div>
 
-          {currentTabKey === 'monitor' && (
+          {showsCluster && error && (
+            <p className={styles.errorBanner}>{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p>
+          )}
+          {currentTabKey === 'monitor' && !error && (
             <MonitorTab
               coreApi={coreApi}
-              isAdmin={isAdmin}
+              canChangeNodes={canChangeNodes}
               nodes={nodes}
               partitions={partitions}
               stats={stats}
@@ -148,12 +125,12 @@ function SlurmPage({ coreApi }) {
               refresh={refresh}
             />
           )}
-          {currentTabKey === 'logs' && <LogsTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'logs' && <LogsTab coreApi={coreApi} />}
           {currentTabKey === 'stats' && <StatsTab coreApi={coreApi} />}
-          {currentTabKey === 'partitions' && (
+          {currentTabKey === 'partitions' && !error && (
             <PartitionsTab
               coreApi={coreApi}
-              isAdmin={isAdmin}
+              canChangeNodes={canChangeNodes}
               partitions={partitions}
               nodes={nodes}
               partitionHistory={partitionHistory}
@@ -161,14 +138,13 @@ function SlurmPage({ coreApi }) {
               refresh={refresh}
             />
           )}
-          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} isAdmin={isAdmin} />}
-          {currentTabKey === 'page-access' && <PageAccessTab coreApi={coreApi} isAdmin={canSavePages} />}
-          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} isAdmin={isAdmin} />}
+          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} />}
+          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} />}
+          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} />}
+          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} />}
+          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} />}
+          {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} />}
+          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} />}
         </>
       )}
     </div>

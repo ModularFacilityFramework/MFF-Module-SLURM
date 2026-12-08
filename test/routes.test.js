@@ -8,7 +8,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool } = require('./support');
+const { setupStubs, fakePool, corePages } = require('./support');
 
 let stubs;
 let server;
@@ -20,6 +20,7 @@ function startServer() {
   pool = fakePool();
   const coreApi = {
     pool,
+    ...corePages,
     // job submissions are only taken from named modules, through core
     authenticateToken: (req, res, next) => { req.user = current; if (req.path === '/jobs' && req.method === 'POST') req.delegatedFrom = 'abcfold'; next(); },
     checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' })),

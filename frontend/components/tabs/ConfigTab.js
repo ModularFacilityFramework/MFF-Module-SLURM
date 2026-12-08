@@ -46,7 +46,7 @@ function StepList({ steps }) {
 
 const STATUS_CHIP = { applied: 'chipGreen', rolled_back: 'chipWarning', rollback_failed: 'chipRed', interrupted: 'chipRed', applying: 'chipBlue' };
 
-function ConfigTab({ coreApi, isAdmin }) {
+function ConfigTab({ coreApi }) {
   const { apiGet, apiPost } = coreApi;
   const [files, setFiles] = useState(null);
   const [selected, setSelected] = usePageState('config.file', 'slurm.conf', v => typeof v === 'string');
@@ -113,7 +113,6 @@ function ConfigTab({ coreApi, isAdmin }) {
     result: h => h.status
   }, 'config.history');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can edit the Slurm configuration.</p>;
   if (error && !files) return <p className={styles.errorBanner}>{error}</p>;
   if (!files) return <p className={styles.loading}>Loading...</p>;
   if (!files.configured) {

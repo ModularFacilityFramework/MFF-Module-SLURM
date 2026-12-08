@@ -9,7 +9,7 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const A = require('../backend/services/slurmAllocations');
-const { setupStubs, fakePool, FIXTURE, assoc } = require('./support');
+const { setupStubs, fakePool, FIXTURE, assoc, corePages } = require('./support');
 
 const line = (id, groupId, groupName, gpus, startDate, endDate = null, extra = {}) => ({ id, groupId, groupName, gpus, startDate, endDate, ...extra });
 const TODAY = '2026-11-21';
@@ -205,7 +205,7 @@ test('finance failing, refusing, malformed or empty changes NOTHING', async () =
   assert.strictEqual(pool.tables.slurm_admin_audit.length, 0);
   assert.strictEqual(pool.tables.slurm_allocation_run.length, 4, 'every attempt is recorded');
   const noActor = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 1, '2026-08-01')]), trigger: 'auto', actor: { id: null, username: 'x' }, today: TODAY });
-  assert.match(noActor.message, /no administrator is set/);
+  assert.match(noActor.message, /nobody is set to act/);
 });
 
 test('a bad line for a group leaves that account untouched, other accounts are still synced', async () => {
@@ -337,6 +337,7 @@ function call(method, path, body) {
 async function withServer(fn) {
   const coreApi = {
     pool,
+    ...corePages,
     callModuleAsUser: (...a) => financeFn(...a),
     authenticateToken: (req, res, next) => { req.user = current; next(); },
     checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' })),

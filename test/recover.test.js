@@ -8,7 +8,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const recover = require('../backend/services/slurmRecover');
-const { setupStubs, fakePool } = require('./support');
+const { setupStubs, fakePool, corePages } = require('./support');
 
 const CTL_CONF = 'ClusterName=c\nSlurmctldHost=ctl\nGresTypes=gpu,aicard\nNodeName=node2 CPUs=8\n';
 const STALE_CONF = 'ClusterName=c\nSlurmctldHost=ctl\nGresTypes=gpu\nNodeName=node2 CPUs=8\n';
@@ -273,6 +273,7 @@ async function withServer(fn) {
   pool = fakePool();
   const coreApi = {
     pool,
+    ...corePages,
     authenticateToken: (req, res, next) => { req.user = current; next(); },
     checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' }))
   };

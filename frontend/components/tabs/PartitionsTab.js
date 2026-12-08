@@ -17,7 +17,7 @@ function occupancySeries(partitionHistory, partitionName) {
     .map(h => (h.total_cpus ? ((h.cpus_allocated || 0) / h.total_cpus) * 100 : 0));
 }
 
-function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, loading, refresh }) {
+function PartitionsTab({ coreApi, canChangeNodes, partitions, nodes, partitionHistory, loading, refresh }) {
   return (
     <div>
       <div className={styles.tabHeader}>
@@ -50,7 +50,7 @@ function PartitionsTab({ coreApi, isAdmin, partitions, nodes, partitionHistory, 
               {' · '}<HelpTip coreApi={coreApi} tab="partitions" tipKey="priority_tier" anchor="partitions-panel">Priority tier</HelpTip>: {p.limits.priorityTier ?? '–'}
             </p>
 
-            <NodeTable tableId="partitions.nodes" nodes={memberNodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
+            <NodeTable tableId="partitions.nodes" nodes={memberNodes} coreApi={coreApi} canChangeNodes={canChangeNodes} onChanged={refresh} />
           </div>
         );
       })}

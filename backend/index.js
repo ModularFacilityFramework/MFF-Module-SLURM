@@ -6,7 +6,6 @@ const manifest = require('../module.manifest.json');
 const { createPool } = require('./config/database');
 const slurmConfig = require('./config/slurmConfig');
 const buildSlurmRouter = require('./routes/slurmRoutes');
-const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSlurmApiRouter = require('./routes/slurmApiRoutes');
 const buildSlurmAdminRouter = require('./routes/slurmAdminRoutes');
 const { markInterrupted } = require('./services/slurmConfigApply');
@@ -26,13 +25,12 @@ module.exports = function register(coreApi) {
   // A config change left 'applying' by a crashed/stopped backend must not
   // look in-progress forever - flag it for a human instead.
   markInterrupted(modulePool);
-  // Daily GPU allocation -> Slurm quota sync (off until an administrator
-  // switches it on in the Allocations tab).
+  // Daily GPU allocation -> Slurm quota sync (off until switched on in
+  // the Allocations tab).
   startAllocationScheduler(modulePool, moduleApi);
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
-  router.use(buildPageAccessRouter(moduleApi));
-  // Admin-only management: Slurm users/accounts, runtime partition/node
+  // Management: Slurm users/accounts, runtime partition/node
   // changes, persistent config editor (see backend/routes/slurmAdminRoutes.js).
   router.use(buildSlurmAdminRouter(moduleApi));
   // External, other-module-facing surface (see backend/routes/slurmApiRoutes.js)

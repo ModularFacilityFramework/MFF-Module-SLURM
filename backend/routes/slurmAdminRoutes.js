@@ -1,7 +1,7 @@
 // Admin-only management routes: Slurm users/accounts (sacctmgr), runtime
 // partition/node changes (scontrol update), and the persistent config editor
 // (slurm.conf / gres.conf). Mounted by backend/index.js next to
-// slurmRoutes.js. Every route requires an mff-core administrator.
+// slurmRoutes.js. Each route needs the page it belongs to (core's Access page).
 //
 // Every write follows the same shape: the request names WHAT to change;
 // `dryRun: true` returns the exact commands and before-state (the UI's
@@ -17,12 +17,12 @@ const { normaliseText } = require('../services/slurmConfigParser');
 const { logAdmin, listAudit } = require('../services/slurmAudit');
 const allocations = require('../services/slurmAllocations');
 const people = require('../services/slurmPeople');
-const { ADMIN_ROLES } = require('../services/adminRoles');
+const pageGate = require('../services/slurmPages');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const admin = coreApi.checkRole(ADMIN_ROLES);
-  const guard = [coreApi.authenticateToken, admin];
+  const page = pageGate(coreApi);
+  const guard = key => [coreApi.authenticateToken, ...page(key)];
 
   function fail(res, err, label) {
     if (err && err.statusCode) {
@@ -60,11 +60,7 @@ module.exports = function buildRouter(coreApi) {
 
   // GET /api/slurm/admin/users - every Slurm user with accounts, limits,
   // QOS, admin level, blocked flag, cross-checked against MFF users.
-  // The page asks this to decide whether to offer the administration tabs and
-  // buttons: the same guard as the routes behind them.
-  router.get('/admin/can', ...guard, (req, res) => res.json({ can: true }));
-
-  router.get('/admin/users', ...guard, async (req, res) => {
+  router.get('/admin/users', ...guard('users'), async (req, res) => {
     try {
       const overview = await accounting.listUsersOverview();
       let mffUsers = null;
@@ -112,34 +108,34 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.post('/admin/users/add-to-account', ...guard, (req, res) =>
+  router.post('/admin/users/add-to-account', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planAddUserToAccount, 'Failed to add user to account'));
-  router.post('/admin/users/default-account', ...guard, (req, res) =>
+  router.post('/admin/users/default-account', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planSetDefaultAccount, 'Failed to change default account'));
-  router.post('/admin/users/limits', ...guard, (req, res) =>
+  router.post('/admin/users/limits', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planSetUserLimits, 'Failed to change user limits'));
-  router.post('/admin/users/block', ...guard, (req, res) =>
+  router.post('/admin/users/block', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planBlockUser, 'Failed to block user'));
-  router.post('/admin/users/unblock', ...guard, (req, res) =>
+  router.post('/admin/users/unblock', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planUnblockUser, 'Failed to unblock user'));
 
   // ---------------------------------------------------------- accounts --
 
-  router.get('/admin/accounts', ...guard, async (req, res) => {
+  router.get('/admin/accounts', ...guard('accounts'), async (req, res) => {
     try {
       res.json(await accounting.listAccountsOverview());
     } catch (err) {
       fail(res, err, 'Failed to query Slurm accounts');
     }
   });
-  router.post('/admin/accounts', ...guard, (req, res) =>
+  router.post('/admin/accounts', ...guard('accounts'), (req, res) =>
     runChange(req, res, 'account', accounting.planCreateAccount, 'Failed to create account'));
-  router.post('/admin/accounts/limits', ...guard, (req, res) =>
+  router.post('/admin/accounts/limits', ...guard('accounts'), (req, res) =>
     runChange(req, res, 'account', accounting.planSetAccountLimits, 'Failed to change account limits'));
 
   // ----------------------------------------------------------- runtime --
 
-  router.get('/admin/runtime', ...guard, async (req, res) => {
+  router.get('/admin/runtime', ...guard('runtime'), async (req, res) => {
     try {
       const [partitions, nodes] = await Promise.all([runtime.listPartitionsEditable(), slurmCli.getNodes()]);
       res.json({
@@ -151,11 +147,11 @@ module.exports = function buildRouter(coreApi) {
       fail(res, err, 'Failed to query partitions and nodes');
     }
   });
-  router.post('/admin/partitions/update', ...guard, (req, res) =>
+  router.post('/admin/partitions/update', ...guard('runtime'), (req, res) =>
     runChange(req, res, 'runtime', runtime.planPartitionUpdate, 'Failed to update partition'));
-  router.post('/admin/nodes/drain', ...guard, (req, res) =>
+  router.post('/admin/nodes/drain', ...guard('runtime'), (req, res) =>
     runChange(req, res, 'runtime', runtime.planNodeDrain, 'Failed to drain node'));
-  router.post('/admin/nodes/resume', ...guard, (req, res) =>
+  router.post('/admin/nodes/resume', ...guard('runtime'), (req, res) =>
     runChange(req, res, 'runtime', runtime.planNodeResume, 'Failed to resume node'));
 
   // ------------------------------------------------------- allocations --
@@ -167,7 +163,7 @@ module.exports = function buildRouter(coreApi) {
     if (s.actorUserId !== user.id) await allocations.saveSettings(coreApi.pool, { ...s, actorUserId: user.id }, user);
   }
 
-  router.get('/admin/allocations', ...guard, async (req, res) => {
+  router.get('/admin/allocations', ...guard('allocations'), async (req, res) => {
     try {
       const today = allocations.ymd();
       const [settings, runs, mappings, overview] = await Promise.all([
@@ -188,7 +184,7 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.post('/admin/allocations/mapping', ...guard, async (req, res) => {
+  router.post('/admin/allocations/mapping', ...guard('allocations'), async (req, res) => {
     try {
       const b = req.body || {};
       const saved = await allocations.saveMapping(coreApi.pool, { groupId: b.groupId, groupName: b.groupName, account: b.account || null, ignored: b.ignored === true }, req.user);
@@ -204,7 +200,7 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.post('/admin/allocations/settings', ...guard, async (req, res) => {
+  router.post('/admin/allocations/settings', ...guard('allocations'), async (req, res) => {
     try {
       const b = req.body || {};
       const saved = await allocations.saveSettings(coreApi.pool, { autoEnabled: b.autoEnabled === true, syncHour: b.syncHour === undefined ? 1 : b.syncHour, actorUserId: req.user.id }, req.user);
@@ -221,7 +217,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // dryRun:true = what would change, nothing written.
-  router.post('/admin/allocations/sync', ...guard, async (req, res) => {
+  router.post('/admin/allocations/sync', ...guard('allocations'), async (req, res) => {
     try {
       const dryRun = !!(req.body && req.body.dryRun);
       if (!dryRun) await rememberActor(req.user);
@@ -235,7 +231,7 @@ module.exports = function buildRouter(coreApi) {
 
   // ------------------------------------------------------------- audit --
 
-  router.get('/admin/audit', ...guard, async (req, res) => {
+  router.get('/admin/audit', ...guard('audit'), async (req, res) => {
     try {
       const [rows, label] = await Promise.all([listAudit(coreApi.pool, { limit: req.query.limit, category: req.query.category }), people.labeller(coreApi)]);
       res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
@@ -246,7 +242,7 @@ module.exports = function buildRouter(coreApi) {
 
   // ------------------------------------------------------------ config --
 
-  router.get('/config/files', ...guard, async (req, res) => {
+  router.get('/config/files', ...guard('config'), async (req, res) => {
     try {
       res.json({ configured: true, ...(await configApply.listFiles()) });
     } catch (err) {
@@ -255,7 +251,7 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.post('/config/preview', ...guard, async (req, res) => {
+  router.post('/config/preview', ...guard('config'), async (req, res) => {
     try {
       const { file, content } = req.body || {};
       res.json(await configApply.previewChange({ file, content }));
@@ -287,12 +283,12 @@ module.exports = function buildRouter(coreApi) {
     }
   }
 
-  router.post('/config/apply', ...guard, (req, res) => {
+  router.post('/config/apply', ...guard('config'), (req, res) => {
     const { file, content, baseSha, mode, expectedNewSha } = req.body || {};
     return runApply(req, res, { file, content, baseSha, mode: mode || 'auto', expectedNewSha });
   });
 
-  router.get('/config/changes', ...guard, async (req, res) => {
+  router.get('/config/changes', ...guard('config'), async (req, res) => {
     try {
       const [rows, label] = await Promise.all([configApply.listChanges(coreApi.pool, req.query.limit), people.labeller(coreApi)]);
       res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
@@ -301,7 +297,7 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.get('/config/changes/:id', ...guard, async (req, res) => {
+  router.get('/config/changes/:id', ...guard('config'), async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid request', message: 'id must be a positive integer' });
@@ -315,7 +311,7 @@ module.exports = function buildRouter(coreApi) {
 
   // Restores the file as it was BEFORE change :id, as a new change with the
   // same backup / validation / health-check / auto-rollback protection.
-  router.post('/config/changes/:id/rollback', ...guard, async (req, res) => {
+  router.post('/config/changes/:id/rollback', ...guard('config'), async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid request', message: 'id must be a positive integer' });

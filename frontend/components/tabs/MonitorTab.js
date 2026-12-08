@@ -9,7 +9,7 @@ import HistoryChart from '../HistoryChart';
 import styles from '../../styles/Slurm.module.css';
 import { HelpIcon, HelpTip } from '../help';
 
-function MonitorTab({ coreApi, isAdmin, nodes, partitions, stats, queueHistory, loading, refresh }) {
+function MonitorTab({ coreApi, canChangeNodes, nodes, partitions, stats, queueHistory, loading, refresh }) {
   const degraded = stats && (stats.nodes.down > 0 || stats.partitions.some(p => p.state !== 'UP'));
 
   return (
@@ -47,7 +47,7 @@ function MonitorTab({ coreApi, isAdmin, nodes, partitions, stats, queueHistory, 
 
       <div className={styles.section}>
         <h4>Nodes <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-tables" label="Nodes" /></h4>
-        <NodeTable tableId="monitor.nodes" nodes={nodes} coreApi={coreApi} isAdmin={isAdmin} onChanged={refresh} />
+        <NodeTable tableId="monitor.nodes" nodes={nodes} coreApi={coreApi} canChangeNodes={canChangeNodes} onChanged={refresh} />
       </div>
 
       <div className={styles.section}>
@@ -55,7 +55,7 @@ function MonitorTab({ coreApi, isAdmin, nodes, partitions, stats, queueHistory, 
         <HistoryChart queueHistory={queueHistory} />
       </div>
 
-      {isAdmin && (
+      {canChangeNodes && (
         <div className={styles.section}>
           <RestartControls coreApi={coreApi} nodes={nodes} onDone={refresh} />
         </div>

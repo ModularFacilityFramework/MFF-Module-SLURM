@@ -1,7 +1,6 @@
 // Second tab (SlurmPage.js) - one-click download of the controller's
-// slurmctld.log tail. Admin-only, same as every other operationally
-// -sensitive action in this module. No refresh button here - there's no
-// live stat to refresh, just an on-demand download.
+// slurmctld.log tail. No refresh button here - there's no live stat to
+// refresh, just an on-demand download.
 import React, { useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { dayFirstText, fileStamp } from '../dates';
@@ -19,18 +18,9 @@ async function extractErrorMessage(err) {
   return err.response?.data?.message || err.message;
 }
 
-function LogsTab({ coreApi, isAdmin }) {
+function LogsTab({ coreApi }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  if (!isAdmin) {
-    return (
-      <div>
-        <div className={styles.tabHeader}><h4>Logs <HelpIcon coreApi={coreApi} page="logs" label="Logs" /></h4></div>
-        <p className={styles.empty}>Administrator access required to download Slurm logs.</p>
-      </div>
-    );
-  }
 
   async function download() {
     setBusy(true);

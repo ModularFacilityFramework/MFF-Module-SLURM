@@ -7,9 +7,8 @@ const slurmCli = require('../services/slurmCli');
 const slurmRestart = require('../services/slurmRestart');
 const slurmLogs = require('../services/slurmLogs');
 const slurmRecover = require('../services/slurmRecover');
-const requireServerInfoAccess = require('../services/slurmServerInfo');
+const pageGate = require('../services/slurmPages');
 const { logAdmin } = require('../services/slurmAudit');
-const { ADMIN_ROLES } = require('../services/adminRoles');
 
 // Download names carry the date day month year: 30-11-2026_14-05. Core's
 // shared formatter writes it; an older core has none.
@@ -55,13 +54,11 @@ async function logRestart(pool, { action, target, user, success, detail }) {
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const admin = coreApi.checkRole(ADMIN_ROLES);
-  // Server information: staff/developers or the user's own slurm grant, also
-  // when the call comes through another module.
-  const serverInfo = requireServerInfoAccess(coreApi);
+  // core's page access (services/slurmPages.js)
+  const page = pageGate(coreApi);
 
   // GET /api/slurm/nodes - live node list
-  router.get('/nodes', coreApi.authenticateToken, serverInfo, async (req, res) => {
+  router.get('/nodes', coreApi.authenticateToken, page('monitor', 'partitions'), async (req, res) => {
     try {
       res.json(await slurmCli.getNodes());
     } catch (err) {
@@ -70,7 +67,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/partitions - live partition list
-  router.get('/partitions', coreApi.authenticateToken, serverInfo, async (req, res) => {
+  router.get('/partitions', coreApi.authenticateToken, page('monitor', 'partitions'), async (req, res) => {
     try {
       res.json(await slurmCli.getPartitions());
     } catch (err) {
@@ -79,7 +76,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/stats - live roll-up for "right now" dashboard use
-  router.get('/stats', coreApi.authenticateToken, serverInfo, async (req, res) => {
+  router.get('/stats', coreApi.authenticateToken, page('monitor', 'partitions'), async (req, res) => {
     try {
       const [nodes, partitions, queue] = await Promise.all([
         slurmCli.getNodes(),
@@ -102,7 +99,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/stats/history?hours=24 - stored snapshots for trend charts
-  router.get('/stats/history', coreApi.authenticateToken, serverInfo, async (req, res) => {
+  router.get('/stats/history', coreApi.authenticateToken, page('monitor', 'partitions'), async (req, res) => {
     const hours = Math.min(Math.max(Number(req.query.hours) || 24, 1), 720);
     const conn = await coreApi.pool.getConnection();
     try {
@@ -133,7 +130,7 @@ module.exports = function buildRouter(coreApi) {
   // from node-level busy/idle state - see slurmCli.js's getPartitions()
   // comment on why those aren't the same thing when partitions share
   // nodes) and job counts, rolled up over time (Stats tab)
-  router.get('/stats/usage', coreApi.authenticateToken, serverInfo, async (req, res) => {
+  router.get('/stats/usage', coreApi.authenticateToken, page('stats'), async (req, res) => {
     const granularity = USAGE_GRANULARITY[req.query.granularity] ? req.query.granularity : 'day';
     const { periodExpr, lookback } = USAGE_GRANULARITY[granularity];
     const conn = await coreApi.pool.getConnection();
@@ -157,7 +154,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/logs/controller - download the tail of slurmctld's log
-  router.get('/logs/controller', coreApi.authenticateToken, admin, async (req, res) => {
+  router.get('/logs/controller', coreApi.authenticateToken, page('logs'), async (req, res) => {
     try {
       const log = await slurmLogs.fetchControllerLog();
       res.setHeader('Content-Type', 'text/plain');
@@ -174,7 +171,7 @@ module.exports = function buildRouter(coreApi) {
   // UI polls GET .../recover/:runId for each step's result. See
   // backend/services/slurmRecover.js. The finished run is written to the
   // Audit tab (slurm_admin_audit).
-  router.post('/nodes/:nodeName/recover', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/nodes/:nodeName/recover', coreApi.authenticateToken, page('runtime'), async (req, res) => {
     const { nodeName } = req.params;
     try {
       const { run, alreadyRunning } = await slurmRecover.startRecovery(nodeName, {
@@ -195,14 +192,14 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/slurm/nodes/:nodeName/recover/:runId - the run so far
-  router.get('/nodes/:nodeName/recover/:runId', coreApi.authenticateToken, admin, (req, res) => {
+  router.get('/nodes/:nodeName/recover/:runId', coreApi.authenticateToken, page('runtime'), (req, res) => {
     const run = slurmRecover.getRun(req.params.nodeName, req.params.runId);
     if (!run) return res.status(404).json({ error: 'Unknown recovery run', message: 'No such recovery run (the backend may have restarted) - click Recover again' });
     res.json(slurmRecover.snapshot(run));
   });
 
   // POST /api/slurm/restart/node/:nodeName - restart slurmd on one node
-  router.post('/restart/node/:nodeName', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/restart/node/:nodeName', coreApi.authenticateToken, page('runtime'), async (req, res) => {
     const { nodeName } = req.params;
     try {
       const result = await slurmRestart.restartNode(nodeName);
@@ -215,7 +212,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/restart/nodes - restart slurmd on every compute node
-  router.post('/restart/nodes', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/restart/nodes', coreApi.authenticateToken, page('runtime'), async (req, res) => {
     try {
       const results = await slurmRestart.restartAllNodes();
       await Promise.all(results.map(r => logRestart(coreApi.pool, {
@@ -228,7 +225,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/restart/master - restart slurmctld on the controller
-  router.post('/restart/master', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/restart/master', coreApi.authenticateToken, page('runtime'), async (req, res) => {
     try {
       const result = await slurmRestart.restartMaster();
       await logRestart(coreApi.pool, { action: 'master', target: result.host, user: req.user, success: result.success, detail: result.detail });
@@ -241,7 +238,7 @@ module.exports = function buildRouter(coreApi) {
 
   // GET /api/slurm/gpu-models - admin-entered GPU memory sizes (Job
   // Profiles tab) - Slurm itself exposes no memory-per-model data anywhere.
-  router.get('/gpu-models', coreApi.authenticateToken, admin, async (req, res) => {
+  router.get('/gpu-models', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       res.json(await conn.query('SELECT model, memory_gb AS memoryGb FROM slurm_gpu_model ORDER BY model'));
@@ -253,7 +250,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/gpu-models - upsert one {model, memoryGb} row
-  router.post('/gpu-models', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/gpu-models', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const { model, memoryGb } = req.body || {};
     if (!model || typeof model !== 'string' || !Number.isFinite(Number(memoryGb))) {
       return res.status(400).json({ error: 'model (string) and memoryGb (number) are required' });
@@ -273,7 +270,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // DELETE /api/slurm/gpu-models/:model
-  router.delete('/gpu-models/:model', coreApi.authenticateToken, admin, async (req, res) => {
+  router.delete('/gpu-models/:model', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       await conn.query('DELETE FROM slurm_gpu_model WHERE model = ?', [req.params.model]);
@@ -288,7 +285,7 @@ module.exports = function buildRouter(coreApi) {
   // GET /api/slurm/resource-profiles - admin-configured per-GPU-count
   // policy (partition/gres/cpus/mem/time), handed to other modules via the
   // external API's GET /external/resource-profile?gpuCount=N.
-  router.get('/resource-profiles', coreApi.authenticateToken, admin, async (req, res) => {
+  router.get('/resource-profiles', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       res.json(await conn.query(
@@ -303,7 +300,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/resource-profiles - upsert one profile row
-  router.post('/resource-profiles', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/resource-profiles', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const { gpuCount, partition, gres, cpusPerTask, mem, time } = req.body || {};
     if (!Number.isInteger(Number(gpuCount)) || !partition || !gres || !Number.isInteger(Number(cpusPerTask)) || !mem || !time) {
       return res.status(400).json({ error: 'gpuCount, partition, gres, cpusPerTask, mem, and time are all required' });
@@ -326,7 +323,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // DELETE /api/slurm/resource-profiles/:gpuCount
-  router.delete('/resource-profiles/:gpuCount', coreApi.authenticateToken, admin, async (req, res) => {
+  router.delete('/resource-profiles/:gpuCount', coreApi.authenticateToken, page('job_profiles'), async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       await conn.query('DELETE FROM slurm_resource_profile WHERE gpu_count = ?', [Number(req.params.gpuCount)]);
@@ -339,7 +336,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/slurm/restart/all - restart every node then the controller
-  router.post('/restart/all', coreApi.authenticateToken, admin, async (req, res) => {
+  router.post('/restart/all', coreApi.authenticateToken, page('runtime'), async (req, res) => {
     try {
       const { nodes, master } = await slurmRestart.restartAll();
       await Promise.all([

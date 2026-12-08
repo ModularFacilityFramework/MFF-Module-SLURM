@@ -8,7 +8,7 @@ import { useTable, Th } from '../sortableTable';
 import { formatDateTime, dayFirstText } from '../dates';
 import { HelpIcon } from '../help';
 
-function AuditTab({ coreApi, isAdmin }) {
+function AuditTab({ coreApi }) {
   const { apiGet } = coreApi;
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -29,7 +29,6 @@ function AuditTab({ coreApi, isAdmin }) {
     result: r => (r.success ? 'ok' : 'failed')
   }, 'audit.log');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can read the audit log.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!rows) return <p className={styles.loading}>Loading...</p>;
 

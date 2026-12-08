@@ -166,4 +166,13 @@ function fakePool() {
   return { tables, async getConnection() { return conn; } };
 }
 
-module.exports = { setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap, qos, user };
+// Core's page access as core decides it: developers and administrators hold
+// every page, anyone else only what was granted to them (user.pages).
+const holds = (user, key) => (user.roles || []).some(r => r === 'developer' || r === 'administrator') || (user.pages || []).includes(key);
+const corePages = {
+  requirePage: keys => (req, res, next) => (req.delegatedFrom || [].concat(keys).some(k => holds(req.user, k)) ? next() : res.status(403).json({ error: 'forbidden' })),
+  hasPage: async (user, key) => holds(user, key),
+  getModulesForUser: async () => [{ id: 'slurm' }]
+};
+
+module.exports = { corePages, setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap, qos, user };

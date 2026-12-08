@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.71",
+  "version": "0.1.72",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -10,6 +10,52 @@
     "finance"
   ],
   "actsAsUsers": true,
+  "pages": [
+    {
+      "key": "monitor",
+      "label": "Monitor"
+    },
+    {
+      "key": "logs",
+      "label": "Logs (download the controller log)"
+    },
+    {
+      "key": "stats",
+      "label": "Stats"
+    },
+    {
+      "key": "partitions",
+      "label": "Partitions"
+    },
+    {
+      "key": "users",
+      "label": "Users (manage Slurm users)"
+    },
+    {
+      "key": "accounts",
+      "label": "Accounts"
+    },
+    {
+      "key": "allocations",
+      "label": "Allocations"
+    },
+    {
+      "key": "runtime",
+      "label": "Runtime (change, restart and recover nodes)"
+    },
+    {
+      "key": "config",
+      "label": "Config (edit the cluster configuration)"
+    },
+    {
+      "key": "audit",
+      "label": "Audit"
+    },
+    {
+      "key": "job_profiles",
+      "label": "Job Profiles"
+    }
+  ],
   "publicRoutes": [
     {
       "method": "GET",

@@ -1,8 +1,8 @@
-// Admin-only. GPU allocations recorded in the finance module -> Slurm access.
+// GPU allocations recorded in the finance module -> Slurm access.
 // Shows every core group with its allocation lines, which Slurm account it
 // maps to, the GPU quota it gets today (total of the lines active today) and
-// what the account has now; flags groups with no matching account; lets an
-// administrator pick the account, run a preview or sync now, and switch the
+// what the account has now; flags groups with no matching account; lets you
+// pick the account, run a preview or sync now, and switch the
 // daily sync on. Every change a sync makes is in the Audit tab.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
@@ -88,7 +88,7 @@ function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
   );
 }
 
-function AllocationsTab({ coreApi, isAdmin }) {
+function AllocationsTab({ coreApi }) {
   const { apiGet, apiPost } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -144,7 +144,6 @@ function AllocationsTab({ coreApi, isAdmin }) {
     await refresh();
   });
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can manage GPU allocations.</p>;
   if (!data) return error ? <p className={styles.errorBanner}>{error}</p> : <p className={styles.loading}>Loading...</p>;
 
   const unmapped = data.groups.filter(g => g.status === 'unmapped' || g.status === 'account_missing');

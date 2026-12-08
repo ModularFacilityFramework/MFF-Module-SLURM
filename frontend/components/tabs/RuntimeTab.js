@@ -66,7 +66,7 @@ function DrainForm({ coreApi, node, onSubmit, onCancel }) {
   );
 }
 
-function RuntimeTab({ coreApi, isAdmin }) {
+function RuntimeTab({ coreApi }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -100,7 +100,6 @@ function RuntimeTab({ coreApi, isAdmin }) {
     partitions: n => n.partitions.join(', ')
   }, 'runtime.nodes');
 
-  if (!isAdmin) return <p className={styles.warningBanner}>Only administrators can change partitions and nodes.</p>;
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 

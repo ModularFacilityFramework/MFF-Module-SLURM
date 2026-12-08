@@ -11,7 +11,7 @@ const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const slurmCli = require('../backend/services/slurmCli');
 const P = require('../backend/services/slurmPeople');
-const { setupStubs, fakePool } = require('./support');
+const { setupStubs, fakePool, corePages } = require('./support');
 
 test('labels and ordering helpers', () => {
   assert.strictEqual(P.personLabel('alice', 'Alice', 'Smith'), 'Alice Smith (alice)');
@@ -58,6 +58,7 @@ test.beforeEach(async () => {
   const pool = fakePool();
   const coreApi = {
     pool,
+    ...corePages,
     authenticateToken: (req, res, next) => { req.user = current; next(); },
     checkRole: roles => (req, res, next) => (roles.some(r => (current.roles || []).includes(r)) ? next() : res.status(403).json({ error: 'forbidden' })),
     listUsers: async () => mffUsers
