@@ -10,6 +10,7 @@
 const express = require('express');
 const slurmConfig = require('../config/slurmConfig');
 const accounting = require('../services/slurmAccounting');
+const holds = require('../services/slurmHolds');
 const runtime = require('../services/slurmRuntime');
 const slurmCli = require('../services/slurmCli');
 const configApply = require('../services/slurmConfigApply');
@@ -141,7 +142,10 @@ module.exports = function buildRouter(coreApi) {
       res.json({
         partitions,
         partitionStates: runtime.PARTITION_STATES,
-        nodes: nodes.map(n => ({ name: n.name, state: n.state, reason: n.stateReason, partitions: n.partitions }))
+        nodes: nodes.map(n => ({
+          name: n.name, state: n.state, reason: n.stateReason, partitions: n.partitions,
+          heldBy: n.state.includes('DRAIN') ? holds.holders(n.stateReason) : []
+        }))
       });
     } catch (err) {
       fail(res, err, 'Failed to query partitions and nodes');

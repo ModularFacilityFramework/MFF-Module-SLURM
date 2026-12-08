@@ -425,3 +425,13 @@ test('a card removed (or back again): gres.conf and slurm.conf Gres= must change
   const r3 = await run(fine);
   assert.match(stepOf(r3, 'gres').detail, /slurm\.conf declares 7 GPU\(s\).*gres\.conf lists 7, the node has 7/);
 });
+
+test('a node MFF holds drained is checked and mended, but not resumed', async () => {
+  const sim = makeSim({ baseState: 'IDLE+DRAIN', reason: 'mff(fleet): upgrade', slurmd: 'active', enabled: 'enabled', nodeFiles: { 'slurm.conf': CTL_CONF, 'gres.conf': null } });
+  const r = await run(sim);
+  assert.strictEqual(sim.resumed, 0);
+  assert.strictEqual(stepOf(r, 'resume').status, 'warn');
+  assert.match(stepOf(r, 'resume').detail, /held out of service by fleet/);
+  assert.strictEqual(r.recovered, false);
+  assert.match(r.failureReason, /held out of service by fleet/);
+});

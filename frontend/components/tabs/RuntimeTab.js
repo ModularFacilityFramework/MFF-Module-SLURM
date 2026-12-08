@@ -158,14 +158,16 @@ function RuntimeTab({ coreApi, canWrite }) {
             <tbody>
               {nodeTable.rows.map(n => {
                 const bad = /DOWN|DRAIN|UNK/.test(n.state);
+                // drained by MFF itself (core or a module), not by a person
+                const held = !!(n.heldBy && n.heldBy.length);
                 return (
                   <tr key={n.name}>
                     <td>{n.name}</td>
                     <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span></td>
-                    <td>{dayFirstText(n.reason || '')}</td><td>{n.partitions.join(', ')}</td>
+                    <td>{held ? `Held by ${n.heldBy.join(', ')} - ` : ''}{dayFirstText((held ? n.reason.replace(/^mff\([^)]*\): /, '') : n.reason) || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
                       {canWrite && bad
-                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/nodes/resume', { node: n.name })}>Resume</button>
+                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/nodes/resume', { node: n.name, ...(held ? { overrideHold: true } : {}) })}>{held ? 'Resume anyway' : 'Resume'}</button>
                         : null}
                       {canWrite && !n.state.includes('DRAIN')
                         ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => openForm({ type: 'drain', node: n })}>Drain</button>

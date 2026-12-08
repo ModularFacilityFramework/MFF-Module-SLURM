@@ -308,14 +308,15 @@ function gpuQuotaValue(value) {
   return n;
 }
 
-async function planAddUserToAccount({ user, account, makeDefault, gpuQuota }) {
+async function planAddUserToAccount({ user, account, makeDefault, gpuQuota }, { planOnly } = {}) {
   const u = V.name(user, 'user').toLowerCase();
   const acct = V.name(account, 'account');
   const [assocs, accounts, users] = await Promise.all([getAssociations(), getAccounts(), getUsers()]);
   if (!accounts.some(a => a.name === acct)) throw new V.ValidationError(`unknown account '${acct}'`);
   const existingUser = users.find(x => x.name.toLowerCase() === u);
   const existing = findUserAssoc(assocs, u, acct);
-  if (!existingUser) await requireUnixAccount(u);
+  // the Linux account is looked up under the name as written: it has its case
+  if (!existingUser && !planOnly) await requireUnixAccount(String(user).trim());
   const quota = gpuQuotaValue(gpuQuota);
   if (existing && !makeDefault && quota === null) throw new V.ValidationError(`'${u}' already belongs to account '${acct}'`);
   const commands = [];

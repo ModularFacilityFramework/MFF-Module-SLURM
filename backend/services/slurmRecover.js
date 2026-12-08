@@ -29,6 +29,7 @@ const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const configApply = require('./slurmConfigApply');
 const gres = require('./slurmGres');
+const holds = require('./slurmHolds');
 const { sshExec } = require('./sshExec');
 const { sshProblem } = require('./sshSetup');
 
@@ -403,6 +404,11 @@ async function executeRecovery(run, d) {
       end(s, 'failed', 'the node is no longer in the Slurm node list', 'the node is no longer in the Slurm node list');
     } else if (!slurmCli.isProblemState(live.state)) {
       end(s, 'skipped', `state is ${live.state}, there is nothing to resume`);
+    } else if (holds.holders(live.stateReason).length) {
+      // a drain MFF made for core or a module is theirs to lift
+      ctx.held = true;
+      const by = holds.holders(live.stateReason).join(', ');
+      end(s, 'warn', `held out of service by ${by}: not resumed. "Resume anyway" on the Runtime tab overrides this.`, `the node is held out of service by ${by}`);
     } else {
       const res = await d.resumeNode(node);
       ctx.acted = true;
@@ -417,7 +423,7 @@ async function executeRecovery(run, d) {
     const s = begin('wait', 'Wait for Slurm to see the node healthy');
     const deadline = d.now() + config.recoverTimeoutMs;
     // Nothing was changed and nothing could be: a single look, not a wait.
-    const patient = ctx.acted && !ctx.slurmdFailed;
+    const patient = ctx.acted && !ctx.slurmdFailed && !ctx.held;
     for (;;) {
       finalNode = await currentNode();
       if (!finalNode || !isUnhealthy(finalNode.state) || !patient || d.now() >= deadline) break;

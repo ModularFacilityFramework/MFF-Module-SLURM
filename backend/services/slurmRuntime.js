@@ -10,6 +10,7 @@
 const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const V = require('./slurmValidate');
+const holds = require('./slurmHolds');
 
 const PARTITION_STATES = ['UP', 'DOWN', 'DRAIN', 'INACTIVE'];
 
@@ -102,6 +103,7 @@ async function requireNode(nodeName) {
 async function planNodeDrain({ node, reason }) {
   const n = await requireNode(node);
   const why = V.reason(reason);
+  if (/^mff\(/i.test(why)) throw new V.ValidationError("a reason cannot start with 'mff(' - that marks the drains MFF makes itself");
   if (n.state.includes('DRAIN')) throw new V.ValidationError(`node '${n.name}' is already draining/drained (${n.state})`);
   return {
     action: 'node_drain',
@@ -112,9 +114,14 @@ async function planNodeDrain({ node, reason }) {
   };
 }
 
-async function planNodeResume({ node }) {
+// overrideHold: the "Resume anyway" button, for a node MFF itself holds.
+async function planNodeResume({ node, overrideHold }) {
   const n = await requireNode(node);
   if (!slurmCli.isProblemState(n.state)) throw new V.ValidationError(`node '${n.name}' is not down/drained (${n.state})`);
+  const held = holds.holders(n.stateReason);
+  if (held.length && overrideHold !== true) {
+    throw new V.ValidationError(`node '${n.name}' is held out of service by ${held.join(', ')}: use "Resume anyway" to override`);
+  }
   return {
     action: 'node_resume',
     target: n.name,
