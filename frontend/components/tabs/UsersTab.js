@@ -82,7 +82,7 @@ function PickAccountForm({ user, onPick, onCancel }) {
   );
 }
 
-function UsersTab({ coreApi }) {
+function UsersTab({ coreApi, canWrite }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -165,21 +165,21 @@ function UsersTab({ coreApi }) {
   return (
     <div>
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {flow.dialog}
+      {canWrite && flow.dialog}
       {direct.notice}
-      {form && form.type === 'add' && (
+      {canWrite && form && form.type === 'add' && (
         <AddToAccountForm coreApi={coreApi} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
           busy={direct.busy} error={direct.error} onCancel={closeForm}
           onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body)} />
       )}
-      {form && form.type === 'default' && (
+      {canWrite && form && form.type === 'default' && (
         <DefaultAccountForm coreApi={coreApi} user={form.user} busy={direct.busy} error={direct.error} onCancel={closeForm}
           onSubmit={body => submitForm('/slurm/admin/users/default-account', body)} />
       )}
-      {form && form.type === 'pick' && (
+      {canWrite && form && form.type === 'pick' && (
         <PickAccountForm user={form.user} onCancel={() => setForm(null)} onPick={account => setForm({ type: 'limits', user: form.user, account })} />
       )}
-      {form && form.type === 'limits' && (
+      {canWrite && form && form.type === 'limits' && (
         <LimitsForm
           coreApi={coreApi}
           help={{ tab: 'users', anchor: 'users-limits' }}
@@ -223,7 +223,7 @@ function UsersTab({ coreApi }) {
                 {missingTable.rows.map(u => (
                   <tr key={u.id}>
                     <td>{u.label}</td><td>{u.email}</td><td>{u.status}</td>
-                    <td><button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button></td>
+                    <td>{canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -237,7 +237,7 @@ function UsersTab({ coreApi }) {
           <h4>Slurm users <HelpIcon coreApi={coreApi} page="users" label="Slurm users" /></h4>
           <div>
             <input className={styles.filterInput} placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
-            <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: '' })}>Add user...</button>
+            {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: '' })}>Add user...</button>}
             <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
           </div>
         </div>
@@ -278,12 +278,14 @@ function UsersTab({ coreApi }) {
                   <td>{u.adminLevel}</td>
                   <td>{u.blocked ? <span className={`${styles.chip} ${styles.chipRed}`}>blocked</span> : <span className={`${styles.chip} ${styles.chipGreen}`}>active</span>}</td>
                   <td>
-                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: u.name })}>Add to account</button>
-                    <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => setForm({ type: 'default', user: u })}>Default</button>
-                    <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => setForm({ type: 'pick', user: u })}>Limits</button>
-                    {u.blocked
-                      ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/users/unblock', { user: u.name }, 'Unblock user')}>Unblock</button>
-                      : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0} onClick={() => flow.propose('/slurm/admin/users/block', { user: u.name }, 'Block user')}>Block</button>}
+                    {canWrite && (<>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: u.name })}>Add to account</button>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => setForm({ type: 'default', user: u })}>Default</button>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => setForm({ type: 'pick', user: u })}>Limits</button>
+                      {u.blocked
+                        ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/users/unblock', { user: u.name }, 'Unblock user')}>Unblock</button>
+                        : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0} onClick={() => flow.propose('/slurm/admin/users/block', { user: u.name }, 'Block user')}>Block</button>}
+                    </>)}
                   </td>
                 </tr>
               ))}

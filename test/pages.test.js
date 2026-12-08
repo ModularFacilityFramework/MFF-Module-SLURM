@@ -28,15 +28,24 @@ const EVERY = [...new Set(Object.values(ROUTES).flat())];
 
 let stubs; let server; let base; let current; let delegatedFrom;
 
-function get(p) {
+function send(method, p) {
   return new Promise((resolve, reject) => {
-    http.get(base + p, res => {
+    const req = http.request(base + p, { method }, res => {
       let out = '';
       res.on('data', c => { out += c; });
       res.on('end', () => resolve({ status: res.statusCode, text: out }));
-    }).on('error', reject);
+    });
+    req.on('error', reject);
+    req.end();
   });
 }
+const get = p => send('GET', p);
+
+// every route of the module's own pages that can change something
+const CHANGING = ['backend/routes/slurmRoutes.js', 'backend/routes/slurmAdminRoutes.js']
+  .flatMap(f => [...read(f).matchAll(/router\.(post|put|delete)\('([^']+)'/g)])
+  .map(m => [m[1].toUpperCase(), m[2].replace(/:\w+/g, 'x')])
+  .filter(([, p]) => p !== '/config/preview');
 
 async function start(extra = {}) {
   const coreApi = {
@@ -51,6 +60,7 @@ async function start(extra = {}) {
     ...extra
   };
   const app = express();
+  app.use(express.json());
   app.use('/', require('../backend/routes/slurmRoutes')(coreApi));
   app.use('/', require('../backend/routes/slurmAdminRoutes')(coreApi));
   await new Promise(resolve => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
@@ -125,6 +135,43 @@ test('a failing access check refuses (503) rather than letting through', async t
   delegatedFrom = 'ai';
   current = { id: 1, username: 'u', roles: ['administrator'] };
   assert.strictEqual((await get('/nodes')).status, 503);
+});
+
+test('someone who may only look cannot change anything, also through another module or in the background', async () => {
+  await start();
+  assert.ok(CHANGING.length >= 20, `found ${CHANGING.length}`);
+  for (const [from, extra] of [[null, {}], ['ai', {}], [null, { backgroundBy: 'ai' }]]) {
+    delegatedFrom = from;
+    current = { id: 4, username: 'looker', roles: [], readPages: KEYS, ...extra };
+    assert.deepStrictEqual(await open(), [...EVERY].sort(), `reads via ${from}`);
+    for (const [method, p] of CHANGING) {
+      assert.strictEqual((await send(method, p)).status, 403, `${method} ${p} via ${from}`);
+    }
+    assert.notStrictEqual((await send('POST', '/config/preview')).status, 403, `preview via ${from}`);
+  }
+});
+
+test('write on the page lets a change through another module', async () => {
+  await start();
+  delegatedFrom = 'ai';
+  current = { id: 5, username: 'u', roles: [], pages: ['users'] };
+  // an empty request is turned down for its content, not for who sent it
+  assert.ok(![401, 403, 503].includes((await send('POST', '/admin/users/block')).status));
+  assert.strictEqual((await send('POST', '/admin/accounts')).status, 403);
+});
+
+test('the manifest tells read from write: administration pages, and the one POST that only looks', () => {
+  assert.strictEqual(manifest.accessLevels, true);
+  assert.deepStrictEqual(manifest.pages.filter(p => p.admin).map(p => p.key),
+    ['logs', 'users', 'accounts', 'allocations', 'runtime', 'config', 'audit', 'job_profiles']);
+  assert.deepStrictEqual(manifest.readRoutes, [{ method: 'POST', path: '/config/preview' }]);
+  assert.ok(read('backend/routes/slurmAdminRoutes.js').includes("router.post('/config/preview'"));
+  // every tab with something to change is told whether the user may
+  const page = read('frontend/components/SlurmPage.js');
+  for (const [tag, key] of [['UsersTab', 'users'], ['AccountsTab', 'accounts'], ['AllocationsTab', 'allocations'],
+    ['RuntimeTab', 'runtime'], ['ConfigTab', 'config'], ['JobProfilesTab', 'job_profiles']]) {
+    assert.ok(page.includes(`<${tag} coreApi={coreApi} canWrite={mayWrite('${key}')} />`), tag);
+  }
 });
 
 test('every route behind the module\'s pages names a declared page, and every page is used', () => {

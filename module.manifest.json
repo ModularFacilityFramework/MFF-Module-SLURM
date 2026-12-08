@@ -1,7 +1,7 @@
 {
   "id": "slurm",
   "label": "SLURM Monitor",
-  "version": "0.1.73",
+  "version": "0.1.74",
   "tablePrefix": "slurm_",
   "mountPath": "/slurm",
   "backendEntry": "backend/index.js",
@@ -10,6 +10,13 @@
     "finance"
   ],
   "actsAsUsers": true,
+  "accessLevels": true,
+  "readRoutes": [
+    {
+      "method": "POST",
+      "path": "/config/preview"
+    }
+  ],
   "pages": [
     {
       "key": "monitor",
@@ -17,7 +24,8 @@
     },
     {
       "key": "logs",
-      "label": "Logs (download the controller log)"
+      "label": "Logs (download the controller log)",
+      "admin": true
     },
     {
       "key": "stats",
@@ -29,31 +37,38 @@
     },
     {
       "key": "users",
-      "label": "Users (manage Slurm users)"
+      "label": "Users (manage Slurm users)",
+      "admin": true
     },
     {
       "key": "accounts",
-      "label": "Accounts"
+      "label": "Accounts",
+      "admin": true
     },
     {
       "key": "allocations",
-      "label": "Allocations"
+      "label": "Allocations",
+      "admin": true
     },
     {
       "key": "runtime",
-      "label": "Runtime (change, restart and recover nodes)"
+      "label": "Runtime (change, restart and recover nodes)",
+      "admin": true
     },
     {
       "key": "config",
-      "label": "Config (edit the cluster configuration)"
+      "label": "Config (edit the cluster configuration)",
+      "admin": true
     },
     {
       "key": "audit",
-      "label": "Audit"
+      "label": "Audit",
+      "admin": true
     },
     {
       "key": "job_profiles",
-      "label": "Job Profiles"
+      "label": "Job Profiles",
+      "admin": true
     }
   ],
   "publicRoutes": [

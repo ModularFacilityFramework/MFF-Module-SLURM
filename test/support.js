@@ -168,10 +168,16 @@ function fakePool() {
 
 // Core's page access as core decides it: developers and administrators hold
 // every page, anyone else only what was granted to them (user.pages).
-const holds = (user, key) => (user.roles || []).some(r => r === 'developer' || r === 'administrator') || (user.pages || []).includes(key);
+// pages: the user may change them; readPages: they may only look.
+const holds = (user, key, level) => (user.roles || []).some(r => r === 'developer' || r === 'administrator')
+  || (user.pages || []).includes(key) || (level !== 'write' && (user.readPages || []).includes(key));
 const corePages = {
-  requirePage: keys => (req, res, next) => (req.delegatedFrom || [].concat(keys).some(k => holds(req.user, k)) ? next() : res.status(403).json({ error: 'forbidden' })),
-  hasPage: async (user, key) => holds(user, key),
+  requirePage: keys => (req, res, next) => {
+    const looks = req.method === 'GET' || (req.method === 'POST' && req.path === '/config/preview');
+    const ok = req.delegatedFrom || [].concat(keys).some(k => holds(req.user, k, looks ? 'read' : 'write'));
+    return ok ? next() : res.status(403).json({ error: 'forbidden' });
+  },
+  hasPage: async (user, key, options) => holds(user, key, options && options.level),
   getModulesForUser: async () => [{ id: 'slurm' }]
 };
 

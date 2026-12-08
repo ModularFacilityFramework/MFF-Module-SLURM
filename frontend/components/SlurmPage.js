@@ -48,8 +48,11 @@ function SlurmPage({ coreApi }) {
   const access = useModuleAccess(manifest.id);
   const pages = access.pages || [];
   const visibleTabs = TABS.filter(tab => pages.includes(tab.page || tab.key));
+  // Read or write is core's too (core >= 0.1.328; an older core has no
+  // canWrite, and a page is then both).
+  const mayWrite = key => pages.includes(key) && (access.canWrite ? access.canWrite(key) : true);
   // the Recover and restart buttons on the node tables belong to Runtime
-  const canChangeNodes = pages.includes('runtime');
+  const canChangeNodes = mayWrite('runtime');
   // the cluster's state is loaded only for someone who has a tab that shows it
   const needsCluster = pages.includes('monitor') || pages.includes('partitions');
 
@@ -138,13 +141,13 @@ function SlurmPage({ coreApi }) {
               refresh={refresh}
             />
           )}
-          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} />}
-          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} />}
-          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} />}
-          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} />}
-          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} />}
+          {currentTabKey === 'users' && <UsersTab coreApi={coreApi} canWrite={mayWrite('users')} />}
+          {currentTabKey === 'accounts' && <AccountsTab coreApi={coreApi} canWrite={mayWrite('accounts')} />}
+          {currentTabKey === 'allocations' && <AllocationsTab coreApi={coreApi} canWrite={mayWrite('allocations')} />}
+          {currentTabKey === 'runtime' && <RuntimeTab coreApi={coreApi} canWrite={mayWrite('runtime')} />}
+          {currentTabKey === 'config' && <ConfigTab coreApi={coreApi} canWrite={mayWrite('config')} />}
           {currentTabKey === 'audit' && <AuditTab coreApi={coreApi} />}
-          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} />}
+          {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} canWrite={mayWrite('job_profiles')} />}
         </>
       )}
     </div>

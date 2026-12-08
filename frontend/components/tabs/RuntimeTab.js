@@ -66,7 +66,7 @@ function DrainForm({ coreApi, node, onSubmit, onCancel }) {
   );
 }
 
-function RuntimeTab({ coreApi }) {
+function RuntimeTab({ coreApi, canWrite }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -106,12 +106,12 @@ function RuntimeTab({ coreApi }) {
   return (
     <div>
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {flow.dialog}
-      {form && form.type === 'partition' && (
+      {canWrite && flow.dialog}
+      {canWrite && form && form.type === 'partition' && (
         <PartitionForm coreApi={coreApi} partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/partitions/update', body, 'Update partition'); }} />
       )}
-      {form && form.type === 'drain' && (
+      {canWrite && form && form.type === 'drain' && (
         <DrainForm coreApi={coreApi} node={form.node} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/nodes/drain', body, 'Drain node'); }} />
       )}
@@ -131,7 +131,7 @@ function RuntimeTab({ coreApi }) {
               {partitionTable.rows.map(p => (
                 <tr key={p.name}>
                   <td>{p.name}</td><td>{p.state}</td><td>{p.maxTime}</td><td>{p.nodes.join(', ')}</td>
-                  <td><button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'partition', partition: p })}>Edit</button></td>
+                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'partition', partition: p })}>Edit</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -159,10 +159,10 @@ function RuntimeTab({ coreApi }) {
                     <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span></td>
                     <td>{dayFirstText(n.reason || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
-                      {bad
+                      {canWrite && bad
                         ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/nodes/resume', { node: n.name }, 'Resume node')}>Resume</button>
                         : null}
-                      {!n.state.includes('DRAIN')
+                      {canWrite && !n.state.includes('DRAIN')
                         ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => setForm({ type: 'drain', node: n })}>Drain</button>
                         : null}
                     </td>

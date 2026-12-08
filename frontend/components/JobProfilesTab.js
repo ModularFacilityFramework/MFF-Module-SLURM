@@ -15,7 +15,7 @@ import { HelpIcon } from './help';
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };
 const EMPTY_PROFILE = { gpuCount: '', partition: '', gres: '', cpusPerTask: '', mem: '', time: '' };
 
-function JobProfilesTab({ coreApi }) {
+function JobProfilesTab({ coreApi, canWrite }) {
   const { apiGet, apiPost, apiDelete } = coreApi;
   const [gpuModels, setGpuModels] = useState([]);
   const [profiles, setProfiles] = useState([]);
@@ -108,32 +108,34 @@ function JobProfilesTab({ coreApi }) {
                   <td>{g.model}</td>
                   <td>{g.memoryGb}</td>
                   <td>
-                    <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteGpuModel(g.model)}>Delete</button>
+                    {canWrite && <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteGpuModel(g.model)}>Delete</button>}
                   </td>
                 </tr>
               ))}
-              <tr>
-                <td>
-                  <input
-                    className={styles.input}
-                    placeholder="model name"
-                    value={newGpuModel.model}
-                    onChange={e => setNewGpuModel({ ...newGpuModel, model: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <input
-                    className={styles.input}
-                    type="number"
-                    placeholder="memory GB"
-                    value={newGpuModel.memoryGb}
-                    onChange={e => setNewGpuModel({ ...newGpuModel, memoryGb: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addGpuModel}>Add</button>
-                </td>
-              </tr>
+              {canWrite && (
+                <tr>
+                  <td>
+                    <input
+                      className={styles.input}
+                      placeholder="model name"
+                      value={newGpuModel.model}
+                      onChange={e => setNewGpuModel({ ...newGpuModel, model: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      placeholder="memory GB"
+                      value={newGpuModel.memoryGb}
+                      onChange={e => setNewGpuModel({ ...newGpuModel, memoryGb: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addGpuModel}>Add</button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -168,39 +170,41 @@ function JobProfilesTab({ coreApi }) {
                   <td>{p.mem}</td>
                   <td>{p.time}</td>
                   <td>
-                    <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteProfile(p.gpuCount)}>Delete</button>
+                    {canWrite && <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteProfile(p.gpuCount)}>Delete</button>}
                   </td>
                 </tr>
               ))}
-              <tr>
-                <td>
-                  <input className={styles.input} type="number" placeholder="count" value={newProfile.gpuCount}
-                    onChange={e => setNewProfile({ ...newProfile, gpuCount: e.target.value })} />
-                </td>
-                <td>
-                  <input className={styles.input} placeholder="partition" value={newProfile.partition}
-                    onChange={e => setNewProfile({ ...newProfile, partition: e.target.value })} />
-                </td>
-                <td>
-                  <input className={styles.input} placeholder="gres" value={newProfile.gres}
-                    onChange={e => setNewProfile({ ...newProfile, gres: e.target.value })} />
-                </td>
-                <td>
-                  <input className={styles.input} type="number" placeholder="cpus" value={newProfile.cpusPerTask}
-                    onChange={e => setNewProfile({ ...newProfile, cpusPerTask: e.target.value })} />
-                </td>
-                <td>
-                  <input className={styles.input} placeholder="mem" value={newProfile.mem}
-                    onChange={e => setNewProfile({ ...newProfile, mem: e.target.value })} />
-                </td>
-                <td>
-                  <input className={styles.input} placeholder="time" value={newProfile.time}
-                    onChange={e => setNewProfile({ ...newProfile, time: e.target.value })} />
-                </td>
-                <td>
-                  <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addProfile}>Add</button>
-                </td>
-              </tr>
+              {canWrite && (
+                <tr>
+                  <td>
+                    <input className={styles.input} type="number" placeholder="count" value={newProfile.gpuCount}
+                      onChange={e => setNewProfile({ ...newProfile, gpuCount: e.target.value })} />
+                  </td>
+                  <td>
+                    <input className={styles.input} placeholder="partition" value={newProfile.partition}
+                      onChange={e => setNewProfile({ ...newProfile, partition: e.target.value })} />
+                  </td>
+                  <td>
+                    <input className={styles.input} placeholder="gres" value={newProfile.gres}
+                      onChange={e => setNewProfile({ ...newProfile, gres: e.target.value })} />
+                  </td>
+                  <td>
+                    <input className={styles.input} type="number" placeholder="cpus" value={newProfile.cpusPerTask}
+                      onChange={e => setNewProfile({ ...newProfile, cpusPerTask: e.target.value })} />
+                  </td>
+                  <td>
+                    <input className={styles.input} placeholder="mem" value={newProfile.mem}
+                      onChange={e => setNewProfile({ ...newProfile, mem: e.target.value })} />
+                  </td>
+                  <td>
+                    <input className={styles.input} placeholder="time" value={newProfile.time}
+                      onChange={e => setNewProfile({ ...newProfile, time: e.target.value })} />
+                  </td>
+                  <td>
+                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addProfile}>Add</button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

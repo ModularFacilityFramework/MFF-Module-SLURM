@@ -46,7 +46,7 @@ function StepList({ steps }) {
 
 const STATUS_CHIP = { applied: 'chipGreen', rolled_back: 'chipWarning', rollback_failed: 'chipRed', interrupted: 'chipRed', applying: 'chipBlue' };
 
-function ConfigTab({ coreApi }) {
+function ConfigTab({ coreApi, canWrite }) {
   const { apiGet, apiPost } = coreApi;
   const [files, setFiles] = useState(null);
   const [selected, setSelected] = usePageState('config.file', 'slurm.conf', v => typeof v === 'string');
@@ -59,7 +59,7 @@ function ConfigTab({ coreApi }) {
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const startContent = f => {
-    const draft = draftsRef.current[f.file];
+    const draft = canWrite ? draftsRef.current[f.file] : null;
     return draft && draft.base === f.sha && typeof draft.content === 'string' && draft.content !== f.content ? draft.content : f.content;
   };
   const keepDraft = (f, text) => {
@@ -214,7 +214,7 @@ function ConfigTab({ coreApi }) {
             <StepList steps={detail.steps || []} />
             <div className={styles.modalButtons}>
               <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} onClick={() => setDetail(null)}>Close</button>
-              {detail.beforeContent && (
+              {canWrite && detail.beforeContent && (
                 <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`}
                   onClick={() => {
                     setConfirming({
@@ -249,18 +249,20 @@ function ConfigTab({ coreApi }) {
           ))}
         </div>
         {current && current.error && <p className={styles.errorBanner}>Could not read {current.file}: {current.error}</p>}
-        <textarea className={styles.configEditor} spellCheck={false} value={content}
+        <textarea className={styles.configEditor} spellCheck={false} value={content} readOnly={!canWrite}
           onChange={e => { setContent(e.target.value); keepDraft(current, e.target.value); setPreview(null); setOutcome(null); }} />
-        <div className={styles.actionRow}>
-          <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnBlue}`} disabled={!dirty || busy} onClick={review}>
-            {busy && !confirming ? 'Checking...' : 'Review changes'}
-          </button>
-          <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
-          {dirty && <span className={styles.mutedText}>unsaved edits - nothing has been sent to the cluster</span>}
-        </div>
+        {canWrite && (
+          <div className={styles.actionRow}>
+            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnBlue}`} disabled={!dirty || busy} onClick={review}>
+              {busy && !confirming ? 'Checking...' : 'Review changes'}
+            </button>
+            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
+            {dirty && <span className={styles.mutedText}>unsaved edits - nothing has been sent to the cluster</span>}
+          </div>
+        )}
       </div>
 
-      {preview && (
+      {canWrite && preview && (
         <div className={styles.section}>
           <h4>Review: {preview.file}</h4>
           {preview.errors.map(e => <p key={e} className={styles.errorBanner}>{e}</p>)}

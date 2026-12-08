@@ -23,7 +23,7 @@ const STATUS = {
 };
 const LINE_STATE = { active: 'active', upcoming: 'upcoming', expired: 'ended' };
 
-function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
+function GroupRow({ g, accountNames, onMap, busy, canWrite, coreApi }) {
   const lineTable = useTable(coreApi, g.lines, {
     id: { value: l => l.id, type: 'number' },
     gpus: { value: l => numberOrEmpty(l.gpus), type: 'number' },
@@ -45,7 +45,7 @@ function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
           {g.datesAssumed && <span className={`${styles.chip} ${styles.chipWarning}`} title="Some lines have no real dates in finance; they are read as their whole financial year. Correct them in finance.">dates assumed</span>}
         </td>
         <td>
-          <select aria-label={`Slurm account for ${g.groupName}`} className={styles.input} disabled={busy} value={value}
+          <select aria-label={`Slurm account for ${g.groupName}`} className={styles.input} disabled={busy || !canWrite} value={value}
             onChange={e => onMap(g, e.target.value)}>
             <option value="__auto">({autoText})</option>
             {accountNames.map(a => <option key={a} value={a}>{a}</option>)}
@@ -88,7 +88,7 @@ function GroupRow({ g, accountNames, onMap, busy, coreApi }) {
   );
 }
 
-function AllocationsTab({ coreApi }) {
+function AllocationsTab({ coreApi, canWrite }) {
   const { apiGet, apiPost } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -168,8 +168,8 @@ function AllocationsTab({ coreApi }) {
         <div className={styles.tabHeader}>
           <h4>GPU allocations - today is {formatDate(data.date)} <HelpIcon coreApi={coreApi} page="allocations" label="GPU allocations" /></h4>
           <div>
-            <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>
-            <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>
+            {canWrite && <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>}
+            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>}
             <button className={`${styles.btn} ${styles.btnGray}`} disabled={busy} onClick={refresh}>Refresh</button>
           </div>
         </div>
@@ -180,14 +180,14 @@ function AllocationsTab({ coreApi }) {
 
         <div className={styles.actionRow}>
           <label>
-            <input type="checkbox" checked={auto} disabled={busy} onChange={e => setAuto(e.target.checked)} /> Sync automatically every day at{' '}
+            <input type="checkbox" checked={auto} disabled={busy || !canWrite} onChange={e => setAuto(e.target.checked)} /> Sync automatically every day at{' '}
           </label>
-          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy} onChange={e => setHour(e.target.value)}>
+          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy || !canWrite} onChange={e => setHour(e.target.value)}>
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
           </select>
           <span className={styles.mutedText}> server time </span>
           <HelpTip coreApi={coreApi} tab="allocations" tipKey="auto_sync" anchor="allocations-sync" />
-          <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>
+          {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>}
           <span className={styles.mutedText}>
             {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
             {last ? ` Last run: ${formatDateTime(last.createdAt)} (${last.triggerType}, ${last.status}) - ${dayFirstText(last.summary)}` : ' It has not run yet.'}
@@ -220,7 +220,7 @@ function AllocationsTab({ coreApi }) {
             </thead>
             <tbody>
               {data.groups.length === 0 && <tr><td colSpan={6} className={styles.empty}>No allocation lines yet.</td></tr>}
-              {table.rows.map(g => <GroupRow key={g.groupId} coreApi={coreApi} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} />)}
+              {table.rows.map(g => <GroupRow key={g.groupId} coreApi={coreApi} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} canWrite={canWrite} />)}
             </tbody>
           </table>
         </div>

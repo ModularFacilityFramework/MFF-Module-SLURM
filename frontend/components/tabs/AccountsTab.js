@@ -41,7 +41,7 @@ function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel }) {
 
 const lim = v => (v === null || v === undefined ? '-' : v);
 
-function AccountsTab({ coreApi }) {
+function AccountsTab({ coreApi, canWrite }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -82,12 +82,12 @@ function AccountsTab({ coreApi }) {
   return (
     <div>
       {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {flow.dialog}
-      {form && form.type === 'create' && (
+      {canWrite && flow.dialog}
+      {canWrite && form && form.type === 'create' && (
         <CreateAccountForm coreApi={coreApi} accounts={data.accounts} onCancel={() => setForm(null)}
           onSubmit={body => { setForm(null); flow.propose('/slurm/admin/accounts', body, 'Create account'); }} />
       )}
-      {form && form.type === 'limits' && (
+      {canWrite && form && form.type === 'limits' && (
         <LimitsForm coreApi={coreApi} help={{ tab: 'accounts', anchor: 'accounts-notes' }} title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
           qosOptions={data.qos.map(q => q.name)} onCancel={() => setForm(null)}
           onSubmit={payload => { setForm(null); flow.propose('/slurm/admin/accounts/limits', { account: form.account.name, ...payload }, 'Change account limits / QOS'); }} />
@@ -97,7 +97,7 @@ function AccountsTab({ coreApi }) {
         <div className={styles.tabHeader}>
           <h4>Slurm accounts <HelpIcon coreApi={coreApi} page="accounts" label="Slurm accounts" /></h4>
           <div>
-            <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'create' })}>Create account...</button>
+            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'create' })}>Create account...</button>}
             <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
           </div>
         </div>
@@ -128,7 +128,7 @@ function AccountsTab({ coreApi }) {
                   <td>{a.maxTres || '-'}</td>
                   <td>{lim(a.maxJobs)} / {lim(a.maxSubmitJobs)} / {lim(a.grpJobs)}</td>
                   <td>{a.qos.join(', ')}</td>
-                  <td><button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'limits', account: a })}>Limits / QOS</button></td>
+                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'limits', account: a })}>Limits / QOS</button>}</td>
                 </tr>
               ))}
             </tbody>
