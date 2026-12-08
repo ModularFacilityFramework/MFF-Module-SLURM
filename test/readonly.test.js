@@ -268,6 +268,30 @@ test("a job recorded as another MFF user's is not 'own', although the name Slurm
   assert.strictEqual((await get('/queue?scope=all')).body.jobs.length, 5);
 });
 
+test('after a user name change, the jobs sent under the old name are still their sender\'s', async () => {
+  pool.tables.slurm_submitted_job.push({ jobId: 101, userId: PEOPLE.alice.id, runAs: 'alice' });
+  // renamed to another Slurm user's name: queue and job state follow the id
+  current = { id: PEOPLE.alice.id, username: 'bob', roles: [] };
+  assert.ok((await get('/queue')).body.jobs.some(j => j.jobId === 101));
+  assert.strictEqual((await get('/job-state/101')).status, 200);
+  // whoever is given the old name does not get them
+  current = { id: 99, username: 'alice', roles: [] };
+  assert.ok(!(await get('/queue')).body.jobs.some(j => j.jobId === 101));
+  assert.strictEqual((await get('/job-state/101')).status, 404);
+});
+
+test('after a user name change, the sender can still ask for their job although the new name is no Slurm user', async () => {
+  pool.tables.slurm_submitted_job.push({ jobId: 101, userId: PEOPLE.alice.id, runAs: 'alice' });
+  write(config.sacctBin, `#!/bin/sh\ncat "${stubs.dir}/sacct-101.json"\n`);
+  current = { id: PEOPLE.alice.id, username: 'alice.new', roles: [] };
+  assert.strictEqual((await get('/jobs/101')).status, 200);
+  // somebody else, or a job they did not send, is gated as before
+  current = { id: 99, username: 'alice.new', roles: [] };
+  assert.strictEqual((await get('/jobs/101')).body.reason, 'not_slurm_user');
+  current = { id: PEOPLE.alice.id, username: 'alice.new', roles: [] };
+  assert.strictEqual((await get('/jobs/102')).body.reason, 'not_slurm_user');
+});
+
 test("if the submission record cannot be read, 'own' answers fail closed", async t => {
   t.mock.method(console, 'error', () => {});
   pool.getConnection = async () => { throw new Error('db down at HOST-ALPHA'); };

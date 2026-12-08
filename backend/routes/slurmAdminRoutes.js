@@ -234,7 +234,7 @@ module.exports = function buildRouter(coreApi) {
   router.get('/admin/audit', ...guard('audit'), async (req, res) => {
     try {
       const [rows, label] = await Promise.all([listAudit(coreApi.pool, { limit: req.query.limit, category: req.query.category }), people.labeller(coreApi)]);
-      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
+      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username, r.userId) })));
     } catch (err) {
       fail(res, err, 'Failed to read the audit log');
     }
@@ -291,7 +291,7 @@ module.exports = function buildRouter(coreApi) {
   router.get('/config/changes', ...guard('config'), async (req, res) => {
     try {
       const [rows, label] = await Promise.all([configApply.listChanges(coreApi.pool, req.query.limit), people.labeller(coreApi)]);
-      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username) })));
+      res.json(rows.map(r => ({ ...r, usernameLabel: label(r.username, r.userId) })));
     } catch (err) {
       fail(res, err, 'Failed to read config history');
     }

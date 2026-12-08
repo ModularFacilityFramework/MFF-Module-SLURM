@@ -22,13 +22,19 @@ function compareByName(a, b) {
 }
 
 // username (any case) -> "First Last (username)", from coreApi.listUsers().
-// Never throws: when core cannot list users the plain user name is used.
+// With the user id a record was written under, only if that name is still
+// theirs (names change and can be given again). Never throws: when core cannot
+// list users the plain user name is used.
 async function labeller(coreApi) {
   let byName = new Map();
   try {
-    byName = new Map((await coreApi.listUsers()).map(u => [String(u.username).toLowerCase(), personLabel(u.username, u.first_name, u.last_name)]));
+    byName = new Map((await coreApi.listUsers()).map(u => [String(u.username).toLowerCase(), { id: u.id, label: personLabel(u.username, u.first_name, u.last_name) }]));
   } catch (err) { /* plain user names */ }
-  return username => byName.get(String(username).toLowerCase()) || String(username);
+  return (username, userId) => {
+    const found = byName.get(String(username).toLowerCase());
+    const theirs = found && (userId === undefined || Number(found.id) === Number(userId));
+    return theirs ? found.label : String(username);
+  };
 }
 
 module.exports = { fullName, personLabel, compareByName, labeller };

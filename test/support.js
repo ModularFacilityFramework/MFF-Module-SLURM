@@ -149,7 +149,7 @@ function fakePool() {
         return { affectedRows: 1 };
       }
       if (/^SELECT id, trigger_type AS triggerType/.test(s)) return [...tables.slurm_allocation_run].reverse().slice(0, params[0]);
-      if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
+      if (/^SELECT job_id AS jobId, submitted_by_user_id AS userId, run_as AS runAs FROM slurm_submitted_job WHERE job_id IN/.test(s)) {
         return tables.slurm_submitted_job.filter(r => params.includes(r.jobId));
       }
       if (/^SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs, kind FROM slurm_submitted_job/.test(s)) {

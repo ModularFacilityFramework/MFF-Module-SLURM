@@ -91,6 +91,8 @@ test('labeller: username (any case) -> "First Last (username)", plain name when 
   const label = await P.labeller({ listUsers: async () => [u(1, 'Root-Admin', 'Rita', 'Oot')] });
   assert.strictEqual(label('root-admin'), 'Rita Oot (Root-Admin)');
   assert.strictEqual(label('stranger'), 'stranger');
+  assert.strictEqual(label('root-admin', 1), 'Rita Oot (Root-Admin)');
+  assert.strictEqual(label('root-admin', 2), 'root-admin', 'written under that name by somebody else');
   const none = await P.labeller({ listUsers: async () => { throw new Error('down'); } });
   assert.strictEqual(none('root-admin'), 'root-admin');
 });

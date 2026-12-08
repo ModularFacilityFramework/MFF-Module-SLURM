@@ -327,14 +327,19 @@ module.exports = function buildRouter(coreApi) {
     return jobId;
   }
 
-  // As on submission: its own module's callers need not be Slurm users for a
-  // service job.
+  // A job is followed by user id: its sender still reaches it after their user
+  // name changed, though the new name may not be a Slurm user.
+  const sentUnderAnotherName = (job, user) => !job.kind && !!job.runAs && job.submittedByUserId === user.id &&
+    job.runAs.toLowerCase() !== String(user.username).toLowerCase();
+
+  // Else as on submission: a Slurm user, except that its own module's callers
+  // need not be one for a service job.
   const jobGate = async (req, res, next) => {
     const jobId = Number(req.params.jobId);
-    if (req.delegatedFrom && Number.isInteger(jobId) && jobId > 0) {
+    if (Number.isInteger(jobId) && jobId > 0) {
       try {
         const job = await recordedJob(jobId);
-        if (job && serviceJobs.isService(job.kind, req.delegatedFrom)) return next();
+        if (job && (serviceJobs.isService(job.kind, req.delegatedFrom) || sentUnderAnotherName(job, req.user))) return next();
       } catch (err) {
         return res.status(502).json({ error: 'Failed to check the job', message: 'The record of the job could not be read (see the backend log).' });
       }

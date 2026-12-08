@@ -24,28 +24,37 @@ function isStaff(user) {
 
 const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 
-// A matching name is not enough: user names can be given again, and a job
-// this module recorded as submitted by somebody else is never the caller's own. Returns
-// those ids out of `ids`. A database error is thrown, never ignored.
-async function submittedByOthers(pool, ids, userId) {
-  const wanted = [...new Set(ids.filter(Boolean))];
-  if (wanted.length === 0) return new Set();
-  const conn = await pool.getConnection();
-  try {
-    const rows = await conn.query(
-      `SELECT job_id AS jobId, submitted_by_user_id AS userId FROM slurm_submitted_job WHERE job_id IN (${wanted.map(() => '?').join(',')})`,
-      wanted
-    );
-    const owners = new Map(rows.map(r => [Number(r.jobId), Number(r.userId)]));
+// Whose job it is. A job this module recorded belongs to the MFF user (by id)
+// who sent it, also after their user name changed; it stays under the server
+// account it was sent as. Anything else is matched by name, and a matching name
+// is not enough for a recorded job: names can be given again. Returns
+// (slurmUserName, ids) -> boolean for the caller. A database error is thrown,
+// never ignored.
+async function ownership(pool, allIds, { username, userId }) {
+  const wanted = [...new Set(allIds.filter(Boolean))];
+  const records = new Map();
+  if (wanted.length > 0) {
+    const conn = await pool.getConnection();
+    try {
+      const rows = await conn.query(
+        `SELECT job_id AS jobId, submitted_by_user_id AS userId, run_as AS runAs FROM slurm_submitted_job WHERE job_id IN (${wanted.map(() => '?').join(',')})`,
+        wanted
+      );
+      for (const r of rows) records.set(Number(r.jobId), r);
+    } finally {
+      conn.release();
+    }
     // records still waiting to be written count too
     for (const id of wanted) {
-      const waiting = submitted.unrecordedOwner(id);
-      if (waiting !== undefined) owners.set(Number(id), Number(waiting));
+      const waiting = submitted.unrecordedRow(id);
+      if (waiting !== undefined) records.set(Number(id), waiting);
     }
-    return new Set([...owners].filter(([, owner]) => owner !== Number(userId)).map(([id]) => id));
-  } finally {
-    conn.release();
   }
+  return (slurmUser, ids) => {
+    const found = ids.map(id => records.get(Number(id))).filter(Boolean);
+    if (found.some(r => Number(r.userId) !== Number(userId))) return false;
+    return sameUser(slurmUser, username) || found.some(r => sameUser(slurmUser, r.runAs));
+  };
 }
 
 // Slurm's numbers come as { set, infinite, number } (or as plain numbers).
@@ -131,13 +140,13 @@ async function getQueue({ username, userId, staff, scope, pool }) {
   const has = (job, s) => stateText(job.job_state).split('+').includes(s);
   const all = scope === 'all' && staff;
   const idsOf = j => [j.job_id, num(j.array_job_id)];
-  let visible = data.jobs;
-  if (!all) {
-    const named = data.jobs.filter(j => sameUser(j.user_name, username));
-    const others = await submittedByOthers(pool, named.flatMap(idsOf), userId);
-    visible = named.filter(j => !idsOf(j).some(id => others.has(id)));
+  let jobs;
+  if (all) {
+    jobs = data.jobs.map(j => jobView(j, { staff: true, own: false }));
+  } else {
+    const isOwn = await ownership(pool, data.jobs.flatMap(idsOf), { username, userId });
+    jobs = data.jobs.filter(j => isOwn(j.user_name, idsOf(j))).map(j => jobView(j, { staff: false, own: true }));
   }
-  const jobs = visible.map(j => jobView(j, { staff: all, own: sameUser(j.user_name, username) }));
   return {
     scope: all ? 'all' : 'own',
     totals: {
@@ -184,10 +193,9 @@ async function getJobState(id, { username, userId, staff, ownOnly, pool }) {
   if (!job) return null;
   const seesAll = staff && !ownOnly;
   if (!seesAll) {
-    if (!sameUser(job.user, username)) return null;
     const ids = [job.job_id, job.array && job.array.job_id];
-    const others = await submittedByOthers(pool, ids, userId);
-    if (others.size > 0) return null;
+    const isOwn = await ownership(pool, ids, { username, userId });
+    if (!isOwn(job.user, ids)) return null;
   }
   const recorded = stateText(job.state && job.state.current);
   // a requeued job is not finished, whatever accounting still says
