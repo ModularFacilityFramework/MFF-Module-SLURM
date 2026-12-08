@@ -84,7 +84,6 @@ function ConfigTab({ coreApi, canWrite }) {
   const opened = files && files.configured ? files.files.find(f => f.file === selected) : null;
   useHoldReload(coreApi, opened && content !== opened.content && !(drafts[selected] && drafts[selected].content === content),
     'An edit of a Slurm config file that is too large to be kept');
-  useHoldReload(coreApi, applying, 'A Slurm config change is being applied');
 
   const load = useCallback((keepSelection = true) => {
     return Promise.all([apiGet('/slurm/config/files'), apiGet('/slurm/config/changes?limit=30')])

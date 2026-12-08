@@ -11,7 +11,6 @@ import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
 import { formatDate, formatDateTime, dayFirstText } from '../dates';
-import useHoldReload from '../useHoldReload';
 import { HelpIcon, HelpTip } from '../help';
 
 const STATUS = {
@@ -94,10 +93,15 @@ function AllocationsTab({ coreApi, canWrite }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
-  const [auto, setAuto] = useState(false);
-  const [hour, setHour] = useState(1);
-  useHoldReload(coreApi, data && (auto !== data.settings.autoEnabled || Number(hour) !== Number(data.settings.syncHour)),
-    'The daily sync setting is changed but not saved');
+  // an unsaved change of the daily sync setting, kept as page state
+  const [draft, setDraft] = usePageState('allocations.sync', null,
+    v => v === null || (!!v && typeof v.auto === 'boolean' && Number.isInteger(v.hour)));
+  const saved = data ? { auto: !!data.settings.autoEnabled, hour: Number(data.settings.syncHour) } : { auto: false, hour: 1 };
+  const { auto, hour } = (canWrite && draft) || saved;
+  const change = patch => {
+    const next = { auto, hour, ...patch };
+    setDraft(next.auto === saved.auto && next.hour === saved.hour ? null : next);
+  };
   const table = useTable(coreApi, data ? data.groups : [], {
     group: g => g.groupName,
     account: g => g.account || '',
@@ -109,7 +113,7 @@ function AllocationsTab({ coreApi, canWrite }) {
 
   const refresh = useCallback(() => {
     return apiGet('/slurm/admin/allocations')
-      .then(res => { setData(res.data); setAuto(res.data.settings.autoEnabled); setHour(res.data.settings.syncHour); setError(''); })
+      .then(res => { setData(res.data); setError(''); })
       .catch(err => setError(errorText(err)));
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
@@ -131,8 +135,9 @@ function AllocationsTab({ coreApi, canWrite }) {
   });
 
   const saveSettings = () => act(async () => {
-    await apiPost('/slurm/admin/allocations/settings', { autoEnabled: auto, syncHour: Number(hour) });
+    await apiPost('/slurm/admin/allocations/settings', { autoEnabled: auto, syncHour: hour });
     await refresh();
+    setDraft(null);
   });
 
   const mapGroup = (g, value) => act(async () => {
@@ -180,9 +185,9 @@ function AllocationsTab({ coreApi, canWrite }) {
 
         <div className={styles.actionRow}>
           <label>
-            <input type="checkbox" checked={auto} disabled={busy || !canWrite} onChange={e => setAuto(e.target.checked)} /> Sync automatically every day at{' '}
+            <input type="checkbox" checked={auto} disabled={busy || !canWrite} onChange={e => change({ auto: e.target.checked })} /> Sync automatically every day at{' '}
           </label>
-          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy || !canWrite} onChange={e => setHour(e.target.value)}>
+          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy || !canWrite} onChange={e => change({ hour: Number(e.target.value) })}>
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
           </select>
           <span className={styles.mutedText}> server time </span>

@@ -6,7 +6,6 @@
 import React, { useCallback, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from './errorText';
-import useHoldReload from '../useHoldReload';
 import { dayFirstText } from '../dates';
 
 export default function useDirectAction(coreApi, onDone) {
@@ -14,7 +13,6 @@ export default function useDirectAction(coreApi, onDone) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-  useHoldReload(coreApi, busy, 'A Slurm change is running');
 
   const run = useCallback(async (url, body) => {
     setBusy(true);
