@@ -117,8 +117,17 @@ test('nodeState: null for no compute node, whatever the capitals', async () => {
   assert.strictEqual(await provider.nodeState('nowhere'), null);
   assert.deepStrictEqual(await provider.nodeState('n1'),
     { name: 'N1', state: 'MIXED+DRAIN', reason: 'mff(fleet): update', drain: true, drained: false, busy: true, heldBy: ['fleet'] });
+  assert.strictEqual((await provider.nodeState('n1.example.org')).name, 'N1');
+  assert.strictEqual(await provider.nodeState('n11.example.org'), null);
   const other = await provider.nodeState('N2');
   assert.deepStrictEqual([other.drained, other.heldBy], [true, []]);
+});
+
+test('a domain is only ignored on one side, and never picks between two nodes', async () => {
+  setNodes([node('gpu1.a.org', ['IDLE']), node('gpu2.a.org', ['IDLE']), node('gpu2.b.org', ['IDLE'])]);
+  assert.strictEqual((await provider.nodeState('GPU1')).name, 'gpu1.a.org');
+  assert.strictEqual(await provider.nodeState('gpu1.b.org'), null);
+  assert.strictEqual(await provider.nodeState('gpu2'), null);
 });
 
 test('drain marks its owner; resume lifts only that, and the last owner returns the node', async () => {

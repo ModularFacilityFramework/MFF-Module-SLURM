@@ -159,9 +159,19 @@ module.exports = function resourceProvider({ pool, coreApi }) {
 
   // -------------------------------------------------------------- nodes --
 
+  // whatever the capitals, and with a domain on one side only
+  // ("gpu1.example.org" is the node "gpu1") when just one node fits
   async function findNode(name) {
-    const lower = String(name || '').toLowerCase();
-    return (await slurmCli.getNodes()).find(n => n.name.toLowerCase() === lower) || null;
+    const want = String(name || '').toLowerCase();
+    const nodes = await slurmCli.getNodes();
+    const exact = nodes.find(n => n.name.toLowerCase() === want);
+    if (exact) return exact;
+    const short = s => s.split('.')[0];
+    const fits = nodes.filter(n => {
+      const have = n.name.toLowerCase();
+      return want.includes('.') !== have.includes('.') && short(have) === short(want);
+    });
+    return fits.length === 1 ? fits[0] : null;
   }
 
   async function requireNode(name) {
