@@ -208,7 +208,8 @@ module.exports = function resourceProvider({ pool, coreApi }) {
     if (!held.length && /DRAIN|DOWN/.test(node.state)) {
       return unchanged(`${node.name} is already out of service (${node.state}) for another reason, which is left as it is`);
     }
-    if (held.includes(who)) return unchanged(`${node.name} is already drained for ${who}`);
+    // core reads changed:false as "not your drain", so a repeat is not that
+    if (held.includes(who)) return { commands: [], changed: true, note: `${node.name} is already drained for ${who}` };
     return update(node, who, 'node_drain', ['State=DRAIN', `Reason=${holds.mark([...held, who], why)}`]);
   });
 

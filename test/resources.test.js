@@ -126,6 +126,9 @@ test('drain marks its owner; resume lifts only that, and the last owner returns 
   await provider.drain('N1', 'core', 'account "x" not there yet');
   setNodes([node('n1', ['IDLE', 'DRAIN'], 'mff(core): account x not there yet')]);
   assert.strictEqual((await provider.resume('n1', 'fleet')).changed, false);
+  // asked again: still the caller's drain, and nothing to run
+  const repeat = await provider.drain('n1', 'core', 'again');
+  assert.deepStrictEqual([repeat.changed, repeat.commands], [true, []]);
   await provider.drain('n1', 'fleet', 'upgrade');
   setNodes([node('n1', ['IDLE', 'DRAIN'], 'mff(core,fleet): upgrade')]);
   await provider.resume('n1', 'core');
