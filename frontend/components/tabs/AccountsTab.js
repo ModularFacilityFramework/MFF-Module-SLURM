@@ -1,12 +1,12 @@
 // Admin-only. Slurm accounts: list (parent, users, QOS, limits), create,
-// and edit an account's own limits/QOS. Same dry-run -> confirm -> audit
-// flow as every other write.
+// and edit an account's own limits/QOS. Changes run on click and are recorded
+// in the Audit tab.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
-import LimitsForm from '../admin/LimitsForm';
-import useChangeFlow from '../admin/useChangeFlow';
-import { errorText } from '../admin/ConfirmChange';
+import LimitsForm, { limitsDraftKeys } from '../admin/LimitsForm';
+import useDirectAction from '../admin/useDirectAction';
+import { errorText } from '../admin/errorText';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
@@ -14,15 +14,15 @@ import { HelpIcon, HelpTip } from '../help';
 
 const CREATE_DRAFT_KEYS = ['name', 'parent', 'description'].map(f => `accounts.create.${f}`);
 
-function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel }) {
+function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel, busy, error }) {
   const forget = useForget();
   const forgetDraft = () => CREATE_DRAFT_KEYS.forEach(forget);
   const [name, setName] = usePageState(CREATE_DRAFT_KEYS[0], '', v => typeof v === 'string');
   const [parent, setParent] = usePageState(CREATE_DRAFT_KEYS[1], 'root', v => v === 'root' || accounts.some(a => a.name === v));
   const [description, setDescription] = usePageState(CREATE_DRAFT_KEYS[2], '', v => typeof v === 'string');
   return (
-    <FormModal title="Create Slurm account" submitDisabled={!name.trim()}
-      onSubmit={() => { forgetDraft(); onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) }); }}
+    <FormModal title="Create Slurm account" submitDisabled={!name.trim()} submitLabel="Create account" busyLabel="Creating..." busy={busy} error={error}
+      onSubmit={() => onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) }, forgetDraft)}
       onCancel={() => { forgetDraft(); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="acc-name"><HelpTip coreApi={coreApi} tab="accounts" tipKey="account_name" anchor="accounts-change">Account name</HelpTip></label>
@@ -43,6 +43,7 @@ const lim = v => (v === null || v === undefined ? '-' : v);
 
 function AccountsTab({ coreApi, canWrite }) {
   const { apiGet } = coreApi;
+  const forget = useForget();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   // The open form is kept as names so it survives a reload; the account is
@@ -60,7 +61,7 @@ function AccountsTab({ coreApi, canWrite }) {
       .catch(err => setError(errorText(err)));
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
-  const flow = useChangeFlow(coreApi, refresh);
+  const direct = useDirectAction(coreApi, refresh);
   const accountTable = useTable(coreApi, data ? data.accounts : [], {
     name: a => a.name,
     parent: a => a.parentAccount || '',
@@ -79,25 +80,30 @@ function AccountsTab({ coreApi, canWrite }) {
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 
+  // A form closes on success and stays open with the error otherwise.
+  const submit = (url, body, forgetDraft) => direct.run(url, body).then(ok => { if (ok) { forgetDraft(); setForm(null); } });
+  const closeForm = () => { direct.clearError(); setForm(null); };
+  const openForm = f => { direct.clearError(); setForm(f); };
+
   return (
     <div>
-      {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {canWrite && flow.dialog}
+      {direct.notice}
       {canWrite && form && form.type === 'create' && (
-        <CreateAccountForm coreApi={coreApi} accounts={data.accounts} onCancel={() => setForm(null)}
-          onSubmit={body => { setForm(null); flow.propose('/slurm/admin/accounts', body, 'Create account'); }} />
+        <CreateAccountForm coreApi={coreApi} accounts={data.accounts} onCancel={closeForm} busy={direct.busy} error={direct.error}
+          onSubmit={(body, forgetDraft) => submit('/slurm/admin/accounts', body, forgetDraft)} />
       )}
       {canWrite && form && form.type === 'limits' && (
         <LimitsForm coreApi={coreApi} help={{ tab: 'accounts', anchor: 'accounts-notes' }} title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
-          qosOptions={data.qos.map(q => q.name)} onCancel={() => setForm(null)}
-          onSubmit={payload => { setForm(null); flow.propose('/slurm/admin/accounts/limits', { account: form.account.name, ...payload }, 'Change account limits / QOS'); }} />
+          qosOptions={data.qos.map(q => q.name)} onCancel={closeForm} keepOnSubmit busyLabel="Saving..." busy={direct.busy} error={direct.error}
+          onSubmit={payload => submit('/slurm/admin/accounts/limits', { account: form.account.name, ...payload },
+            () => limitsDraftKeys(`accounts.limits.${form.account.name}`).forEach(forget))} />
       )}
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
           <h4>Slurm accounts <HelpIcon coreApi={coreApi} page="accounts" label="Slurm accounts" /></h4>
           <div>
-            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'create' })}>Create account...</button>}
+            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openForm({ type: 'create' })}>Create account...</button>}
             <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
           </div>
         </div>
@@ -128,7 +134,7 @@ function AccountsTab({ coreApi, canWrite }) {
                   <td>{a.maxTres || '-'}</td>
                   <td>{lim(a.maxJobs)} / {lim(a.maxSubmitJobs)} / {lim(a.grpJobs)}</td>
                   <td>{a.qos.join(', ')}</td>
-                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'limits', account: a })}>Limits / QOS</button>}</td>
+                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'limits', account: a })}>Limits / QOS</button>}</td>
                 </tr>
               ))}
             </tbody>

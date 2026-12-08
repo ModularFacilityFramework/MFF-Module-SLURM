@@ -4,7 +4,7 @@
 //
 // Every write is built as a PLAN first - the exact list of commands that
 // would run, plus the "before" state they would change - so the same code
-// path serves the confirm dialog (dryRun) and the real execution, and the
+// path serves the dry run and the real execution, and the
 // audit log can store precisely what ran. Nothing here ever deletes a user
 // or account: "block" sets MaxSubmitJobs=0 on the user's associations and
 // remembers the previous values so "unblock" can restore them.

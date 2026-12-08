@@ -1,19 +1,19 @@
 // Admin-only. Live partition and node changes (scontrol update): partition
 // state / MaxTime / member nodes, node drain and resume. These change
 // slurmctld's memory only - they are lost on a slurmctld restart unless
-// slurm.conf is changed too (Config tab), and the confirm dialog says so.
+// slurm.conf is changed too (Config tab), and the page says so.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
-import useChangeFlow from '../admin/useChangeFlow';
-import { errorText } from '../admin/ConfirmChange';
+import useDirectAction from '../admin/useDirectAction';
+import { errorText } from '../admin/errorText';
 import { dayFirstText } from '../dates';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { slurmMinutes } from '../tableValues';
 import { HelpIcon, HelpTip } from '../help';
 
-function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCancel }) {
+function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCancel, busy, error }) {
   const forget = useForget();
   const keys = ['state', 'maxTime', 'nodes'].map(f => `runtime.partition.${partition.name}.${f}`);
   const forgetDraft = () => keys.forEach(forget);
@@ -26,11 +26,10 @@ function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCance
     if (state !== partition.state) body.state = state;
     if (maxTime.trim().toUpperCase() !== partition.maxTime) body.maxTime = maxTime.trim();
     if ([...nodes].sort().join(',') !== [...partition.nodes].sort().join(',')) body.nodes = nodes;
-    forgetDraft();
-    onSubmit(body);
+    onSubmit(body, forgetDraft);
   }
   return (
-    <FormModal title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }}>
+    <FormModal title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} busyLabel="Saving..." busy={busy} error={error} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="part-state">State</label>
         <select id="part-state" className={styles.inputWide} value={state} onChange={e => setState(e.target.value)}>
@@ -50,13 +49,14 @@ function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCance
   );
 }
 
-function DrainForm({ coreApi, node, onSubmit, onCancel }) {
+function DrainForm({ coreApi, node, onSubmit, onCancel, busy, error }) {
   const forget = useForget();
   const key = `runtime.drain.${node.name}.reason`;
   const [reason, setReason] = usePageState(key, '', v => typeof v === 'string');
   return (
     <FormModal title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3}
-      onSubmit={() => { forget(key); onSubmit({ node: node.name, reason: reason.trim() }); }} onCancel={() => { forget(key); onCancel(); }}>
+      submitLabel="Drain" busyLabel="Draining..." busy={busy} error={error}
+      onSubmit={() => onSubmit({ node: node.name, reason: reason.trim() }, () => forget(key))} onCancel={() => { forget(key); onCancel(); }}>
       <div className={styles.formGrid}>
         <label htmlFor="drain-reason"><HelpTip coreApi={coreApi} tab="runtime" tipKey="drain_reason" anchor="runtime-change">Reason</HelpTip></label>
         <input id="drain-reason" className={styles.inputWide} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. replacing a GPU" />
@@ -86,7 +86,7 @@ function RuntimeTab({ coreApi, canWrite }) {
       .catch(err => setError(errorText(err)));
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
-  const flow = useChangeFlow(coreApi, refresh);
+  const direct = useDirectAction(coreApi, refresh);
   const partitionTable = useTable(coreApi, data ? data.partitions : [], {
     name: p => p.name,
     state: p => p.state,
@@ -103,17 +103,22 @@ function RuntimeTab({ coreApi, canWrite }) {
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 
+  // A form closes on success and stays open with the error otherwise.
+  const submit = (url, body, forgetDraft) => direct.run(url, body).then(ok => { if (ok) { forgetDraft(); setForm(null); } });
+  const closeForm = () => { direct.clearError(); setForm(null); };
+  const openForm = f => { direct.clearError(); setForm(f); };
+
   return (
     <div>
-      {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {canWrite && flow.dialog}
+      {!form && direct.error && <p className={styles.errorBanner}>{direct.error}</p>}
+      {direct.notice}
       {canWrite && form && form.type === 'partition' && (
-        <PartitionForm coreApi={coreApi} partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={() => setForm(null)}
-          onSubmit={body => { setForm(null); flow.propose('/slurm/admin/partitions/update', body, 'Update partition'); }} />
+        <PartitionForm coreApi={coreApi} partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={closeForm} busy={direct.busy} error={direct.error}
+          onSubmit={(body, forgetDraft) => submit('/slurm/admin/partitions/update', body, forgetDraft)} />
       )}
       {canWrite && form && form.type === 'drain' && (
-        <DrainForm coreApi={coreApi} node={form.node} onCancel={() => setForm(null)}
-          onSubmit={body => { setForm(null); flow.propose('/slurm/admin/nodes/drain', body, 'Drain node'); }} />
+        <DrainForm coreApi={coreApi} node={form.node} onCancel={closeForm} busy={direct.busy} error={direct.error}
+          onSubmit={(body, forgetDraft) => submit('/slurm/admin/nodes/drain', body, forgetDraft)} />
       )}
 
       <div className={styles.section}>
@@ -131,7 +136,7 @@ function RuntimeTab({ coreApi, canWrite }) {
               {partitionTable.rows.map(p => (
                 <tr key={p.name}>
                   <td>{p.name}</td><td>{p.state}</td><td>{p.maxTime}</td><td>{p.nodes.join(', ')}</td>
-                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'partition', partition: p })}>Edit</button>}</td>
+                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'partition', partition: p })}>Edit</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -160,10 +165,10 @@ function RuntimeTab({ coreApi, canWrite }) {
                     <td>{dayFirstText(n.reason || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
                       {canWrite && bad
-                        ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/nodes/resume', { node: n.name }, 'Resume node')}>Resume</button>
+                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/nodes/resume', { node: n.name })}>Resume</button>
                         : null}
                       {canWrite && !n.state.includes('DRAIN')
-                        ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => setForm({ type: 'drain', node: n })}>Drain</button>
+                        ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => openForm({ type: 'drain', node: n })}>Drain</button>
                         : null}
                     </td>
                   </tr>

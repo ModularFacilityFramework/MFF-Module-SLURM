@@ -56,5 +56,5 @@ test('every table is sortable: one useTable per <table>, no plain data header, n
     }
     assert.ok(!/aria-sort|sortDirection|setSort\b/.test(text), `${name}: home-made table sorting`);
   }
-  assert.ok(tables >= 16,`expected the module's tables, found ${tables}`);
+  assert.ok(tables >= 15, `expected the module's tables, found ${tables}`);
 });

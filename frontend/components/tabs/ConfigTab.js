@@ -1,13 +1,13 @@
 // Admin-only. Edit slurm.conf / gres.conf from the app. The flow is always:
 // edit -> "Review changes" (validation + diff + what it will take to apply,
-// nothing touched yet) -> explicit confirmation -> the backend backs up the
+// nothing touched yet) -> "Apply to the cluster" -> the backend backs up the
 // current files, writes them to the controller and every node, reconfigures
 // or restarts the daemons, health-checks the cluster and rolls everything
 // back automatically if it fails. Every attempt is kept in the history
 // below, with the previous file content, and any past change can be undone.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
-import { errorText } from '../admin/ConfirmChange';
+import { errorText } from '../admin/errorText';
 import { formatDateTime, dayFirstText } from '../dates';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
@@ -77,14 +77,14 @@ function ConfigTab({ coreApi, canWrite }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(null);
-  const [understood, setUnderstood] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [mode, setMode] = usePageState('config.mode', 'auto', v => typeof v === 'string');
   const [outcome, setOutcome] = useState(null);
   // an edit is normally kept in page state; one too large for it is not
   const opened = files && files.configured ? files.files.find(f => f.file === selected) : null;
   useHoldReload(coreApi, opened && content !== opened.content && !(drafts[selected] && drafts[selected].content === content),
     'An edit of a Slurm config file that is too large to be kept');
+  useHoldReload(coreApi, applying, 'A Slurm config change is being applied');
 
   const load = useCallback((keepSelection = true) => {
     return Promise.all([apiGet('/slurm/config/files'), apiGet('/slurm/config/changes?limit=30')])
@@ -127,7 +127,9 @@ function ConfigTab({ coreApi, canWrite }) {
   const current = files.files.find(f => f.file === selected);
   const dirty = current && content !== current.content;
   const latest = history[0];
-  const needsAttention = latest && ['interrupted', 'rollback_failed', 'applying'].includes(latest.status);
+  const needsAttention = latest && ['interrupted', 'rollback_failed'].includes(latest.status);
+  // the page can be left while a change runs, and be opened again meanwhile
+  const stillRunning = latest && latest.status === 'applying' && !applying;
 
   function pick(name) {
     const f = files.files.find(x => x.file === name);
@@ -142,15 +144,16 @@ function ConfigTab({ coreApi, canWrite }) {
       .finally(() => setBusy(false));
   }
 
-  function apply(request) {
-    setBusy(true); setError('');
-    apiPost(request.url, request.body)
+  // confirm: true is what the API wants for a request that changes the cluster
+  function apply(url, body) {
+    setBusy(true); setApplying(true); setError(''); setOutcome(null);
+    apiPost(url, { ...body, confirm: true })
       .then(res => { setOutcome(res.data); if (res.data && res.data.status === 'applied') { const next = { ...draftsRef.current }; delete next[selected]; draftsRef.current = next; setDrafts(next); } })
       .catch(err => {
         const data = err.response && err.response.data;
         if (data && data.steps) setOutcome(data); else setError(errorText(err));
       })
-      .finally(() => { setBusy(false); setConfirming(null); setUnderstood(false); load(true); });
+      .finally(() => { setBusy(false); setApplying(false); load(true); });
   }
 
   function openDetail(id) {
@@ -160,46 +163,19 @@ function ConfigTab({ coreApi, canWrite }) {
   return (
     <div>
       {error && <p className={styles.errorBanner}>{error}</p>}
+      {stillRunning && (
+        <p className={styles.warningBanner} role="status">
+          Config change #{latest.id} ({latest.fileName}) is still being applied. Press "Reload from controller" to see how it ends.
+        </p>
+      )}
       {needsAttention && (
         <p className={styles.errorBanner}>
           The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {dayFirstText(latest.detail)} <HelpIcon coreApi={coreApi} page="config" anchor="config-problems" label="this message" />
         </p>
       )}
 
-      {confirming && (
-        <div className={styles.modalOverlay} role="dialog" aria-modal="true">
-          <div className={styles.modal}>
-            <h4>{confirming.title}</h4>
-            {confirming.preview && (
-              <>
-                <p><strong>{confirming.preview.file}</strong> on the controller and every node ({confirming.preview.diff.added} line(s) added, {confirming.preview.diff.removed} removed).</p>
-                <p>{confirming.preview.actionDescription}</p>
-                <DiffView diff={confirming.preview.diff} />
-              </>
-            )}
-            {confirming.note && <p>{confirming.note}</p>}
-            <div className={styles.formGrid}>
-              <label htmlFor="cfg-mode"><HelpTip coreApi={coreApi} tab="config" tipKey="apply_mode" anchor="config-change">How to apply</HelpTip></label>
-              <select id="cfg-mode" className={styles.inputWide} value={mode} onChange={e => setMode(e.target.value)}>
-                <option value="auto">Automatic (what the change needs)</option>
-                <option value="restart">Always restart slurmctld and every slurmd</option>
-              </select>
-            </div>
-            <p className={styles.warningBanner}>
-              The previous file is backed up first. If a daemon fails to come back, or any node that was healthy is not healthy again
-              within the time limit, the previous files are restored automatically and the daemons restarted again. Running jobs are not
-              cancelled by a slurmd restart. This can take several minutes - keep this page open.
-            </p>
-            <label><input type="checkbox" checked={understood} onChange={e => setUnderstood(e.target.checked)} /> I have read the change above and want to apply it to the cluster.</label>
-            <div className={styles.modalButtons}>
-              <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} onClick={() => { setConfirming(null); setUnderstood(false); }} disabled={busy}>Cancel</button>
-              <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`} disabled={!understood || busy}
-                onClick={() => apply({ url: confirming.url, body: { ...confirming.body, mode, confirm: true } })}>
-                {busy ? 'Applying... (do not close)' : 'Apply to the cluster'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {applying && (
+        <p className={styles.warningBanner} role="status">Applying to the cluster... this can take several minutes - keep this page open.</p>
       )}
 
       {detail && (
@@ -216,14 +192,7 @@ function ConfigTab({ coreApi, canWrite }) {
               <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} onClick={() => setDetail(null)}>Close</button>
               {canWrite && detail.beforeContent && (
                 <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`}
-                  onClick={() => {
-                    setConfirming({
-                      title: `Restore ${detail.fileName} as it was before change #${detail.id}`,
-                      note: 'This applies the previous file content as a new change, with the same backup, validation, health check and automatic rollback.',
-                      url: `/slurm/config/changes/${detail.id}/rollback`, body: {}
-                    });
-                    setDetail(null);
-                  }}>
+                  disabled={busy} onClick={() => { apply(`/slurm/config/changes/${detail.id}/rollback`, { mode: 'auto' }); setDetail(null); }}>
                   Restore the version before this change
                 </button>
               )}
@@ -235,7 +204,7 @@ function ConfigTab({ coreApi, canWrite }) {
       <div className={styles.section}>
         <div className={styles.tabHeader}>
           <h4>Slurm configuration <HelpIcon coreApi={coreApi} page="config" label="Slurm configuration" /></h4>
-          <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => load(true)}>Reload from controller</button>
+          <button className={`${styles.btn} ${styles.btnGray}`} disabled={applying} onClick={() => load(true)}>Reload from controller</button>
         </div>
         <p className={styles.metaText}>
           Read from {files.controllerHost}:{files.confDir}. slurmdbd.conf is deliberately not editable here (it holds the accounting database password).
@@ -243,20 +212,20 @@ function ConfigTab({ coreApi, canWrite }) {
         </p>
         <div className={styles.subTabBar}>
           {files.files.map(f => (
-            <button key={f.file} className={`${styles.subTab} ${selected === f.file ? styles.subTabActive : ''}`} onClick={() => pick(f.file)}>
+            <button key={f.file} className={`${styles.subTab} ${selected === f.file ? styles.subTabActive : ''}`} disabled={applying} onClick={() => pick(f.file)}>
               {f.file}{f.exists ? '' : ' (not present)'}
             </button>
           ))}
         </div>
         {current && current.error && <p className={styles.errorBanner}>Could not read {current.file}: {current.error}</p>}
-        <textarea className={styles.configEditor} spellCheck={false} value={content} readOnly={!canWrite}
+        <textarea className={styles.configEditor} spellCheck={false} value={content} readOnly={!canWrite || applying}
           onChange={e => { setContent(e.target.value); keepDraft(current, e.target.value); setPreview(null); setOutcome(null); }} />
         {canWrite && (
           <div className={styles.actionRow}>
             <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnBlue}`} disabled={!dirty || busy} onClick={review}>
-              {busy && !confirming ? 'Checking...' : 'Review changes'}
+              {busy && !applying ? 'Checking...' : 'Review changes'}
             </button>
-            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
+            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty || applying} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
             {dirty && <span className={styles.mutedText}>unsaved edits - nothing has been sent to the cluster</span>}
           </div>
         )}
@@ -271,13 +240,22 @@ function ConfigTab({ coreApi, canWrite }) {
           {preview.diff.changed && (
             <p><strong>To apply:</strong> {preview.actionDescription}{preview.reasons.length ? ` (${preview.reasons.join('; ')})` : ''}</p>
           )}
+          <div className={styles.formGrid}>
+            <label htmlFor="cfg-mode"><HelpTip coreApi={coreApi} tab="config" tipKey="apply_mode" anchor="config-change">How to apply</HelpTip></label>
+            <select id="cfg-mode" className={styles.inputWide} value={mode} onChange={e => setMode(e.target.value)}>
+              <option value="auto">Automatic (what the change needs)</option>
+              <option value="restart">Always restart slurmctld and every slurmd</option>
+            </select>
+          </div>
+          <p className={styles.metaText}>
+            Applies to the controller and every node. The previous file is backed up first. If a daemon fails to come back, or any node
+            that was healthy is not healthy again within the time limit, the previous files are restored automatically and the daemons
+            restarted again. Running jobs are not cancelled by a slurmd restart. This can take several minutes - keep this page open.
+          </p>
           <div className={styles.actionRow}>
             <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`} disabled={!preview.canApply || busy}
-              onClick={() => setConfirming({
-                title: `Apply ${preview.file}`, preview, url: '/slurm/config/apply',
-                body: { file: preview.file, content, baseSha: loadedSha, expectedNewSha: preview.newSha }
-              })}>
-              Apply to the cluster...
+              onClick={() => apply('/slurm/config/apply', { file: preview.file, content, baseSha: loadedSha, expectedNewSha: preview.newSha, mode })}>
+              {applying ? 'Applying...' : 'Apply to the cluster'}
             </button>
           </div>
         </div>

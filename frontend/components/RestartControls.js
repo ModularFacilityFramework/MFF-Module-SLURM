@@ -4,11 +4,9 @@ import { dayFirstText } from './dates';
 import styles from '../styles/Slurm.module.css';
 import { HelpIcon } from './help';
 
-// Admin-only, destructive controls - rendering this component at all is
-// already gated by the caller (SlurmPage) checking coreApi.useRoles(). Every
-// button still requires an explicit confirm() naming exactly what's about to
-// happen, since restarting Slurm daemons is high-blast-radius. Red (the
-// guide's "destructive" color) throughout, since every action here is one.
+// Restart buttons - rendering this component at all is already decided by the
+// caller (write on the Runtime page). A click restarts; the buttons are red
+// because restarting Slurm daemons reaches far.
 function ResultList({ results }) {
   const list = Array.isArray(results) ? results : [results];
   return (
@@ -31,8 +29,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
   const [lastResult, setLastResult] = useState(null);
   const [error, setError] = useState('');
 
-  async function run(action, path, confirmMessage) {
-    if (!window.confirm(confirmMessage)) return;
+  async function run(action, path) {
     setBusy(action);
     setError('');
     setLastResult(null);
@@ -58,11 +55,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
         <button
           className={`${styles.btn} ${styles.btnRed}`}
           disabled={!selectedNode || busy !== null}
-          onClick={() => run(
-            'node',
-            `/slurm/restart/node/${selectedNode}`,
-            `Restart slurmd on node '${selectedNode}'?`
-          )}
+          onClick={() => run('node', `/slurm/restart/node/${selectedNode}`)}
         >
           {busy === 'node' ? 'Restarting…' : 'Restart node'}
         </button>
@@ -72,21 +65,21 @@ function RestartControls({ coreApi, nodes, onDone }) {
         <button
           className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
-          onClick={() => run('all_nodes', '/slurm/restart/nodes', `Restart slurmd on ALL ${nodes.length} nodes?`)}
+          onClick={() => run('all_nodes', '/slurm/restart/nodes')}
         >
           {busy === 'all_nodes' ? 'Restarting…' : 'Restart all nodes'}
         </button>
         <button
           className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
-          onClick={() => run('master', '/slurm/restart/master', 'Restart slurmctld on the controller?')}
+          onClick={() => run('master', '/slurm/restart/master')}
         >
           {busy === 'master' ? 'Restarting…' : 'Restart master'}
         </button>
         <button
           className={`${styles.btn} ${styles.btnRed}`}
           disabled={busy !== null}
-          onClick={() => run('all', '/slurm/restart/all', `Restart ALL ${nodes.length} nodes AND the controller?`)}
+          onClick={() => run('all', '/slurm/restart/all')}
         >
           {busy === 'all' ? 'Restarting…' : 'Restart all nodes + master'}
         </button>

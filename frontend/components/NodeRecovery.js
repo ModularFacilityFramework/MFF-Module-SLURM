@@ -12,8 +12,8 @@ import styles from '../styles/Slurm.module.css';
 //      run is polled here so every step's result shows as it finishes, and
 //      a run that fails ends with the real reason and the log excerpts.
 //   Restart node / Restart controller - the blunt fallbacks, only offered
-//      after a Recover that did not fix it (controller restart affects the
-//      WHOLE cluster, so it keeps its own confirm).
+//      after a Recover that did not fix it (a controller restart affects the
+//      WHOLE cluster).
 const POLL_MS = 1500;
 const RESTORE_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -95,8 +95,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
     }
   }
 
-  async function restart(url, label) {
-    if (!window.confirm(label)) return;
+  async function restart(url) {
     setRestartBusy(true);
     setError('');
     try {
@@ -124,7 +123,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
           <button
             className={`${styles.btn} ${styles.btnRed}`}
             disabled={busy}
-            onClick={() => restart(`/slurm/restart/node/${node.name}`, `Restart slurmd on node '${node.name}'?`)}
+            onClick={() => restart(`/slurm/restart/node/${node.name}`)}
           >
             Restart node
           </button>
@@ -133,7 +132,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
           <button
             className={`${styles.btn} ${styles.btnRed}`}
             disabled={busy}
-            onClick={() => restart('/slurm/restart/master', `Restart slurmctld on the controller? This affects the WHOLE cluster, not just '${node.name}'.`)}
+            onClick={() => restart('/slurm/restart/master')}
           >
             Restart controller
           </button>

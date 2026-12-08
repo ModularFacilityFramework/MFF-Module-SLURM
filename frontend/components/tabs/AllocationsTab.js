@@ -6,7 +6,7 @@
 // daily sync on. Every change a sync makes is in the Audit tab.
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
-import { errorText } from '../admin/ConfirmChange';
+import { errorText } from '../admin/errorText';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';

@@ -4,8 +4,8 @@
 // slurmRoutes.js. Each route needs the page it belongs to (core's Access page).
 //
 // Every write follows the same shape: the request names WHAT to change;
-// `dryRun: true` returns the exact commands and before-state (the UI's
-// confirm dialog shows this); without dryRun the same plan is executed and
+// `dryRun: true` returns the exact commands and before-state without running
+// anything; without dryRun the same plan is executed and
 // the attempt - success or failure - is written to slurm_admin_audit.
 const express = require('express');
 const slurmConfig = require('../config/slurmConfig');
@@ -263,7 +263,7 @@ module.exports = function buildRouter(coreApi) {
   async function runApply(req, res, { file, content, baseSha, mode, expectedNewSha, parentChangeId }) {
     try {
       if ((req.body || {}).confirm !== true) {
-        return res.status(400).json({ error: 'Invalid request', message: 'confirm: true is required - show the diff and ask first' });
+        return res.status(400).json({ error: 'Invalid request', message: 'confirm: true is required' });
       }
       const normalised = normaliseText(content || '');
       if (expectedNewSha && expectedNewSha !== configApply.sha(normalised)) {

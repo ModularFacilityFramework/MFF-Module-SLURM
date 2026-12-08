@@ -1,14 +1,13 @@
 // Admin-only. Every Slurm user with accounts, limits, QOS and admin level,
 // cross-checked against the MFF users: MFF users who have no Slurm user
 // (with a one-click "Add to Slurm"), and Slurm users who have no MFF user.
-// All changes go through the same dry-run -> confirm dialog -> audit flow.
+// Changes run on click and are recorded in the Audit tab.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
 import LimitsForm, { limitsDraftKeys } from '../admin/LimitsForm';
-import useChangeFlow from '../admin/useChangeFlow';
 import useDirectAction from '../admin/useDirectAction';
-import { errorText } from '../admin/ConfirmChange';
+import { errorText } from '../admin/errorText';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { HelpIcon, HelpTip } from '../help';
@@ -101,7 +100,6 @@ function UsersTab({ coreApi, canWrite }) {
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
 
-  const flow = useChangeFlow(coreApi, refresh);
   const direct = useDirectAction(coreApi, refresh);
 
   const shown = useMemo(() => {
@@ -143,8 +141,8 @@ function UsersTab({ coreApi, canWrite }) {
   if (error) return <p className={styles.errorBanner}>{error}</p>;
   if (!data) return <p className={styles.loading}>Loading...</p>;
 
-  // Add / default account / limits change things straight away: the form
-  // closes on success (banner shows the result), stays open with the error otherwise.
+  // A form closes on success (the banner shows the result) and stays open with
+  // the error otherwise.
   function submitForm(url, body) {
     direct.run(url, body).then(ok => {
       if (!ok) return;
@@ -154,6 +152,8 @@ function UsersTab({ coreApi, canWrite }) {
     });
   }
   const closeForm = () => { if (form && form.type === 'add') addDraftKeys(form.user).forEach(forget); setForm(null); direct.clearError(); };
+  // an error from an earlier button press does not belong in the form
+  const openForm = f => { direct.clearError(); setForm(f); };
 
   // Most common default account = the sensible pre-selection for a new user.
   const counts = {};
@@ -164,8 +164,7 @@ function UsersTab({ coreApi, canWrite }) {
 
   return (
     <div>
-      {flow.error && <p className={styles.errorBanner}>{flow.error}</p>}
-      {canWrite && flow.dialog}
+      {!form && direct.error && <p className={styles.errorBanner}>{direct.error}</p>}
       {direct.notice}
       {canWrite && form && form.type === 'add' && (
         <AddToAccountForm coreApi={coreApi} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
@@ -223,7 +222,7 @@ function UsersTab({ coreApi, canWrite }) {
                 {missingTable.rows.map(u => (
                   <tr key={u.id}>
                     <td>{u.label}</td><td>{u.email}</td><td>{u.status}</td>
-                    <td>{canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => setForm({ type: 'add', user: u.username })}>Add to Slurm</button>}</td>
+                    <td>{canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openForm({ type: 'add', user: u.username })}>Add to Slurm</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -237,7 +236,7 @@ function UsersTab({ coreApi, canWrite }) {
           <h4>Slurm users <HelpIcon coreApi={coreApi} page="users" label="Slurm users" /></h4>
           <div>
             <input className={styles.filterInput} placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
-            {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: '' })}>Add user...</button>}
+            {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'add', user: '' })}>Add user...</button>}
             <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
           </div>
         </div>
@@ -279,12 +278,12 @@ function UsersTab({ coreApi, canWrite }) {
                   <td>{u.blocked ? <span className={`${styles.chip} ${styles.chipRed}`}>blocked</span> : <span className={`${styles.chip} ${styles.chipGreen}`}>active</span>}</td>
                   <td>
                     {canWrite && (<>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => setForm({ type: 'add', user: u.name })}>Add to account</button>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => setForm({ type: 'default', user: u })}>Default</button>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => setForm({ type: 'pick', user: u })}>Limits</button>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'add', user: u.name })}>Add to account</button>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => openForm({ type: 'default', user: u })}>Default</button>
+                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => openForm({ type: 'pick', user: u })}>Limits</button>
                       {u.blocked
-                        ? <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => flow.propose('/slurm/admin/users/unblock', { user: u.name }, 'Unblock user')}>Unblock</button>
-                        : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0} onClick={() => flow.propose('/slurm/admin/users/block', { user: u.name }, 'Block user')}>Block</button>}
+                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/users/unblock', { user: u.name })}>Unblock</button>
+                        : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0 || direct.busy} onClick={() => direct.run('/slurm/admin/users/block', { user: u.name })}>Block</button>}
                     </>)}
                   </td>
                 </tr>

@@ -50,7 +50,7 @@ function runAdmin(bin, args, opts = {}) {
 }
 
 // Human-readable form of the exact command that runAdmin() will run - shown
-// in confirm dialogs and stored in the audit log. Display only, never run.
+// in dry runs and stored in the audit log. Display only, never run.
 function displayCommand(bin, args) {
   const quote = a => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
   const parts = config.adminUser ? ['sudo', '-n', '-u', config.adminUser, bin, ...args] : [bin, ...args];

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
-import { errorText } from '../admin/ConfirmChange';
+import { errorText } from '../admin/errorText';
 import { useTable, Th } from '../sortableTable';
 import { formatDateTime, dayFirstText } from '../dates';
 import { HelpIcon } from '../help';
