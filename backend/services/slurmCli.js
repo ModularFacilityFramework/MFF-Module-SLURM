@@ -136,7 +136,9 @@ async function getNodes() {
     memAllocMb: n.alloc_memory ?? null,
     gres: n.gres || '',
     gpusTotal: sumGpuCount(n.gres),
-    gpusAlloc: sumGpuCount(n.gres_used)
+    gpusAlloc: sumGpuCount(n.gres_used),
+    // epoch seconds, when slurmd there last started
+    slurmdStartTime: (typeof n.slurmd_start_time === 'number' ? n.slurmd_start_time : unwrapNumber(n.slurmd_start_time)) || null
   }));
 }
 

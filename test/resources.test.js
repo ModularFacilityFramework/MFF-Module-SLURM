@@ -116,7 +116,7 @@ test('nodeState: null for no compute node, whatever the capitals', async () => {
   setNodes([node('N1', ['MIXED', 'DRAIN'], 'mff(fleet): update', 4), node('n2', ['IDLE', 'DRAIN'], 'broken')]);
   assert.strictEqual(await provider.nodeState('nowhere'), null);
   assert.deepStrictEqual(await provider.nodeState('n1'),
-    { name: 'N1', state: 'MIXED+DRAIN', reason: 'mff(fleet): update', drain: true, drained: false, busy: true, heldBy: ['fleet'] });
+    { name: 'N1', state: 'MIXED+DRAIN', reason: 'mff(fleet): update', drain: true, drained: false, busy: true, heldBy: ['fleet'], responding: true, slurmdStartedAt: null });
   assert.strictEqual((await provider.nodeState('n1.example.org')).name, 'N1');
   assert.strictEqual(await provider.nodeState('n11.example.org'), null);
   const other = await provider.nodeState('N2');
@@ -149,6 +149,19 @@ test('drain marks its owner; resume lifts only that, and the last owner returns 
     'update|NodeName=n1|State=DRAIN|Reason=mff(fleet): upgrade',
     'update|NodeName=n1|State=RESUME'
   ]);
+});
+
+test('after a reboot: a silent node keeps its drain, a returned one is resumed', async () => {
+  const down = node('n1', ['DOWN', 'DRAIN', 'NOT_RESPONDING'], 'mff(fleet): reboot');
+  setNodes([down]);
+  await assert.rejects(provider.resume('n1', 'fleet'), /not answering SLURM yet/);
+  assert.deepStrictEqual(stubs.calls(), []);
+  const seen = await provider.nodeState('n1');
+  assert.deepStrictEqual([seen.responding, seen.heldBy], [false, ['fleet']]);
+  setNodes([{ ...down, state: ['DOWN', 'DRAIN'], slurmd_start_time: { set: true, infinite: false, number: 1800000000 } }]);
+  assert.strictEqual((await provider.nodeState('n1')).slurmdStartedAt, '2027-01-15T08:00:00.000Z');
+  await provider.resume('n1', 'fleet');
+  assert.deepStrictEqual(stubs.calls(), ['update|NodeName=n1|State=RESUME']);
 });
 
 test('somebody else\'s drain or a down node is left alone', async () => {

@@ -187,7 +187,12 @@ module.exports = function resourceProvider({ pool, coreApi }) {
     if (!node) return null;
     const drain = node.state.includes('DRAIN');
     const busy = node.cpusAlloc > 0 || /ALLOCATED|MIXED|COMPLETING/.test(node.state);
-    return { name: node.name, state: node.state, reason: node.stateReason, drain, drained: drain && !busy, busy, heldBy: heldBy(node) };
+    return {
+      name: node.name, state: node.state, reason: node.stateReason, drain, drained: drain && !busy, busy, heldBy: heldBy(node),
+      responding: !node.state.includes('NOT_RESPONDING'),
+      // after a reboot: slurmd is back once this is later than the boot
+      slurmdStartedAt: node.slurmdStartTime ? new Date(node.slurmdStartTime * 1000).toISOString() : null
+    };
   }
 
   // two owners at once must not overwrite each other's mark
@@ -230,9 +235,12 @@ module.exports = function resourceProvider({ pool, coreApi }) {
     if (!held.includes(who)) return unchanged(`${node.name} has no drain made by ${who}`);
     const rest = held.filter(o => o !== who);
     // others still hold it: only this owner's claim goes
-    return rest.length
-      ? update(node, who, 'node_release', ['State=DRAIN', `Reason=${holds.mark(rest, holds.why(node.stateReason))}`])
-      : update(node, who, 'node_resume', ['State=RESUME']);
+    if (rest.length) return update(node, who, 'node_release', ['State=DRAIN', `Reason=${holds.mark(rest, holds.why(node.stateReason))}`]);
+    // returning a silent node would drop the claim and leave it down unowned
+    if (node.state.includes('NOT_RESPONDING')) {
+      throw new V.ValidationError(`${node.name} is not answering SLURM yet (is slurmd running there?): it stays drained, try again once it is back`);
+    }
+    return update(node, who, 'node_resume', ['State=RESUME']);
   });
 
   return { key: 'slurm', label: 'SLURM', status, choices, add, disable, enable, nodeState, drain, resume };
