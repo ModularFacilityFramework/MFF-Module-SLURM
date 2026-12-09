@@ -448,7 +448,7 @@ async function listChanges(pool, limit = 50) {
     return await conn.query(
       `SELECT id, file_name AS fileName, status, action, user_id AS userId, username, detail, created_at AS createdAt, finished_at AS finishedAt,
               parent_change_id AS parentChangeId
-       FROM slurm_config_change ORDER BY id DESC LIMIT ?`,
+       FROM slurm_config_change ORDER BY created_at DESC, id DESC LIMIT ?`,
       [Math.min(Math.max(Number(limit) || 50, 1), 200)]
     );
   } finally {

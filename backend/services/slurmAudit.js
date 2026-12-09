@@ -33,7 +33,7 @@ async function listAudit(pool, { limit = 100, category } = {}) {
               user_id AS userId, username, created_at AS createdAt
        FROM slurm_admin_audit
        ${category ? 'WHERE category = ?' : ''}
-       ORDER BY id DESC LIMIT ?`,
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
       category ? [category, Math.min(Math.max(Number(limit) || 100, 1), 500)] : [Math.min(Math.max(Number(limit) || 100, 1), 500)]
     );
     return rows.map(r => {

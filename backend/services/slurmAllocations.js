@@ -48,6 +48,12 @@ function addDays(s, n) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+// A valid yyyy-mm-dd day as a number, so lines order by the real date.
+function dayTime(s) {
+  const m = DATE_RE.exec(s);
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : Infinity;
+}
+
 // ------------------------------------------------------------- lines ----
 
 // Validates finance's answer. Returns { lines, problems, unassigned } where
@@ -192,7 +198,7 @@ function computeView({ lines, problems = [], unassigned = [], mappings = [], acc
       problemList.push({ id: '-', groupId, groupName, reason: `finance reports ${financeTotals[groupId]} GPUs active today for this group but its lines add up to ${quotaToday}` });
     }
     if (problemList.length && status === 'mapped') status = 'data_problem';
-    const sorted = [...own].sort((a, b) => a.startDate.localeCompare(b.startDate) || String(a.id).localeCompare(String(b.id)));
+    const sorted = [...own].sort((a, b) => dayTime(a.startDate) - dayTime(b.startDate) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
     return {
       groupId,
       groupName,
@@ -311,7 +317,7 @@ async function listRuns(pool, limit = 20) {
   return withConn(pool, async conn => {
     const rows = await conn.query(
       `SELECT id, trigger_type AS triggerType, run_date AS runDate, status, summary, changed, errors, username, created_at AS createdAt
-       FROM slurm_allocation_run ORDER BY id DESC LIMIT ?`, [Math.min(Math.max(Number(limit) || 20, 1), 100)]);
+       FROM slurm_allocation_run ORDER BY created_at DESC, id DESC LIMIT ?`, [Math.min(Math.max(Number(limit) || 20, 1), 100)]);
     return rows.map(r => ({ ...r, id: Number(r.id), changed: Number(r.changed), errors: Number(r.errors) }));
   });
 }

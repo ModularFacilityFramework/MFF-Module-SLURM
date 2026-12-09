@@ -30,8 +30,10 @@ function formatAvg(value) {
 // One partition's usage table; each keeps its own sort.
 function UsageTable({ coreApi, partition, granularity, rows }) {
   const table = useTable(coreApi, rows, {
-    // days are dates; "2026-11" and 2026 sort correctly as they are
-    period: { value: r => r.period, type: granularity === 'day' ? 'date' : 'auto' },
+    // days and months sort as dates (a month by its first day), a year as a number
+    period: granularity === 'year'
+      ? { value: r => numberOrEmpty(r.period), type: 'number' }
+      : { value: r => (granularity === 'month' ? `${r.period}-01` : r.period), type: 'date' },
     occupancy: { value: r => numberOrEmpty(r.occupancy_pct), type: 'number' },
     running: { value: r => numberOrEmpty(r.avg_jobs_running), type: 'number' },
     pending: { value: r => numberOrEmpty(r.avg_jobs_pending), type: 'number' }
