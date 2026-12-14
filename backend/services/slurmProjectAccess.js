@@ -125,13 +125,32 @@ async function sweep(coreApi, pool) {
   }
 }
 
+// Runs the recheck now, in the background: one at a time, and once more if it
+// is asked for while running.
+let running = null;
+let again = false;
+function recheckSoon(coreApi, pool) {
+  if (typeof coreApi.getProjectWorkspace !== 'function') return Promise.resolve();
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    do {
+      again = false;
+      await sweep(coreApi, pool);
+    } while (again);
+  })().catch(err => console.error(`[slurm] the project access recheck failed: ${err.message}`))
+    .finally(() => { running = null; });
+  return running;
+}
+
+// Also run at every job submit (routes/slurmApiRoutes.js).
 function startRecheck(coreApi, pool) {
   if (typeof coreApi.getProjectWorkspace !== 'function') return null;
-  const timer = setInterval(() => {
-    sweep(coreApi, pool).catch(err => console.error(`[slurm] the project access recheck failed: ${err.message}`));
-  }, RECHECK_MS);
+  const timer = setInterval(() => recheckSoon(coreApi, pool), RECHECK_MS);
   if (timer.unref) timer.unref();
   return timer;
 }
 
-module.exports = { grantMember, recheck, sweep, startRecheck, levelOf, RECHECK_MS };
+module.exports = { grantMember, recheck, sweep, recheckSoon, startRecheck, levelOf, RECHECK_MS };

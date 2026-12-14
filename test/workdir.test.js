@@ -323,3 +323,13 @@ test('the submitter\'s own folder still works when a projectId is sent', async (
   const res = await submit(LAYOUTS.abcfold(), {}, { projectId: 5 });
   assert.strictEqual(res.status, 200, res.text);
 });
+
+test('a submit also rechecks the folders given before: someone gone from the project loses them', async () => {
+  const res = await submit(PROJECT_LAYOUTS.abcfold(), {}, { projectId: 5 });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.deepStrictEqual(pool.tables.slurm_project_folder.map(r => r.access), ['write']);
+  projectAnswer = () => ({ active: false, path: null, reason: 'no_access', can_write: false });
+  assert.strictEqual((await submit(LAYOUTS.abcfold())).status, 200);
+  for (let i = 0; i < 100 && pool.tables.slurm_project_folder[0].access !== 'none'; i++) await new Promise(r => setTimeout(r, 50));
+  assert.strictEqual(pool.tables.slurm_project_folder[0].access, 'none');
+});

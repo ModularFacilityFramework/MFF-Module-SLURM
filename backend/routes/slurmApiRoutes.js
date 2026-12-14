@@ -213,6 +213,9 @@ module.exports = function buildRouter(coreApi) {
 
   router.post('/jobs', coreApi.authenticateToken, namedCaller, jsonBody, submitGate, checkSubmitBody, async (req, res) => {
     const { workDir, jobName, kind, projectId } = req.body;
+    // every submit also rechecks the project folders given so far (after the
+    // answer: it never holds up the job)
+    res.once('finish', () => projectAccess.recheckSoon(coreApi, coreApi.pool));
     if (kind) return submitService(req, res, kind);
     let checked;
     let account;
