@@ -106,7 +106,7 @@ echo ok
 // Minimal in-memory stand-in for the mariadb pool, covering the queries
 // the module issues. Rows are plain objects keyed by table.
 function fakePool() {
-  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], now: () => new Date() };
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], slurm_project_folder: [], now: () => new Date() };
   const conn = {
     release() {},
     async query(sql, params = []) {
@@ -154,6 +154,24 @@ function fakePool() {
       }
       if (/^SELECT submitted_by_user_id AS submittedByUserId, run_as AS runAs, kind FROM slurm_submitted_job/.test(s)) {
         return tables.slurm_submitted_job.filter(r => r.jobId === params[0]).map(r => ({ submittedByUserId: r.userId, runAs: r.runAs, kind: r.kind }));
+      }
+      if (/^INSERT INTO slurm_project_folder/.test(s)) {
+        const [projectId, userId, folder, uid, workspace, memberRoot] = params;
+        const row = tables.slurm_project_folder.find(r => r.projectId === projectId && r.userId === userId && r.folder === folder);
+        if (row) Object.assign(row, { uid, workspace, memberRoot, access: 'write' });
+        else tables.slurm_project_folder.push({ projectId, userId, folder, uid, workspace, memberRoot, access: 'write' });
+        return { affectedRows: 1 };
+      }
+      if (/^SELECT project_id AS projectId, user_id AS userId, folder, .* FROM slurm_project_folder WHERE user_id/.test(s)) {
+        return tables.slurm_project_folder.filter(r => r.userId === params[0]).map(r => ({ ...r }));
+      }
+      if (/^SELECT DISTINCT project_id AS projectId, user_id AS userId, access FROM slurm_project_folder/.test(s)) {
+        return tables.slurm_project_folder.map(r => ({ projectId: r.projectId, userId: r.userId, access: r.access }));
+      }
+      if (/^UPDATE slurm_project_folder SET access/.test(s)) {
+        const [access, projectId, userId, memberRoot] = params;
+        for (const r of tables.slurm_project_folder) if (r.projectId === projectId && r.userId === userId && r.memberRoot === memberRoot) r.access = access;
+        return { affectedRows: 1 };
       }
       if (/^INSERT INTO slurm_submitted_job \(/.test(s)) {
         const [jobId, userId, username, jobName, workDir, runAs, kind] = params;

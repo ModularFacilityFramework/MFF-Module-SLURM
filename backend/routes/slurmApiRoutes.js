@@ -12,6 +12,7 @@ const submitted = require('../services/slurmSubmitted');
 const workDirs = require('../services/slurmWorkDir');
 const runAs = require('../services/slurmRunAs');
 const folderAccess = require('../services/slurmFolderAccess');
+const projectAccess = require('../services/slurmProjectAccess');
 const serviceJobs = require('../services/slurmServiceJobs');
 const gpuLimits = require('../services/slurmGpuLimit');
 const readonly = require('../services/slurmReadonly');
@@ -219,7 +220,9 @@ module.exports = function buildRouter(coreApi) {
       checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir, projectId);
       // first that this account may run jobs at all, only then touch the folder
       account = await runAs.prepare(req.user);
-      await folderAccess.grant({ ...checked, uid: account.uid });
+      // a project member in the owner's storage: recorded, so it can be taken back
+      if (checked.root) await projectAccess.grantMember({ coreApi, pool: coreApi.pool, checked, projectId, userId: req.user.id, uid: account.uid });
+      else await folderAccess.grant({ ...checked, uid: account.uid });
     } catch (err) {
       return refusePolicy(req, res, err);
     }
@@ -275,6 +278,31 @@ module.exports = function buildRouter(coreApi) {
       warning: `Job ${jobId} is queued - do not submit it again. The Slurm module could not save its record yet and keeps trying.`
     });
   }
+
+  // POST /api/slurm/external/project-access - the science module says that
+  // somebody's access to a project changed (a share, a new owner, a deleted
+  // project), one person per call: { projectId, userId, access }. What the
+  // person was given in project owners' folders is set to what core says they
+  // may do now (slurmProjectAccess.js). Anything but 200: send it again.
+  const fromScience = (req, res, next) => {
+    const background = req.user && req.user.backgroundBy;
+    if (req.delegatedFrom !== 'science' || (background && background !== 'science')) {
+      return res.status(403).json({ success: false, reason: 'caller_not_allowed', message: 'Only the science module, through core, may report project access changes.' });
+    }
+    next();
+  };
+  router.post('/project-access', coreApi.authenticateToken, fromScience, jsonBody, async (req, res) => {
+    const { projectId, userId, access } = req.body || {};
+    if (!workDirs.isProjectId(projectId) || !Number.isSafeInteger(userId) || userId <= 0 || !['write', 'read', 'none'].includes(access)) {
+      return res.status(400).json({ success: false, reason: 'bad_body', message: 'Send { projectId, userId, access } with access write, read or none.' });
+    }
+    try {
+      res.json({ success: true, ...await projectAccess.recheck(coreApi, coreApi.pool, { projectId, userId, access }) });
+    } catch (err) {
+      console.error(`[slurm] WARNING: project ${projectId}: could not update the folder access of user ${userId} (${err.message}).`);
+      res.status(503).json({ success: false, reason: 'not_updated', message: 'The folder access could not be updated just now (see the backend log). Send it again.' });
+    }
+  });
 
   // Shared ownership check for every /jobs/:jobId* route below - a job's
   // original submitter or an mff-core admin, distinct from

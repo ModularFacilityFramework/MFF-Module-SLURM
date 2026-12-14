@@ -36,6 +36,8 @@ const PROJECT_FOLDERS = Object.freeze({
   abcfold: (project, user) => new RegExp(`^project-${project}-U${user}-J\\d+$`),
   alphapulldown: (project, user) => new RegExp(`^project-${project}/u${user}/.+$`)
 });
+// how many of those names make up the member's own folder for the project
+const MEMBER_DEPTH = Object.freeze({ abcfold: 1, alphapulldown: 2 });
 
 // the characters a project id may have: it becomes part of a folder name
 const isProjectId = value => (typeof value === 'number'
@@ -79,7 +81,8 @@ const entry = async p => {
 };
 
 // workDir checked against one workspace. `allowed` further limits where under
-// the caller's base it may be. Returns null when it is not in there.
+// the caller's base it may be (a project member's folder, then also returned as
+// root). Returns null when it is not in there.
 async function checkIn(workspacePath, realWorkspace, caller, workDir, allowed) {
   // the base's own name is not resolved: if it is a link, what is behind it
   // is outside
@@ -106,7 +109,9 @@ async function checkIn(workspacePath, realWorkspace, caller, workDir, allowed) {
     const found = await entry(other);
     if (found && found.isDirectory()) also.push(spelled(other));
   }
-  return { workspace: workspacePath, dir: spelled(dir), also };
+  const found = { workspace: workspacePath, dir: spelled(dir), also };
+  if (allowed) found.root = spelled(path.join(base, ...relative.split(path.sep).slice(0, MEMBER_DEPTH[caller])));
+  return found;
 }
 
 // The project owner's workspace, for a submitter who may write in the project.

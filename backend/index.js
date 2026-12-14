@@ -12,6 +12,7 @@ const { markInterrupted } = require('./services/slurmConfigApply');
 const { startPolling } = require('./services/slurmPoller');
 const { startScheduler: startAllocationScheduler } = require('./services/slurmAllocations');
 const resourceProvider = require('./services/slurmResources');
+const { startRecheck: startProjectRecheck } = require('./services/slurmProjectAccess');
 
 module.exports = function register(coreApi) {
   // Exactly one coreApi.getModuleConfig() call for this whole module - DB
@@ -29,6 +30,8 @@ module.exports = function register(coreApi) {
   // Daily GPU allocation -> Slurm quota sync (off until switched on in
   // the Allocations tab).
   startAllocationScheduler(modulePool, moduleApi);
+  // Members who left a project lose their folder access (core >= 0.1.355).
+  startProjectRecheck(moduleApi, modulePool);
   // Core's Resources column and node draining (core >= 0.1.335).
   if (typeof coreApi.registerResourceProvider === 'function') {
     coreApi.registerResourceProvider(resourceProvider({ pool: modulePool, coreApi }));

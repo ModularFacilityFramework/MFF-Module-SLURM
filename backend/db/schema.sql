@@ -153,6 +153,24 @@ CREATE TABLE IF NOT EXISTS slurm_submitted_job (
 ALTER TABLE slurm_submitted_job ADD COLUMN IF NOT EXISTS run_as VARCHAR(255);
 ALTER TABLE slurm_submitted_job ADD COLUMN IF NOT EXISTS kind VARCHAR(32);
 
+-- What a project member was given in a project owner's workspace
+-- (slurmProjectAccess.js), so it can be taken back when they leave.
+CREATE TABLE IF NOT EXISTS slurm_project_folder (
+  project_id VARCHAR(64) NOT NULL,
+  user_id BIGINT NOT NULL,
+  folder VARCHAR(500) NOT NULL,
+  -- the member's server account, and the owner's workspace
+  uid BIGINT NOT NULL,
+  workspace VARCHAR(500) NOT NULL,
+  -- the member's own folder for the project, holding the job folder
+  member_root VARCHAR(500) NOT NULL,
+  -- what the member has on it now: write, read or none
+  access VARCHAR(8) NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (project_id, user_id, folder),
+  KEY idx_project_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Audit trail for every admin change made through the Users / Accounts /
 -- Runtime / Config tabs (backend/routes/slurmAdminRoutes.js): who, what,
 -- the exact commands that ran, the state they changed, and the result.
