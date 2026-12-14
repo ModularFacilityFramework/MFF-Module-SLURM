@@ -164,4 +164,63 @@ async function checkWorkDir(coreApi, req, caller, workDir, projectId) {
     `workDir must be an existing folder inside '${CALLER_BASES[caller]}' in the submitting user's own workspace (after resolving symlinks)${inProject ? ', or their own folder for this project there in the project owner\'s workspace' : ''}. Jobs from ${caller} are accepted from nowhere else.`);
 }
 
-module.exports = { CALLER_BASES, Refused, callerOf, checkWorkDir, isProjectId };
+// Continuing somebody else's run (administrators and developers): whose it is
+// comes only from the record of an earlier job sent from the same folder, or,
+// for a new batch or run folder, from a folder beside it. The caller cannot
+// name a user. Returns { user: { id, username }, runAs, workspace } when that
+// is somebody else than `userId`, else null.
+async function previousRun(pool, caller, workDir, userId) {
+  if (!path.isAbsolute(workDir) || workDir.includes('\0')) return null;
+  const spelled = path.normalize(workDir).replace(/\/+$/, '');
+  const marker = `${path.sep}${CALLER_BASES[caller]}${path.sep}`;
+  const at = spelled.indexOf(marker);
+  const dir = at > 0 ? await real(spelled) : null;
+  if (!dir) return null;
+  const workspace = spelled.slice(0, at);
+  const parent = path.dirname(spelled);
+  const conn = await pool.getConnection();
+  let rows;
+  try {
+    rows = await conn.query(
+      `SELECT submitted_by_user_id AS userId, submitted_by_username AS username, work_dir AS workDir, run_as AS runAs
+       FROM slurm_submitted_job WHERE kind IS NULL AND work_dir LIKE ? ORDER BY job_id DESC LIMIT 500`,
+      [`${parent.replace(/[\\%_]/g, '\\$&')}/%`]);
+  } finally {
+    conn.release();
+  }
+  // Folders beside one another belong to one person, except directly in the
+  // module's base, where only the very same folder counts.
+  const besides = parent !== path.join(workspace, CALLER_BASES[caller]);
+  let sibling = null;
+  let found = null;
+  for (const row of rows) {
+    const earlier = await real(String(row.workDir));
+    if (earlier === dir) {
+      found = row;
+      break;
+    }
+    if (!sibling && besides && earlier && path.dirname(earlier) === path.dirname(dir)) sibling = row;
+  }
+  found = found || sibling;
+  if (!found || Number(found.userId) === Number(userId) || !found.runAs) return null;
+  return { user: { id: Number(found.userId), username: found.username }, runAs: found.runAs, workspace };
+}
+
+// The same checks as for one's own folder, on the run previousRun() found. A
+// member's project folder in an owner's workspace needs its projectId.
+async function checkPreviousDir(caller, workDir, previous, projectId) {
+  const top = await real(previous.workspace);
+  const dir = top && await real(workDir);
+  const relative = dir ? path.relative(path.join(top, CALLER_BASES[caller]), dir) : '';
+  const inProject = relative.startsWith('project-');
+  const allowed = inProject && projectId !== undefined && projectId !== null
+    ? PROJECT_FOLDERS[caller](projectId, previous.user.id) : undefined;
+  const checked = dir && (!inProject || allowed) ? await checkIn(previous.workspace, top, caller, workDir, allowed) : null;
+  if (!checked) {
+    throw new Refused('workdir_not_allowed',
+      `This is not a run folder of ${previous.user.username} that can be continued${inProject && !allowed ? ' (a project folder needs its projectId)' : ''}.`);
+  }
+  return checked;
+}
+
+module.exports = { previousRun, checkPreviousDir, CALLER_BASES, Refused, callerOf, checkWorkDir, isProjectId };

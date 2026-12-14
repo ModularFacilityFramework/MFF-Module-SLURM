@@ -206,9 +206,23 @@ module.exports = function buildRouter(coreApi) {
   // A service job is the facility's, not the sender's: the sender need not be
   // a Slurm user. Asked for by another module than its own, it is treated as
   // an ordinary request here and refused further down.
-  const submitGate = (req, res, next) => {
+  // An administrator or developer may continue somebody else's run: it is then
+  // that person's job, so it is their Slurm access that counts.
+  const submitGate = async (req, res, next) => {
     if (serviceJobs.isService(req.body && req.body.kind, req.submitCaller)) return next();
-    slurmAccessForSubmit(req, res, next);
+    if (!actsForAnyone(req.user) || !req.body || typeof req.body.workDir !== 'string') return slurmAccessForSubmit(req, res, next);
+    try {
+      req.previousRun = await workDirs.previousRun(coreApi.pool, req.submitCaller, req.body.workDir, req.user.id);
+      if (req.previousRun) {
+        const access = await getSlurmAccess(req.previousRun.user.username, { forSubmit: true });
+        if (!access.ok) return res.status(403).json({ error: 'No Slurm access', reason: access.reason, username: access.username, message: access.message });
+        return next();
+      }
+    } catch (err) {
+      console.error(`[slurm] could not check whose run is being continued: ${err.message}`);
+      return res.status(502).json({ error: 'Failed to submit job', message: 'Whose run this is could not be checked (see the backend log). Nothing was submitted.' });
+    }
+    return slurmAccessForSubmit(req, res, next);
   };
 
   router.post('/jobs', coreApi.authenticateToken, namedCaller, jsonBody, submitGate, checkSubmitBody, async (req, res) => {
@@ -219,12 +233,17 @@ module.exports = function buildRouter(coreApi) {
     if (kind) return submitService(req, res, kind);
     let checked;
     let account;
+    // whose job this is: the caller's, or the person whose run is continued
+    const previous = req.previousRun;
+    const owner = previous ? previous.user : req.user;
     try {
-      checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir, projectId);
+      checked = previous
+        ? await workDirs.checkPreviousDir(req.submitCaller, workDir, previous, projectId)
+        : await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir, projectId);
       // first that this account may run jobs at all, only then touch the folder
-      account = await runAs.prepare(req.user);
+      account = await runAs.prepare(previous ? { username: previous.runAs } : req.user);
       // a project member in the owner's storage: recorded, so it can be taken back
-      if (checked.root) await projectAccess.grantMember({ coreApi, pool: coreApi.pool, checked, projectId, userId: req.user.id, uid: account.uid });
+      if (checked.root) await projectAccess.grantMember({ coreApi, pool: coreApi.pool, checked, projectId, userId: owner.id, uid: account.uid });
       else await folderAccess.grant({ ...checked, uid: account.uid });
     } catch (err) {
       return refusePolicy(req, res, err);
@@ -242,8 +261,11 @@ module.exports = function buildRouter(coreApi) {
       if (err instanceof runAs.RunAsRefused && err.reason !== 'sbatch_failed') return refusePolicy(req, res, err);
       return res.status(400).json({ error: 'Failed to submit job', message: `sbatch failed: ${err.message}` });
     }
+    if (previous) {
+      console.log(`[slurm] job ${result.jobId}: '${req.user.username}' continued a run of '${owner.username}' from ${JSON.stringify(workDir)}`);
+    }
     return answerQueued(res, result.jobId, {
-      jobId: result.jobId, userId: req.user.id, username: req.user.username, jobName: result.jobName, workDir, runAs: account.name
+      jobId: result.jobId, userId: owner.id, username: owner.username, jobName: result.jobName, workDir, runAs: account.name
     });
   });
 

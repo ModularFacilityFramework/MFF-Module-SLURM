@@ -333,3 +333,58 @@ test('a submit also rechecks the folders given before: someone gone from the pro
   for (let i = 0; i < 100 && pool.tables.slurm_project_folder[0].access !== 'none'; i++) await new Promise(r => setTimeout(r, 50));
   assert.strictEqual(pool.tables.slurm_project_folder[0].access, 'none');
 });
+
+// ---- an administrator continues somebody else's run ---------------------
+
+// bob (user 11) has sent a job from this folder before
+const earlier = (workDir, userId = 11) => pool.tables.slurm_submitted_job.push({ jobId: 7, userId, username: 'alice', workDir, runAs: 'alice' });
+const screenBatch = (n, ...under) => job(path.join(ws(11), 'module-AlphaPulldown', ...(under.length ? under : ['P3']), 'screen', 'screen-2', `batch-${n}`));
+const asAdmin = () => { who = { delegatedFrom: 'alphapulldown', roles: ['administrator'] }; };
+const last = () => pool.tables.slurm_submitted_job[pool.tables.slurm_submitted_job.length - 1];
+
+test('an administrator continues another\'s run: the same folder or one beside it, and it stays theirs', async () => {
+  asAdmin();
+  const first = screenBatch(1);
+  earlier(first);
+  for (const dir of [first, screenBatch(2)]) {
+    const res = await submit(dir);
+    assert.strictEqual(res.status, 200, res.text);
+    assert.strictEqual(chdirOf(runs()[runs().length - 1]), dir);
+    assert.deepStrictEqual([last().userId, last().username, last().runAs], [11, 'alice', 'alice']);
+  }
+});
+
+test('nobody else may, and only folders already known to be that person\'s', async () => {
+  const first = screenBatch(1);
+  earlier(first);
+  who = { delegatedFrom: 'alphapulldown' };
+  await refused2(first);
+  who = { delegatedFrom: 'alphapulldown', roles: ['facility_staff'] };
+  await refused2(first);
+  asAdmin();
+  await refused2(job(path.join(ws(11), 'module-AlphaPulldown', 'P3', 'screen', 'screen-9', 'batch-1')));
+  // directly in the module's base a neighbour says nothing about whose it is
+  who = { delegatedFrom: 'abcfold', roles: ['administrator'] };
+  pool.tables.slurm_submitted_job.push({ jobId: 8, userId: 11, username: 'alice', workDir: job(path.join(ws(11), 'module-ABCFold', 'J1')), runAs: 'alice' });
+  await refused2(job(path.join(ws(11), 'module-ABCFold', 'J2')));
+});
+
+async function refused2(dir, extra = {}) {
+  const before = runs().length;
+  const res = await submit(dir, {}, extra);
+  assert.strictEqual(res.status, 403, `${dir}: ${res.text}`);
+  assert.strictEqual(res.body.reason, 'workdir_not_allowed', res.text);
+  assert.strictEqual(runs().length, before);
+}
+
+test('a member\'s run in the owner\'s storage is continued as the member, with the projectId', async () => {
+  asAdmin();
+  const dir = screenBatch(1, 'project-5', 'u12');
+  earlier(dir, 12);
+  await refused2(dir);
+  await refused2(dir, { projectId: 6 });
+  const res = await submit(dir, {}, { projectId: 5 });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(last().userId, 12);
+  assert.deepStrictEqual(pool.tables.slurm_project_folder.map(r => [r.userId, r.folder]), [[12, dir]]);
+});

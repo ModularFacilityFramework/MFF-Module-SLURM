@@ -173,6 +173,12 @@ function fakePool() {
         for (const r of tables.slurm_project_folder) if (r.projectId === projectId && r.userId === userId && r.memberRoot === memberRoot) r.access = access;
         return { affectedRows: 1 };
       }
+      if (/^SELECT submitted_by_user_id AS userId, submitted_by_username AS username, work_dir AS workDir, run_as AS runAs FROM slurm_submitted_job WHERE kind IS NULL/.test(s)) {
+        const prefix = params[0].slice(0, -1).replace(/\\(.)/g, '$1');
+        return tables.slurm_submitted_job.filter(r => !r.kind && String(r.workDir).startsWith(prefix))
+          .sort((a, b) => b.jobId - a.jobId)
+          .map(r => ({ userId: r.userId, username: r.username, workDir: r.workDir, runAs: r.runAs }));
+      }
       if (/^INSERT INTO slurm_submitted_job \(/.test(s)) {
         const [jobId, userId, username, jobName, workDir, runAs, kind] = params;
         tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir, runAs, ...(kind ? { kind } : {}) });
