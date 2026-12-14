@@ -22,6 +22,22 @@ const setfacl = (spec, targets) => new Promise((resolve, reject) => {
     (err ? reject(new Error(String(stderr || err.message).trim())) : resolve()));
 });
 
+// The entry `uid` already has on the target, as [read, write, execute].
+const userEntry = (target, uid) => new Promise((resolve, reject) => {
+  execFile(config.getfaclBin, ['-n', '-c', '--', target], (err, stdout, stderr) => {
+    if (err) return reject(new Error(String(stderr || err.message).trim()));
+    const found = new RegExp(`^user:${uid}:([r-])([w-])([x-])`, 'm').exec(String(stdout));
+    resolve(found ? [found[1], found[2], found[3]] : ['-', '-', '-']);
+  });
+});
+
+// Passage through a folder above the job folder: adds execute and never takes
+// away what the user already has there (a project member's own rights).
+async function letThrough(target, uid) {
+  const [r, w] = await userEntry(target, uid);
+  await setfacl(`u:${uid}:${r}${w}x`, [target]);
+}
+
 // Opens `p`; returns the handle only if it is what we may change, else null.
 async function openOwn(p, root, self) {
   let handle;
@@ -61,8 +77,7 @@ async function grant({ workspace, dir, also = [], uid }) {
   };
   const specs = {
     dirs: `u:${uid}:rwX,d:u:${uid}:rwX,d:u:${self}:rwX`,
-    files: `u:${uid}:rwX`,
-    through: `u:${uid}:--x`
+    files: `u:${uid}:rwX`
   };
   let count = 0;
   const openUp = async folder => {
@@ -73,9 +88,11 @@ async function grant({ workspace, dir, also = [], uid }) {
     for (const part of ['', ...path.relative(top, root).split(path.sep).slice(0, -1)]) {
       above = path.join(above, part);
       const found = await openOwn(above, top, self);
-      if (found) held.through.push(found.handle);
+      if (!found) continue;
+      held.through.push(found.handle);
+      await letThrough(target(found.handle), uid);
     }
-    await flush(held.through, specs.through, 1);
+    await Promise.all(held.through.splice(0).map(h => h.close()));
 
     const queue = [root];
     while (queue.length > 0) {

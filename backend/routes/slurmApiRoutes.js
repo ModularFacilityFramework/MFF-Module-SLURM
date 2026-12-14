@@ -146,7 +146,7 @@ module.exports = function buildRouter(coreApi) {
     res.status(status).json({
       error: 'Failed to submit job',
       reason,
-      message: `${problem} Send JSON { "workDir": "...", "jobName": "..." (optional) } with Content-Type: application/json (with core's callModule: opts.body). Received ${received}. Nothing was submitted.`
+      message: `${problem} Send JSON { "workDir": "...", "jobName": "..." (optional), "projectId": 12 (optional) } with Content-Type: application/json (with core's callModule: opts.body). Received ${received}. Nothing was submitted.`
     });
   }
 
@@ -164,6 +164,9 @@ module.exports = function buildRouter(coreApi) {
     // checked before sbatch: a bad value must not break the record afterwards
     if (body.jobName !== undefined && body.jobName !== null && typeof body.jobName !== 'string') {
       return refuseSubmit(req, res, 'bad_job_name', 'jobName must be text when given.');
+    }
+    if (body.projectId !== undefined && body.projectId !== null && !workDirs.isProjectId(body.projectId)) {
+      return refuseSubmit(req, res, 'bad_project_id', 'projectId must be the id of a project (a positive whole number, or letters, digits, - and _) when given.');
     }
     next();
   }
@@ -190,11 +193,12 @@ module.exports = function buildRouter(coreApi) {
   };
 
   // POST /api/slurm/external/jobs - submit a job on the calling user's
-  // behalf. Body: { workDir, jobName? }. workDir is an already-prepared
+  // behalf. Body: { workDir, jobName?, projectId? }. workDir is an already-prepared
   // directory, holding a submit.sh script (slurmJobs.js's SCRIPT_FILENAME)
   // and the job's input files. Only the modules named in slurmWorkDir.js may
   // call it, each only with a folder inside its own base in the submitting
-  // user's workspace. The job runs as the submitting user's own server account
+  // user's workspace, or, with projectId, the submitter's folder for that
+  // project in the project owner's workspace. The job runs as the submitting user's own server account
   // (slurmRunAs.js), which is given access to that folder
   // (slurmFolderAccess.js). This module never creates a file there and never
   // reads a file's content.
@@ -207,12 +211,12 @@ module.exports = function buildRouter(coreApi) {
   };
 
   router.post('/jobs', coreApi.authenticateToken, namedCaller, jsonBody, submitGate, checkSubmitBody, async (req, res) => {
-    const { workDir, jobName, kind } = req.body;
+    const { workDir, jobName, kind, projectId } = req.body;
     if (kind) return submitService(req, res, kind);
     let checked;
     let account;
     try {
-      checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir);
+      checked = await workDirs.checkWorkDir(coreApi, req, req.submitCaller, workDir, projectId);
       // first that this account may run jobs at all, only then touch the folder
       account = await runAs.prepare(req.user);
       await folderAccess.grant({ ...checked, uid: account.uid });

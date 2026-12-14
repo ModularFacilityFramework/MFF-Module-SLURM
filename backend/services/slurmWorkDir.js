@@ -2,7 +2,10 @@
 //  - only a call core marks as coming from one of the modules below
 //    (req.delegatedFrom, a signature the browser or a user cannot make);
 //  - only a folder inside THAT module's own base in the submitting user's
-//    core workspace, judged on real paths (symlinks resolved).
+//    core workspace, judged on real paths (symlinks resolved);
+//  - or, for a job in a project (projectId), the submitter's own folder for
+//    that project inside the same base in the project OWNER's workspace, if
+//    core says the submitter may write in the project.
 // Fixed here on purpose, not configurable. A new caller or a changed folder
 // layout is a code change.
 const fs = require('fs/promises');
@@ -18,12 +21,26 @@ const CALLER_BASES = Object.freeze({
 // module id -> folders outside the job folder that its job also writes to,
 // worked out from where the job folder is (relative to the caller's base)
 const ALSO_WRITES = Object.freeze({
-  // P<n>/msa/run-<id> also fills the project's P<n>/features
+  // P<n>/msa/run-<id> also fills P<n>/features; a project member's
+  // project-<id>/u<user>/msa/run-<id> fills project-<id>/u<user>/features
   alphapulldown: relative => {
-    const found = /^(P\d+)\/msa\/run-[^/]+$/.exec(relative);
+    const found = /^(P\d+|project-[^/]+\/u\d+)\/msa\/run-[^/]+$/.exec(relative);
     return found ? [path.join(found[1], 'features')] : [];
   }
 });
+
+// module id -> where a member's job of one project sits under the caller's base
+// in the owner's workspace. The owner's workspace holds all their projects and
+// private work, so the path must name this project and this submitter.
+const PROJECT_FOLDERS = Object.freeze({
+  abcfold: (project, user) => new RegExp(`^project-${project}-U${user}-J\\d+$`),
+  alphapulldown: (project, user) => new RegExp(`^project-${project}/u${user}/.+$`)
+});
+
+// the characters a project id may have: it becomes part of a folder name
+const isProjectId = value => (typeof value === 'number'
+  ? Number.isSafeInteger(value) && value > 0
+  : typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value));
 
 class Refused extends Error {
   constructor(reason, message, status = 403) {
@@ -61,30 +78,16 @@ const entry = async p => {
   }
 };
 
-// Checks workDir for this caller and user. Returns { workspace, dir, also }:
-// also is the other folders the job writes to (those that exist), and dir is
-// the folder to give sbatch, core's own spelling of the workspace (which the
-// compute nodes know) followed by the checked, link-free names below it, so
-// nothing under the workspace can be re-pointed through a link after the check.
-async function checkWorkDir(coreApi, req, caller, workDir) {
-  if (typeof coreApi.getUserWorkspacePath !== 'function') {
-    throw new Refused('no_workspace', 'This core cannot tell where user workspaces are, so no job folder can be checked. Update mff-core.', 503);
-  }
-  const workspace = await coreApi.getUserWorkspacePath(req.user);
-  const realWorkspace = workspace && workspace.active && workspace.path ? await real(workspace.path) : null;
-  if (!realWorkspace) {
-    throw new Refused('no_workspace', `The submitting user has no usable workspace${workspace && workspace.reason ? ` (${workspace.reason})` : ''}.`);
-  }
-  const baseName = CALLER_BASES[caller];
+// workDir checked against one workspace. `allowed` further limits where under
+// the caller's base it may be. Returns null when it is not in there.
+async function checkIn(workspacePath, realWorkspace, caller, workDir, allowed) {
   // the base's own name is not resolved: if it is a link, what is behind it
   // is outside
-  const base = path.join(realWorkspace, baseName);
+  const base = path.join(realWorkspace, CALLER_BASES[caller]);
   const dir = path.isAbsolute(workDir) && !workDir.includes('\0') ? await real(workDir) : null;
-  if (!dir || !dir.startsWith(base + path.sep) || !(await fs.stat(dir)).isDirectory()) {
-    // one answer for "not there" and "outside": it must not tell what exists
-    throw new Refused('workdir_not_allowed',
-      `workDir must be an existing folder inside '${baseName}' in the submitting user's own workspace (after resolving symlinks). Jobs from ${caller} are accepted from nowhere else.`);
-  }
+  if (!dir || !dir.startsWith(base + path.sep) || !(await fs.stat(dir)).isDirectory()) return null;
+  const relative = path.relative(base, dir);
+  if (allowed && !allowed.test(relative)) return null;
   const script = await entry(path.join(dir, SCRIPT_FILENAME));
   if (!script || !script.isFile()) {
     throw new Refused('bad_script', `workDir must hold ${SCRIPT_FILENAME} as an ordinary file (not a link).`, 400);
@@ -96,14 +99,64 @@ async function checkWorkDir(coreApi, req, caller, workDir) {
       throw new Refused('bad_output_file', `${name} in workDir is a link or not an ordinary file. Remove it first.`, 400);
     }
   }
-  const spelled = real => path.join(workspace.path, path.relative(realWorkspace, real));
+  const spelled = real => path.join(workspacePath, path.relative(realWorkspace, real));
   const also = [];
-  for (const relative of (ALSO_WRITES[caller] || (() => []))(path.relative(base, dir))) {
-    const other = path.join(base, relative);
+  for (const extra of (ALSO_WRITES[caller] || (() => []))(relative)) {
+    const other = path.join(base, extra);
     const found = await entry(other);
     if (found && found.isDirectory()) also.push(spelled(other));
   }
-  return { workspace: workspace.path, dir: spelled(dir), also };
+  return { workspace: workspacePath, dir: spelled(dir), also };
 }
 
-module.exports = { CALLER_BASES, Refused, callerOf, checkWorkDir };
+// The project owner's workspace, for a submitter who may write in the project.
+async function ownerWorkspace(coreApi, req, projectId) {
+  if (typeof coreApi.getProjectWorkspace !== 'function') {
+    throw new Refused('no_workspace', 'This core cannot tell whose storage a project uses, so no project job folder can be checked. Update mff-core.', 503);
+  }
+  const project = await coreApi.getProjectWorkspace(req.user, projectId);
+  if (project && project.active && project.path && project.can_write === true) return project.path;
+  const why = (project && project.reason) || null;
+  if (why === 'no_access' || (project && project.active)) {
+    throw new Refused('project_not_allowed', 'You cannot write in this project, so you cannot run a job in it.');
+  }
+  if (why === 'unavailable' || why === 'not_configured') {
+    throw new Refused('project_unavailable', `The project's storage cannot be looked up just now (${why}). Try again, or ask an administrator.`, 503);
+  }
+  throw new Refused('no_workspace', `The project owner has no usable storage${why ? ` (${why})` : ''}. Ask the project owner or an administrator.`);
+}
+
+// Checks workDir for this caller and user. Returns { workspace, dir, also }:
+// also is the other folders the job writes to (those that exist), and dir is
+// the folder to give sbatch, core's own spelling of the workspace (which the
+// compute nodes know) followed by the checked, link-free names below it, so
+// nothing under the workspace can be re-pointed through a link after the check.
+// With a projectId the folder may instead be the submitter's own folder for
+// that project in the project owner's workspace; workspace is then the owner's.
+async function checkWorkDir(coreApi, req, caller, workDir, projectId) {
+  if (typeof coreApi.getUserWorkspacePath !== 'function') {
+    throw new Refused('no_workspace', 'This core cannot tell where user workspaces are, so no job folder can be checked. Update mff-core.', 503);
+  }
+  const inProject = projectId !== undefined && projectId !== null;
+  const workspace = await coreApi.getUserWorkspacePath(req.user);
+  const realWorkspace = workspace && workspace.active && workspace.path ? await real(workspace.path) : null;
+  if (realWorkspace) {
+    const own = await checkIn(workspace.path, realWorkspace, caller, workDir);
+    if (own) return own;
+  } else if (!inProject) {
+    throw new Refused('no_workspace', `The submitting user has no usable workspace${workspace && workspace.reason ? ` (${workspace.reason})` : ''}.`);
+  }
+  if (inProject) {
+    const owners = await ownerWorkspace(coreApi, req, projectId);
+    const realOwners = await real(owners);
+    const found = realOwners
+      ? await checkIn(owners, realOwners, caller, workDir, PROJECT_FOLDERS[caller](projectId, Number(req.user.id)))
+      : null;
+    if (found) return found;
+  }
+  // one answer for "not there" and "outside": it must not tell what exists
+  throw new Refused('workdir_not_allowed',
+    `workDir must be an existing folder inside '${CALLER_BASES[caller]}' in the submitting user's own workspace (after resolving symlinks)${inProject ? ', or their own folder for this project there in the project owner\'s workspace' : ''}. Jobs from ${caller} are accepted from nowhere else.`);
+}
+
+module.exports = { CALLER_BASES, Refused, callerOf, checkWorkDir, isProjectId };

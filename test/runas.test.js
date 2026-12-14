@@ -86,6 +86,16 @@ const reason = (request, options) => {
   return reply.ok ? 'ok' : reply.reason;
 };
 
+// ---- passage above the job folder ---------------------------------------
+
+test('granting a job folder never lowers what the user already has on a folder above it', async () => {
+  const project = path.join(workspace, 'module-ABCFold');
+  execFileSync('setfacl', ['-m', `u:${OTHER}:rw-`, project]);
+  await require('../backend/services/slurmFolderAccess').grant({ workspace, dir: jobDir, uid: OTHER });
+  assert.match(acl(project), new RegExp(`^user:${OTHER}:rwx`, 'm'));
+  assert.match(acl(workspace), new RegExp(`^user:${OTHER}:--x`, 'm'));
+});
+
 // ---- the launcher -------------------------------------------------------
 
 test('launcher: root, system, service and administrator accounts are refused', () => {

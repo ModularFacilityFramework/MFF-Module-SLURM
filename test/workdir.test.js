@@ -14,7 +14,7 @@ const { CALLER_BASES } = require('../backend/services/slurmWorkDir');
 const { setupStubs, fakePool } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
-let stubs; let server; let base; let pool; let tmp; let storage; let ran; let who; let workspaceAnswer;
+let stubs; let server; let base; let pool; let tmp; let storage; let ran; let who; let workspaceAnswer; let projectAnswer;
 
 // storage is reached through a link, like a mounted disk
 function makeStorage() {
@@ -49,6 +49,10 @@ test.beforeEach(async t => {
   who = { delegatedFrom: 'abcfold' };
   workspaceAnswer = user => ({ active: true, path: ws(user.id), reason: null });
   pool = fakePool();
+  // project 5 belongs to user 11; alice (10) may write in it
+  projectAnswer = (user, id) => (String(id) === '5'
+    ? { active: true, path: ws(11), reason: null, owner_id: 11, can_write: true }
+    : { active: false, path: null, reason: 'no_access', can_write: false });
   const coreApi = {
     pool,
     authenticateToken: (req, res, next) => {
@@ -57,7 +61,8 @@ test.beforeEach(async t => {
       next();
     },
     checkRole: () => (req, res, next) => next(),
-    getUserWorkspacePath: async user => workspaceAnswer(user)
+    getUserWorkspacePath: async user => workspaceAnswer(user),
+    getProjectWorkspace: async (user, id) => projectAnswer(user, id)
   };
   const app = express();
   app.use(express.json());
@@ -70,8 +75,8 @@ test.afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function submit(workDir, headers = {}) {
-  const data = JSON.stringify({ workDir, jobName: 'j' });
+function submit(workDir, headers = {}, extra = {}) {
+  const data = JSON.stringify({ workDir, jobName: 'j', ...extra });
   return new Promise((resolve, reject) => {
     const req = http.request(`${base}/external/jobs`, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), ...headers } }, res => {
       let out = '';
@@ -84,9 +89,9 @@ function submit(workDir, headers = {}) {
 }
 const runs = () => (fs.existsSync(ran) ? fs.readFileSync(ran, 'utf8').trim().split('\n') : []);
 const chdirOf = line => line.split(' ')[1];
-async function refused(workDir, reason, status = 403, label = workDir) {
+async function refused(workDir, reason, status = 403, label = workDir, extra = {}) {
   const before = runs().length;
-  const res = await submit(workDir);
+  const res = await submit(workDir, {}, extra);
   assert.strictEqual(res.status, status, `${label}: ${res.text}`);
   assert.strictEqual(res.body.reason, reason, `${label}: ${res.text}`);
   assert.match(res.body.message, /Nothing was submitted\./);
@@ -246,4 +251,75 @@ test('no usable workspace, or a core without workspaces, refuses', async () => {
   assert.strictEqual(res.status, 502);
   assert.ok(!res.text.includes('disk gone'));
   assert.deepStrictEqual(runs(), []);
+});
+
+// ---- jobs in a project: the owner's storage -----------------------------
+
+const PROJECT_LAYOUTS = {
+  abcfold: () => job(path.join(ws(11), 'module-ABCFold', 'project-5-U10-J1')),
+  alphapulldown: () => job(path.join(ws(11), 'module-AlphaPulldown', 'project-5', 'u10', 'msa', 'run-1'))
+};
+
+async function memberFolderPasses(name) {
+  who = { delegatedFrom: name };
+  const dir = PROJECT_LAYOUTS[name]();
+  await refused(dir, 'workdir_not_allowed');
+  const res = await submit(dir, {}, { projectId: 5 });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(chdirOf(runs()[0]), dir);
+  assert.strictEqual(pool.tables.slurm_submitted_job[0].workDir, dir);
+}
+test('abcfold: a member\'s project folder in the owner\'s workspace is accepted with projectId only', () => memberFolderPasses('abcfold'));
+test('alphapulldown: a member\'s project folder in the owner\'s workspace is accepted with projectId only', () => memberFolderPasses('alphapulldown'));
+
+test('a member needs no storage of their own', async () => {
+  workspaceAnswer = () => ({ active: false, path: null, reason: 'forbidden' });
+  const dir = PROJECT_LAYOUTS.abcfold();
+  const res = await submit(dir, {}, { projectId: '5' });
+  assert.strictEqual(res.status, 200, res.text);
+});
+
+test('nothing else in the owner\'s workspace is accepted, projectId or not', async () => {
+  const folders = [
+    path.join('module-ABCFold', 'J3'),                      // the owner's private job
+    path.join('module-ABCFold', 'project-6-U10-J1'),        // another project
+    path.join('module-ABCFold', 'project-5-U12-J1'),        // another member
+    path.join('module-ABCFold', 'project-5-U100-J1'),
+    path.join('module-ABCFold', 'project-55-U10-J1'),
+    path.join('module-ABCFold', 'project-5-U10-J1', 'sub'),
+    path.join('module-AlphaPulldown', 'project-5-U10-J1')   // another module's base
+  ];
+  for (const folder of folders) await refused(job(path.join(ws(11), folder)), 'workdir_not_allowed', 403, folder, { projectId: 5 });
+  who = { delegatedFrom: 'alphapulldown' };
+  for (const folder of [['P1', 'msa', 'run-1'], ['project-5', 'u12', 'msa', 'run-1'], ['project-6', 'u10', 'msa', 'run-1'], ['project-5', 'u10']]) {
+    await refused(job(path.join(ws(11), 'module-AlphaPulldown', ...folder)), 'workdir_not_allowed', 403, folder.join('/'), { projectId: 5 });
+  }
+});
+
+test('a link out of the project folder is judged by where it leads', async () => {
+  const secret = job(path.join(ws(11), 'module-ABCFold', 'J3'));
+  const link = path.join(ws(11), 'module-ABCFold', 'project-5-U10-J2');
+  fs.symlinkSync(secret, link);
+  await refused(link, 'workdir_not_allowed', 403, link, { projectId: 5 });
+});
+
+test('without write access, without the project service or with a bad id nothing runs', async () => {
+  const dir = PROJECT_LAYOUTS.abcfold();
+  projectAnswer = () => ({ active: false, path: null, reason: 'no_access', can_write: false });
+  await refused(dir, 'project_not_allowed', 403, 'no access', { projectId: 5 });
+  projectAnswer = () => ({ active: true, path: ws(11), reason: null, can_write: false });
+  await refused(dir, 'project_not_allowed', 403, 'read only', { projectId: 5 });
+  projectAnswer = () => ({ active: false, path: null, reason: 'unavailable' });
+  await refused(dir, 'project_unavailable', 503, 'unavailable', { projectId: 5 });
+  projectAnswer = () => ({ active: false, path: null, reason: 'forbidden' });
+  await refused(dir, 'no_workspace', 403, 'owner without storage', { projectId: 5 });
+  for (const projectId of ['../5', '5/6', '.*', '', 0, -1, 1.5, true, {}]) {
+    await refused(dir, 'bad_project_id', 400, JSON.stringify(projectId), { projectId });
+  }
+});
+
+test('the submitter\'s own folder still works when a projectId is sent', async () => {
+  projectAnswer = () => { throw new Error('not to be asked'); };
+  const res = await submit(LAYOUTS.abcfold(), {}, { projectId: 5 });
+  assert.strictEqual(res.status, 200, res.text);
 });
