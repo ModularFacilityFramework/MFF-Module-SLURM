@@ -15,7 +15,8 @@ const { SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME } = require('./slurmJo
 // module id -> its folder directly under the user's workspace
 const CALLER_BASES = Object.freeze({
   abcfold: 'module-ABCFold',               // module-ABCFold/J<n>
-  alphapulldown: 'module-AlphaPulldown'    // module-AlphaPulldown/P<n>/msa/run-<id>
+  alphapulldown: 'module-AlphaPulldown',   // module-AlphaPulldown/P<n>/msa/run-<id>
+  bindcraft2: 'module-BindCraft2'          // module-BindCraft2/... (its own layout)
 });
 
 // module id -> folders outside the job folder that its job also writes to,
@@ -34,10 +35,11 @@ const ALSO_WRITES = Object.freeze({
 // private work, so the path must name this project and this submitter.
 const PROJECT_FOLDERS = Object.freeze({
   abcfold: (project, user) => new RegExp(`^project-${project}-U${user}-J\\d+$`),
-  alphapulldown: (project, user) => new RegExp(`^project-${project}/u${user}/.+$`)
+  alphapulldown: (project, user) => new RegExp(`^project-${project}/u${user}/.+$`),
+  bindcraft2: (project, user) => new RegExp(`^project-${project}/u${user}/.+$`)
 });
 // how many of those names make up the member's own folder for the project
-const MEMBER_DEPTH = Object.freeze({ abcfold: 1, alphapulldown: 2 });
+const MEMBER_DEPTH = Object.freeze({ abcfold: 1, alphapulldown: 2, bindcraft2: 2 });
 
 // the characters a project id may have: it becomes part of a folder name
 const isProjectId = value => (typeof value === 'number'

@@ -33,7 +33,8 @@ function job(dir, files = ['submit.sh']) {
 }
 const LAYOUTS = {
   abcfold: () => job(path.join(ws(), 'module-ABCFold', 'J7'), ['submit.sh', 'model.input.json', 'job.json']),
-  alphapulldown: () => job(path.join(ws(), 'module-AlphaPulldown', 'P3', 'msa', 'run-12'), ['submit.sh', 'run_one.sh', 'capture_env.py'])
+  alphapulldown: () => job(path.join(ws(), 'module-AlphaPulldown', 'P3', 'msa', 'run-12'), ['submit.sh', 'run_one.sh', 'capture_env.py']),
+  bindcraft2: () => job(path.join(ws(), 'module-BindCraft2', 'campaign-1', 'run-1'))
 };
 
 test.beforeEach(async t => {
@@ -99,8 +100,8 @@ async function refused(workDir, reason, status = 403, label = workDir, extra = {
   assert.strictEqual(pool.tables.slurm_submitted_job.length, before, `${label}: recorded`);
 }
 
-test('exactly these two modules, each with its own folder', () => {
-  assert.deepStrictEqual(CALLER_BASES, { abcfold: 'module-ABCFold', alphapulldown: 'module-AlphaPulldown' });
+test('exactly these three modules, each with its own folder', () => {
+  assert.deepStrictEqual(CALLER_BASES, { abcfold: 'module-ABCFold', alphapulldown: 'module-AlphaPulldown', bindcraft2: 'module-BindCraft2' });
   assert.ok(Object.isFrozen(CALLER_BASES));
 });
 
@@ -257,7 +258,8 @@ test('no usable workspace, or a core without workspaces, refuses', async () => {
 
 const PROJECT_LAYOUTS = {
   abcfold: () => job(path.join(ws(11), 'module-ABCFold', 'project-5-U10-J1')),
-  alphapulldown: () => job(path.join(ws(11), 'module-AlphaPulldown', 'project-5', 'u10', 'msa', 'run-1'))
+  alphapulldown: () => job(path.join(ws(11), 'module-AlphaPulldown', 'project-5', 'u10', 'msa', 'run-1')),
+  bindcraft2: () => job(path.join(ws(11), 'module-BindCraft2', 'project-5', 'u10', 'campaign-1'))
 };
 
 async function memberFolderPasses(name) {
@@ -271,6 +273,7 @@ async function memberFolderPasses(name) {
 }
 test('abcfold: a member\'s project folder in the owner\'s workspace is accepted with projectId only', () => memberFolderPasses('abcfold'));
 test('alphapulldown: a member\'s project folder in the owner\'s workspace is accepted with projectId only', () => memberFolderPasses('alphapulldown'));
+test('bindcraft2: a member\'s project folder in the owner\'s workspace is accepted with projectId only', () => memberFolderPasses('bindcraft2'));
 
 test('a member needs no storage of their own', async () => {
   workspaceAnswer = () => ({ active: false, path: null, reason: 'forbidden' });
