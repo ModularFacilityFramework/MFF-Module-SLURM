@@ -344,6 +344,21 @@ test('cancel runs as the account the job runs as, also for an administrator', as
   assert.deepStrictEqual(lines(scancelLog), ['4242']);
 });
 
+test('an administrator or developer who is no Slurm user follows and cancels anybody\'s job, as its account', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  for (const role of ['administrator', 'developer']) {
+    const before = as.calls().length;
+    who = { id: 1, username: 'no-slurm-user', roles: [role] };
+    assert.strictEqual((await call('GET', '/external/jobs/4242')).status, 200, role);
+    const res = await call('POST', '/external/jobs/4242/cancel');
+    assert.strictEqual(res.status, 200, `${role}: ${JSON.stringify(res.body)}`);
+    assert.deepStrictEqual(as.calls().slice(before), [`-n -u alice -- ${as.launcherPath}`], role);
+    assert.strictEqual((await call('GET', '/external/jobs/999')).status, 404, role);
+  }
+  who = { id: 1, username: 'no-slurm-user', roles: ['facility_staff'] };
+  assert.strictEqual((await call('POST', '/external/jobs/4242/cancel')).status, 403);
+});
+
 test('cancel for an account that may no longer run jobs is refused, not done as the backend', async () => {
   assert.strictEqual((await submit()).status, 200);
   as.account('alice', { groups: ['sudo'] });

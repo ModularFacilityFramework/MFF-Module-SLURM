@@ -329,6 +329,9 @@ module.exports = function buildRouter(coreApi) {
     }
   }
 
+  // administrators and developers act on every user's items
+  const actsForAnyone = user => ((user && user.roles) || []).some(role => role === 'administrator' || role === 'developer');
+
   async function loadOwnedJob(jobId, req) {
     const submittedJob = await recordedJob(jobId);
     if (!submittedJob) {
@@ -337,8 +340,7 @@ module.exports = function buildRouter(coreApi) {
       err.publicError = 'Unknown job';
       throw err;
     }
-    const roles = req.user.roles || [];
-    const isAdmin = roles.includes('administrator') || roles.includes('developer');
+    const isAdmin = actsForAnyone(req.user);
     // a service job belongs to its module, which decides who among its users may
     // see or cancel it; otherwise only an administrator may
     const allowed = submittedJob.kind
@@ -368,8 +370,11 @@ module.exports = function buildRouter(coreApi) {
     job.runAs.toLowerCase() !== String(user.username).toLowerCase();
 
   // Else as on submission: a Slurm user, except that its own module's callers
-  // need not be one for a service job.
+  // need not be one for a service job, and an administrator or developer need
+  // not be one to follow or cancel anybody's job (it runs, and is cancelled, as
+  // the account it was submitted as).
   const jobGate = async (req, res, next) => {
+    if (actsForAnyone(req.user)) return next();
     const jobId = Number(req.params.jobId);
     if (Number.isInteger(jobId) && jobId > 0) {
       try {

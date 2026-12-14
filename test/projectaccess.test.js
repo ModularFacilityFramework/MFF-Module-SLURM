@@ -137,6 +137,17 @@ test('the recheck takes away what core no longer allows and leaves the rest', as
   assert.deepStrictEqual(pool.tables.slurm_project_folder.map(r => r.access), ['none', 'write']);
 });
 
+test('a read-only member keeps their read access through the recheck (core is asked about reading too)', async () => {
+  const folder = await submit(5);
+  levels[5] = 'read';
+  await access.sweep(coreApi, pool);
+  await access.sweep(coreApi, pool);
+  assert.strictEqual(entry(folder), 'r-x');
+  assert.strictEqual(entry(path.join(folder, 'submit.sh')), 'r--');
+  assert.strictEqual(entry(at(ABC)), '--x');
+  assert.deepStrictEqual(pool.tables.slurm_project_folder.map(r => r.access), ['read']);
+});
+
 test('a member who is no longer one when the job is submitted gets nothing', async () => {
   const folder = dir(ABC, 'project-5-U7-J1');
   await assert.rejects(access.grantMember({ coreApi, pool, checked: { workspace: top, dir: folder, also: [], root: folder }, projectId: 5, userId: 7, uid: MEMBER }),
