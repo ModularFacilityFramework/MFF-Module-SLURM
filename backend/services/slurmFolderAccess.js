@@ -268,4 +268,4 @@ async function change({ workspace, root, folders = [], uid, level, stillUsed = [
   }
 }
 
-module.exports = { grant, change, MAX_ENTRIES };
+module.exports = { grant, change };

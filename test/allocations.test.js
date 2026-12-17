@@ -9,7 +9,7 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const A = require('../backend/services/slurmAllocations');
-const { setupStubs, fakePool, FIXTURE, assoc, corePages } = require('./support');
+const { setupStubs, fakePool, corePages } = require('./support');
 
 const line = (id, groupId, groupName, gpus, startDate, endDate = null, extra = {}) => ({ id, groupId, groupName, gpus, startDate, endDate, ...extra });
 const TODAY = '2026-11-21';
@@ -143,8 +143,6 @@ test.beforeEach(() => {
   pool = fakePool();
 });
 test.afterEach(() => stubs.cleanup());
-
-const writes = () => stubs.calls().filter(c => /modify\|account|modify account/.test(c.replace(/\|/g, ' ')));
 
 test('sync applies the total of the lines active today to the mapped account, keeps cpu limit, audits it', async () => {
   const fin = finance([

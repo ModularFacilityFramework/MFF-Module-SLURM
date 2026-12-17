@@ -266,4 +266,4 @@ async function getClusterState({ staff }) {
   return result;
 }
 
-module.exports = { STAFF_ROLES, isStaff, getQueue, getJobState, getClusterState, JOB_ID_RE, reasonFor };
+module.exports = { isStaff, getQueue, getJobState, getClusterState, JOB_ID_RE, reasonFor };

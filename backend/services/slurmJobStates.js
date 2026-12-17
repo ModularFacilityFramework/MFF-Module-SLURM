@@ -110,4 +110,4 @@ async function jobStates(jobIds) {
   return rows;
 }
 
-module.exports = { jobStates, readRecords, readLive, FAILED, MAX_IDS };
+module.exports = { jobStates, readRecords, readLive, FAILED };

@@ -242,6 +242,6 @@ function analyse({ text, node, present, names, slurmGres }) {
 const AUTODETECT_ALTERNATIVE = 'Alternative that never goes stale: replace the GPU lines with a single line "AutoDetect=nvidia" (or "AutoDetect=nvml" where slurmd was built with NVML) - slurmd then finds the GPUs itself (slurm.conf still needs the Gres= counts).';
 
 module.exports = {
-  parseGresConf, expandHostlist, nodeMatches, expandDevices, normaliseType, typeMatchesName,
+  expandHostlist, nodeMatches, expandDevices, normaliseType, typeMatchesName,
   parseGresCounts, gresFromDevices, replaceNodeGres, analyse, AUTODETECT_ALTERNATIVE
 };

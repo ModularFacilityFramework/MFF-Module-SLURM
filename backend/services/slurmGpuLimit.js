@@ -128,4 +128,4 @@ async function getGpuLimit(username) {
   return computeGpuLimit({ username, users, assocs, qos });
 }
 
-module.exports = { getGpuLimit, computeGpuLimit };
+module.exports = { getGpuLimit };

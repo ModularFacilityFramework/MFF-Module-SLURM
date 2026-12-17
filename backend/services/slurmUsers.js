@@ -8,10 +8,6 @@
 // The check itself lives in slurmAccounting.getSlurmAccess(), which also
 // says WHY a user was refused (not a Slurm user / no association /
 // blocked) so the 403 can name the user it checked.
-const { getUsers, getSlurmAccess } = require('./slurmAccounting');
+const { getSlurmAccess } = require('./slurmAccounting');
 
-async function getSlurmUsernames() {
-  return (await getUsers()).map(u => u.name.toLowerCase());
-}
-
-module.exports = { getSlurmUsernames, getSlurmAccess };
+module.exports = { getSlurmAccess };

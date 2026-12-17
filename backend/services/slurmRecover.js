@@ -523,4 +523,4 @@ function getRun(nodeName, runId) {
   return run && run.node === nodeName ? run : null;
 }
 
-module.exports = { startRecovery, getRun, snapshot, isUnhealthy, NODE_RE, _reset: () => { runs.clear(); activeByNode.clear(); } };
+module.exports = { startRecovery, getRun, snapshot, isUnhealthy, _reset: () => { runs.clear(); activeByNode.clear(); } };

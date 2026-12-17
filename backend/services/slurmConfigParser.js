@@ -37,8 +37,6 @@ const RESTART_KEYS = new Set([
   'jobacctgathertype', 'mpidefault', 'launchparameters'
 ]);
 
-const STRUCT_KEYS = new Set(['nodename', 'partitionname', 'nodeset']);
-
 function normaliseText(text) {
   let out = String(text).replace(/\r\n?/g, '\n');
   if (!out.endsWith('\n')) out += '\n';
@@ -411,7 +409,7 @@ function diffLines(oldText, newText, context = 3) {
 }
 
 module.exports = {
-  MAX_BYTES, PROGRAM_KEYS, RESTART_KEYS, STRUCT_KEYS,
-  normaliseText, logicalLines, parse, expandHostlist, validateFile, validateSlurmConf,
+  MAX_BYTES,
+  normaliseText, parse, expandHostlist, validateFile, validateSlurmConf,
   validateGresConf, checkProgramKeys, classifyChange, diffLines
 };

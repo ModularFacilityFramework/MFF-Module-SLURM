@@ -188,7 +188,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
       db.broken = false;
       db.unhang(); // the slow write completes after the answer
       await until(() => pool.tables.slurm_submitted_job.length === 1);
-      assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
+      assert.strictEqual(submitted.unrecordedRow(4242), undefined);
     }
   }
   for (const how of ['insert fails', 'no connection', 'hangs']) {
@@ -203,7 +203,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     const status = await send('GET', '/external/jobs/4242');
     assert.strictEqual(status.status, 200, status.text);
     assert.strictEqual(status.body.state, 'RUNNING');
-    assert.strictEqual(submitted.unrecordedOwner(4242), 10);
+    assert.strictEqual(submitted.unrecordedRow(4242).userId, 10);
     const cancel = await send('POST', '/external/jobs/4242/cancel');
     assert.strictEqual(cancel.status, 200, cancel.text);
 
@@ -218,7 +218,7 @@ test.describe('the record cannot be written after sbatch queued the job', () => 
     await send('GET', '/external/jobs/4242'); // asking tries the write again
     await until(() => pool.tables.slurm_submitted_job.length === 1);
     assert.deepStrictEqual(pool.tables.slurm_submitted_job[0], { jobId: 4242, userId: 10, username: 'alice', jobName: 'fold', workDir: jobDir, runAs: 'alice' });
-    assert.strictEqual(submitted.unrecordedOwner(4242), undefined);
+    assert.strictEqual(submitted.unrecordedRow(4242), undefined);
     assert.strictEqual(sbatchRuns().length, 1);
   });
 

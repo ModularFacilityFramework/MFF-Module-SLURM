@@ -437,6 +437,6 @@ function startScheduler(pool, coreApi) {
 }
 
 module.exports = {
-  ymd, validDate, addDays, parseLines, computeView, quotaAt, nextChange, currentGpuLimit, grpTresWithGpu,
+  ymd, addDays, parseLines, computeView, quotaAt, nextChange, currentGpuLimit, grpTresWithGpu,
   loadMappings, saveMapping, loadSettings, saveSettings, listRuns, fetchAllocations, runSync, schedulerTick, startScheduler
 };

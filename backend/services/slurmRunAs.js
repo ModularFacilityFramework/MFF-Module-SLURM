@@ -103,4 +103,4 @@ async function prepare(user) {
   return account;
 }
 
-module.exports = { PROTOCOL, ACCOUNT_RE, RunAsRefused, lookupAccount, launch, prepare };
+module.exports = { PROTOCOL, RunAsRefused, lookupAccount, launch, prepare };

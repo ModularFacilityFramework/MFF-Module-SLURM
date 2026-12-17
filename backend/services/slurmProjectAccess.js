@@ -153,4 +153,4 @@ function startRecheck(coreApi, pool) {
   return timer;
 }
 
-module.exports = { grantMember, recheck, sweep, recheckSoon, startRecheck, levelOf, RECHECK_MS };
+module.exports = { grantMember, recheck, sweep, recheckSoon, startRecheck };

@@ -476,7 +476,7 @@ async function getChange(pool, id) {
 }
 
 module.exports = {
-  ConfigError, listFiles, previewChange, applyChange, markInterrupted, listChanges, getChange, sha, describeAction,
+  listFiles, previewChange, applyChange, markInterrupted, listChanges, getChange, sha,
   // used by slurmRecover.js to bring one node's copy back in line
   readRemote, writeRemote
 };

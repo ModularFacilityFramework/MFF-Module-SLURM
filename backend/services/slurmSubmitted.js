@@ -68,16 +68,10 @@ function unrecordedRow(jobId) {
   return held.row;
 }
 
-// Its submitter's user id, else undefined.
-function unrecordedOwner(jobId) {
-  const row = unrecordedRow(jobId);
-  return row && row.userId;
-}
-
 // For the tests: drop what is held and stop its timers.
 function forget() {
   for (const held of unrecorded.values()) clearTimeout(held.timer);
   unrecorded.clear();
 }
 
-module.exports = { record, unrecordedRow, unrecordedOwner, forget, timing };
+module.exports = { record, unrecordedRow, forget, timing };

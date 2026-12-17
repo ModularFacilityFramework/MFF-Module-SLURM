@@ -14,9 +14,7 @@
 // A saved value that is no longer valid (isValid says no, or it cannot be
 // read) falls back to the default without any error.
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { browserStorage, clearState, coreKey, readState, storageKey, writeState, _resetMemory } from './pageStateStore';
-
-export { _resetMemory };
+import { browserStorage, clearState, coreKey, readState, storageKey, writeState } from './pageStateStore';
 
 const Ctx = createContext({ userId: null, coreApi: null });
 
