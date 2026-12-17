@@ -13,6 +13,7 @@ const { startPolling } = require('./services/slurmPoller');
 const { startScheduler: startAllocationScheduler } = require('./services/slurmAllocations');
 const resourceProvider = require('./services/slurmResources');
 const dailyReport = require('./services/slurmDailyReport');
+const { jobStates } = require('./services/slurmJobStates');
 const { startRecheck: startProjectRecheck } = require('./services/slurmProjectAccess');
 
 module.exports = function register(coreApi) {
@@ -41,6 +42,9 @@ module.exports = function register(coreApi) {
   if (typeof coreApi.registerDailyReport === 'function') {
     coreApi.registerDailyReport(span => dailyReport.build(span, { pool: modulePool }), { area: 'computing' });
   }
+  // How other modules' report parts ask how their jobs stand: core hands it
+  // to them while it makes the report.
+  if (typeof coreApi.registerJobStates === 'function') coreApi.registerJobStates(jobStates);
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
   // Management: Slurm users/accounts, runtime partition/node

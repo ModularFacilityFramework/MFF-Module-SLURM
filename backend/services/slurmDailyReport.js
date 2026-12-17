@@ -1,16 +1,18 @@
 // SLURM's part of core's daily report (coreApi.registerDailyReport): the jobs
 // that finished and failed on the day, what is running and waiting, and the
-// nodes out of service. A node an administrator has accepted as it is
+// nodes out of service. A cancelled or preempted job is neither finished nor
+// failed: somebody or something stopped it. A node an administrator has accepted as it is
 // (slurm_report_accepted) is not reported until its state or reason changes.
-const { execFile } = require('child_process');
-const config = require('../config/slurmConfig');
 const slurmCli = require('./slurmCli');
 const holds = require('./slurmHolds');
+const { readRecords, readLive, FAILED } = require('./slurmJobStates');
 
 const PAGE = '/dashboard?tab=slurm';
-const DAYS = 14;
-// A cancelled or preempted job is neither: somebody or something stopped it.
-const FAILED = new Set(['FAILED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL', 'BOOT_FAIL', 'DEADLINE']);
+const DAYS = 7;
+// this many failures of one kind are reported by name, as a problem
+const MANY = 5;
+// reasons Slurm gives when it takes a node out by itself
+const AUTOMATIC = /kill task failed|prolog|epilog|batch job complete failure|duplicate jobid|health check|^NHC|not responding|unexpectedly rebooted|^low |count (reported )?(too )?low|lower than configured|invalid|^gres\//i;
 const NODE_FAULTS = new Set(['NODE_FAIL', 'BOOT_FAIL']);
 const DOWN_FLAGS = ['DOWN', 'FAIL', 'NOT_RESPONDING', 'UNKNOWN'];
 // Running and waiting are read live: they belong to a day only just after it.
@@ -81,40 +83,42 @@ async function unaccept(pool, name) {
 
 // -------------------------------------------------------------------- jobs --
 
-// Every job (one row per allocation) seen between the two times: how it
-// stands and when it ended.
-function readJobs(from, to) {
-  const args = ['-a', '-X', '-n', '-P', '-S', stamp(from), '-E', stamp(to), '-o', 'JobIDRaw,State,End'];
-  return new Promise((resolve, reject) => {
-    execFile(config.sacctBin, args, { maxBuffer: 64 * 1024 * 1024, timeout: 40000, env: { ...process.env, SLURM_TIME_FORMAT: '%s' } }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(`sacct failed: ${stderr || err.message}`));
-      resolve(String(stdout).split('\n').filter(Boolean).map(line => {
-        const [, state = '', end = ''] = line.split('|');
-        // 'CANCELLED by 1000' is CANCELLED
-        return { state: state.split(' ')[0], end: /^\d+$/.test(end) ? new Date(Number(end) * 1000) : null };
-      }));
-    });
-  });
-}
-
-function perDay(jobs, first, to) {
+// Ended badly on each day of the window. `alive`: the task ids the controller
+// still holds, which accounting may show as ended while they are being requeued.
+function perDay(records, alive, first, to) {
   const days = [];
   for (let d = first; d < to; d = addDays(d, 1)) days.push(ymd(d));
-  const byDay = new Map(days.map(day => [day, { finished: 0, failed: 0, nodeFault: 0 }]));
-  for (const job of jobs) {
-    if (!job.end || job.end < first || job.end >= to) continue;
-    const tally = byDay.get(ymd(job.end));
+  const byDay = new Map(days.map(day => [day, { finished: 0, failed: [] }]));
+  for (const job of records) {
+    if (!job.endedAt || alive.has(job.id)) continue;
+    const ended = new Date(job.endedAt * 1000);
+    if (ended < first || ended >= to) continue;
+    const tally = byDay.get(ymd(ended));
     if (!tally) continue;
     if (job.state === 'COMPLETED') tally.finished++;
-    else if (FAILED.has(job.state)) {
-      tally.failed++;
-      if (NODE_FAULTS.has(job.state)) tally.nodeFault++;
-    }
+    else if (FAILED.includes(job.state)) tally.failed.push(job);
   }
   return { days, byDay };
 }
 
+// What a job's name says it is: 'cryoSPARC jobs of P93', 'relion jobs'.
+function kindOf(name) {
+  const project = /^(.+?)_P(\d+)_J\d+$/.exec(name);
+  if (project) return `${project[1] === 'cryosparc' ? 'cryoSPARC' : project[1]} jobs of P${project[2]}`;
+  return `${String(name).replace(/(?:[-_.]J?\d+)+$/i, '') || 'unnamed'} jobs`.slice(0, 80);
+}
+
+// The kinds with many failures, the largest first.
+function groups(failed) {
+  const found = new Map();
+  for (const job of failed) found.set(kindOf(job.name), (found.get(kindOf(job.name)) || 0) + 1);
+  return [...found].filter(([, n]) => n >= MANY).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
 // ------------------------------------------------------------------ report --
+
+// A drain somebody chose, as against one Slurm made after an error.
+const onPurpose = node => holds.holders(node.stateReason).length > 0 || !AUTOMATIC.test(String(node.stateReason || ''));
 
 function describe(node) {
   const by = holds.holders(node.stateReason);
@@ -122,13 +126,23 @@ function describe(node) {
   return `Node ${node.name} is ${nodeFault(node.state)}${by.length ? ` (held by ${by.join(', ')})` : ''}: ${dayFirst(why || 'no reason given')}`.slice(0, 200);
 }
 
+function nodesPart(nodes, out, accepted) {
+  const down = out.filter(n => nodeFault(n.state) === 'down').length;
+  const drained = out.length - down;
+  const up = nodes.length - out.length - accepted;
+  const left = accepted ? `${accepted} left out on purpose` : '';
+  if (!out.length && !accepted) return nodes.length === 1 ? 'the node is up' : `all ${nodes.length} nodes are up`;
+  if (!out.length) return `${up} of ${nodes.length} nodes are up (${left})`;
+  return `${up} of ${nodes.length} nodes are up (${[down && `${down} down`, drained && `${drained} drained`, left].filter(Boolean).join(', ')})`;
+}
+
 async function build({ day, from, to }, { pool, now = new Date() }) {
   const first = addDays(from, 1 - DAYS);
   const live = now - to <= LIVE_FOR_MS;
   const [history, cluster, queue] = await Promise.allSettled([
-    readJobs(first, to),
+    readRecords(['-S', stamp(first), '-E', stamp(to)]),
     slurmCli.getNodes(),
-    live ? slurmCli.getJobQueueSummary() : Promise.resolve(null)
+    readLive()
   ]);
   // nothing readable: core says the module did not answer
   if (history.status === 'rejected' && cluster.status === 'rejected') throw history.reason;
@@ -140,56 +154,51 @@ async function build({ day, from, to }, { pool, now = new Date() }) {
   const accepted = nodes.length ? await acceptedNodes(pool, nodes) : new Set();
   const out = nodes.filter(n => nodeFault(n.state) && !accepted.has(n.name))
     .sort((a, b) => nodeFault(a.state).localeCompare(nodeFault(b.state)) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const down = out.filter(n => nodeFault(n.state) === 'down').length;
-  const drained = out.length - down;
 
-  const jobs = history.status === 'fulfilled' ? perDay(history.value, first, to) : null;
+  const alive = queue.status === 'fulfilled' ? queue.value : [];
+  const jobs = history.status === 'fulfilled' ? perDay(history.value, new Set(alive.map(j => j.id)), first, to) : null;
   const today = jobs && jobs.byDay.get(day);
-  const waiting = queue.status === 'fulfilled' ? queue.value : null;
-  const unread = history.status === 'rejected' || cluster.status === 'rejected' || queue.status === 'rejected';
+  const waiting = live && queue.status === 'fulfilled'
+    ? { running: alive.filter(j => j.state === 'RUNNING').length, pending: alive.filter(j => j.state === 'PENDING').length }
+    : null;
 
-  if (!unread && !out.length && today && !today.finished && !today.failed && !(waiting && (waiting.running || waiting.pending))) return null;
-
-  const parts = [];
-  if (!today) parts.push('The job history could not be read.');
-  else if (!today.finished && !today.failed) parts.push('No job finished or failed.');
-  else {
-    parts.push(`${count(today.finished, 'job')} finished and ${today.failed} failed${today.nodeFault ? ` (${today.nodeFault} because of a node)` : ''}.`);
-  }
-  if (waiting) parts.push(`${waiting.running} running and ${waiting.pending} waiting at the end of the day.`);
-  else if (queue.status === 'rejected') parts.push('The job queue could not be read.');
-  if (cluster.status === 'rejected') parts.push('The nodes could not be read.');
-  else if (out.length) {
-    const said = [down && `${count(down, 'node')} down`, drained && `${count(drained, 'node')} drained`].filter(Boolean).join(' and ');
-    parts.push(`${said}.`);
-  }
+  // one sentence: the day's jobs, what is left, the nodes
+  let said = 'the job history could not be read';
+  if (today && !today.finished && !today.failed.length) said = 'no job finished or failed';
+  else if (today) said = `${count(today.finished, 'job')} finished and ${today.failed.length} failed`;
+  if (waiting) said += `, ${waiting.running} running and ${waiting.pending} waiting`;
+  else if (queue.status === 'rejected') said += ', the job queue could not be read';
+  said += `; ${cluster.status === 'fulfilled' ? nodesPart(nodes, out, accepted.size) : 'the nodes could not be read'}.`;
 
   const link = { label: 'SLURM Monitor', path: PAGE };
+  const many = today ? groups(today.failed) : [];
   const needs = out.map(n => ({ text: describe(n), link }));
-  if (needs.length > 10) needs.splice(9, needs.length - 9, { text: `${needs.length - 9} more nodes are out of service.`, link });
+  if (needs.length > 7) needs.splice(6, needs.length - 6, { text: `${needs.length - 6} more nodes are out of service.`, link });
+  needs.push(...many.slice(0, 3).map(([kind, n]) => ({ text: `${n} ${kind} failed.`, link })));
 
   const figures = [];
-  if (today) figures.push({ label: 'Finished', value: today.finished }, { label: 'Failed', value: today.failed });
+  if (today) figures.push({ label: 'Finished', value: today.finished }, { label: 'Failed', value: today.failed.length });
   if (waiting) figures.push({ label: 'Running', value: waiting.running }, { label: 'Waiting', value: waiting.pending });
 
+  const unread = [history, cluster, queue].some(r => r.status === 'rejected');
   let light = 'ok';
-  if (down) light = 'problem';
-  else if (drained || unread || (today && today.nodeFault)) light = 'watch';
+  if (many.length || out.some(n => nodeFault(n.state) === 'down' || !onPurpose(n))) light = 'problem';
+  else if (out.length || unread || (today && today.failed.some(j => NODE_FAULTS.has(j.state)))) light = 'watch';
 
   return {
     light,
-    sentence: parts.join(' ').slice(0, 300),
+    sentence: (said[0].toUpperCase() + said.slice(1)).slice(0, 300),
     needs,
     figures,
     links: [link],
     ...(jobs ? {
       graph: {
         type: 'bars',
-        title: `Jobs per day, last ${DAYS} days`,
+        title: 'Jobs per day',
         labels: jobs.days,
         series: [
           { name: 'Finished', values: jobs.days.map(d => jobs.byDay.get(d).finished), bad: false },
-          { name: 'Failed', values: jobs.days.map(d => jobs.byDay.get(d).failed), bad: true }
+          { name: 'Failed', values: jobs.days.map(d => jobs.byDay.get(d).failed.length), bad: true }
         ]
       }
     } : {})

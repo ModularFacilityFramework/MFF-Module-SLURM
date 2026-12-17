@@ -56,6 +56,18 @@ async function getJobStatus(jobId) {
   return { ...status, ...await stillAlive(jobId, status.state) };
 }
 
+// The state of a job the controller holds that has not ended for good, or
+// null. `job` is one of scontrol's or squeue's.
+function aliveState(job) {
+  const states = [].concat(job.job_state || []);
+  const has = list => list.some(s => states.includes(s));
+  const state = ['RUNNING', 'SUSPENDED', 'CONFIGURING', 'PENDING'].find(s => states.includes(s));
+  if (state) return state;
+  if (has(['REQUEUED', 'REQUEUE_HOLD', 'REQUEUE_FED', 'SPECIAL_EXIT'])) return 'PENDING';
+  // being cleared off its node, with the requeue still to come
+  return job.requeue && states.includes('COMPLETING') && has(['PREEMPTED', 'NODE_FAIL']) ? 'COMPLETING' : null;
+}
+
 // Accounting alone can call a requeued job finished: from a preemption (or a
 // node failure) until the new run is recorded, its latest record is the ended
 // one. So a finished answer is checked with the controller, which keeps the
@@ -74,12 +86,7 @@ async function stillAlive(jobId, recorded) {
   }
   const job = data.jobs.find(j => j.job_id === jobId); // none: long ended
   if (!job) return null;
-  const states = [].concat(job.job_state || []);
-  const has = list => list.some(s => states.includes(s));
-  let state = ['RUNNING', 'SUSPENDED', 'CONFIGURING', 'PENDING'].find(s => states.includes(s));
-  if (!state && has(['REQUEUED', 'REQUEUE_HOLD', 'REQUEUE_FED', 'SPECIAL_EXIT'])) state = 'PENDING';
-  // being cleared off its node, with the requeue still to come
-  if (!state && job.requeue && states.includes('COMPLETING') && has(['PREEMPTED', 'NODE_FAIL'])) state = 'COMPLETING';
+  const state = aliveState(job);
   if (!state) return null;
   return {
     state,
@@ -127,4 +134,4 @@ async function cancelJob(jobId, account) {
   return { alreadyFinished: false, jobId, state: 'CANCELLED' };
 }
 
-module.exports = { submitJob, getJobStatus, stillAlive, cancelJob, isTerminalState, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
+module.exports = { submitJob, getJobStatus, stillAlive, aliveState, cancelJob, isTerminalState, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
