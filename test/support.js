@@ -106,7 +106,7 @@ echo ok
 // Minimal in-memory stand-in for the mariadb pool, covering the queries
 // the module issues. Rows are plain objects keyed by table.
 function fakePool() {
-  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], slurm_project_folder: [], now: () => new Date() };
+  const tables = { slurm_user_block: new Map(), slurm_config_change: [], slurm_admin_audit: [], slurm_group_account: new Map(), slurm_allocation_settings: null, slurm_allocation_run: [], slurm_submitted_job: [], slurm_project_folder: [], slurm_report_accepted: new Map(), now: () => new Date() };
   const conn = {
     release() {},
     async query(sql, params = []) {
@@ -184,6 +184,13 @@ function fakePool() {
         tables.slurm_submitted_job.push({ jobId, userId, username, jobName, workDir, runAs, ...(kind ? { kind } : {}) });
         return { affectedRows: 1 };
       }
+      if (/^SELECT node_name AS node, fault, reason FROM slurm_report_accepted/.test(s)) return [...tables.slurm_report_accepted.values()].map(r => ({ ...r }));
+      if (/^INSERT INTO slurm_report_accepted/.test(s)) {
+        const [node, fault, reason, by] = params;
+        tables.slurm_report_accepted.set(node, { node, fault, reason, by });
+        return { affectedRows: 1 };
+      }
+      if (/^DELETE FROM slurm_report_accepted/.test(s)) { tables.slurm_report_accepted.delete(params[0]); return { affectedRows: 1 }; }
       throw new Error(`fakePool: unhandled query: ${s}`);
     }
   };

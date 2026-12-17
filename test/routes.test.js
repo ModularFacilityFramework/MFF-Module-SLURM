@@ -200,6 +200,22 @@ test('runtime routes: partition update and drain build scontrol update commands'
   assert.deepStrictEqual(view.body.partitions.map(p => p.name), ['cpu', 'gpu']);
 });
 
+test('runtime routes: a node out of service can be accepted for the daily report', async () => {
+  const stateOf = async () => (await call('GET', '/admin/runtime')).body.nodes.map(n => [n.name, n.outOfService, n.accepted]);
+  current = { id: 2, username: 'zed', roles: [], readPages: ['runtime'] };
+  assert.strictEqual((await call('POST', '/admin/nodes/accept', { node: 'n3', accepted: true })).status, 403);
+  current = { id: 1, username: 'root-admin', roles: ['administrator'] };
+  assert.strictEqual((await call('POST', '/admin/nodes/accept', { node: 'n1', accepted: true })).status, 400);
+  assert.strictEqual((await call('POST', '/admin/nodes/accept', { node: 'nope', accepted: true })).status, 404);
+  assert.strictEqual((await call('POST', '/admin/nodes/accept', { node: 'n3', accepted: true })).status, 200);
+  assert.deepStrictEqual(await stateOf(), [['n1', false, false], ['n2', false, false], ['n3', true, true]]);
+  assert.strictEqual((await call('POST', '/admin/nodes/accept', { node: 'n3', accepted: false })).status, 200);
+  assert.deepStrictEqual((await stateOf())[2], ['n3', true, false]);
+  // nothing was changed on the cluster
+  assert.deepStrictEqual(stubs.calls(), []);
+  assert.strictEqual(pool.tables.slurm_admin_audit.length, 2);
+});
+
 test('config routes: guards fire before the cluster is touched', async () => {
   current = { id: 1, username: 'root-admin', roles: ['administrator'] };
   const files = await call('GET', '/config/files');

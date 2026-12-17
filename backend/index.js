@@ -12,6 +12,7 @@ const { markInterrupted } = require('./services/slurmConfigApply');
 const { startPolling } = require('./services/slurmPoller');
 const { startScheduler: startAllocationScheduler } = require('./services/slurmAllocations');
 const resourceProvider = require('./services/slurmResources');
+const dailyReport = require('./services/slurmDailyReport');
 const { startRecheck: startProjectRecheck } = require('./services/slurmProjectAccess');
 
 module.exports = function register(coreApi) {
@@ -35,6 +36,10 @@ module.exports = function register(coreApi) {
   // Core's Resources column and node draining (core >= 0.1.335).
   if (typeof coreApi.registerResourceProvider === 'function') {
     coreApi.registerResourceProvider(resourceProvider({ pool: modulePool, coreApi }));
+  }
+  // This module's part of core's daily report (core >= 0.1.379).
+  if (typeof coreApi.registerDailyReport === 'function') {
+    coreApi.registerDailyReport(span => dailyReport.build(span, { pool: modulePool }), { area: 'computing' });
   }
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));

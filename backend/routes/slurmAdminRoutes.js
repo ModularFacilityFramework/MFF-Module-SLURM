@@ -19,6 +19,7 @@ const { logAdmin, listAudit } = require('../services/slurmAudit');
 const allocations = require('../services/slurmAllocations');
 const people = require('../services/slurmPeople');
 const pageGate = require('../services/slurmPages');
+const dailyReport = require('../services/slurmDailyReport');
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
@@ -139,12 +140,18 @@ module.exports = function buildRouter(coreApi) {
   router.get('/admin/runtime', ...guard('runtime'), async (req, res) => {
     try {
       const [partitions, nodes] = await Promise.all([runtime.listPartitionsEditable(), slurmCli.getNodes()]);
+      // the list of accepted nodes is an extra: without it the tab still works
+      const accepted = await dailyReport.acceptedNodes(coreApi.pool, nodes).catch(err => {
+        console.error(`[slurm] cannot read the accepted nodes: ${err.message}`);
+        return new Set();
+      });
       res.json({
         partitions,
         partitionStates: runtime.PARTITION_STATES,
         nodes: nodes.map(n => ({
           name: n.name, state: n.state, reason: n.stateReason, partitions: n.partitions,
-          heldBy: n.state.includes('DRAIN') ? holds.holders(n.stateReason) : []
+          heldBy: n.state.includes('DRAIN') ? holds.holders(n.stateReason) : [],
+          outOfService: !!dailyReport.nodeFault(n.state), accepted: accepted.has(n.name)
         }))
       });
     } catch (err) {
@@ -157,6 +164,30 @@ module.exports = function buildRouter(coreApi) {
     runChange(req, res, 'runtime', runtime.planNodeDrain, 'Failed to drain node'));
   router.post('/admin/nodes/resume', ...guard('runtime'), (req, res) =>
     runChange(req, res, 'runtime', runtime.planNodeResume, 'Failed to resume node'));
+  // Accept a node as it is, so that the daily report leaves it out, or undo
+  // that. Nothing changes on the cluster.
+  router.post('/admin/nodes/accept', ...guard('runtime'), async (req, res) => {
+    try {
+      const { node, accepted } = req.body || {};
+      const found = (await slurmCli.getNodes()).find(n => n.name === node);
+      if (!found) return res.status(404).json({ error: 'Unknown node', message: `No node '${node}'` });
+      if (accepted === true && !dailyReport.nodeFault(found.state)) {
+        return res.status(400).json({ error: 'Invalid request', message: `${found.name} is not out of service` });
+      }
+      if (accepted === true) await dailyReport.accept(coreApi.pool, found, req.user.username);
+      else await dailyReport.unaccept(coreApi.pool, found.name);
+      const summary = accepted === true
+        ? `${found.name} is left out of the daily report while it stays as it is`
+        : `${found.name} is in the daily report again`;
+      await logAdmin(coreApi.pool, {
+        category: 'runtime', action: accepted === true ? 'node_accept' : 'node_unaccept', target: found.name,
+        commands: [], before: { state: found.state, reason: found.stateReason }, success: true, detail: summary, user: req.user
+      });
+      res.json({ success: true, plan: { summary } });
+    } catch (err) {
+      fail(res, err, 'Failed to change what the daily report leaves out');
+    }
+  });
 
   // ------------------------------------------------------- allocations --
   // GPU allocations from the finance module -> Slurm account GPU quotas

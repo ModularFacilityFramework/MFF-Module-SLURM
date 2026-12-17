@@ -163,7 +163,7 @@ function RuntimeTab({ coreApi, canWrite }) {
                 return (
                   <tr key={n.name}>
                     <td>{n.name}</td>
-                    <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span></td>
+                    <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span>{n.accepted ? <span className={styles.mutedText}> accepted</span> : null}</td>
                     <td>{held ? `Held by ${n.heldBy.join(', ')} - ` : ''}{dayFirstText((held ? n.reason.replace(/^mff\([^)]*\): /, '') : n.reason) || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
                       {canWrite && bad
@@ -171,6 +171,9 @@ function RuntimeTab({ coreApi, canWrite }) {
                         : null}
                       {canWrite && !n.state.includes('DRAIN')
                         ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => openForm({ type: 'drain', node: n })}>Drain</button>
+                        : null}
+                      {canWrite && n.outOfService
+                        ? <button className={`${styles.btn} ${styles.btnGray}`} disabled={direct.busy} title={n.accepted ? 'Put this node back in the daily report' : 'Leave this node out of the daily report while it stays as it is'} onClick={() => direct.run('/slurm/admin/nodes/accept', { node: n.name, accepted: !n.accepted })}>{n.accepted ? 'Report again' : 'Accept'}</button>
                         : null}
                     </td>
                   </tr>

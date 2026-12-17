@@ -171,6 +171,18 @@ CREATE TABLE IF NOT EXISTS slurm_project_folder (
   KEY idx_project_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Nodes an administrator has accepted as they are (down or drained), so the
+-- daily report (slurmDailyReport.js) leaves them out. Forgotten as soon as the
+-- node's state or reason changes.
+CREATE TABLE IF NOT EXISTS slurm_report_accepted (
+  node_name VARCHAR(255) NOT NULL PRIMARY KEY,
+  -- 'down' or 'drained'
+  fault VARCHAR(8) NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  accepted_by VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Audit trail for every admin change made through the Users / Accounts /
 -- Runtime / Config tabs (backend/routes/slurmAdminRoutes.js): who, what,
 -- the exact commands that ran, the state they changed, and the result.
