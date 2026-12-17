@@ -23,12 +23,18 @@ function limitSummary(a) {
 }
 
 // One simple form: who, which account, how many GPUs. One button does it all.
-const addDraftKeys = user => ['name', 'account', 'gpus'].map(f => `users.add.${user || '_new'}.${f}`);
+// Who: a person picked from core's picker (personId, person = their user name),
+// or a typed Linux account that has no MFF login (name).
+const addDraftKeys = user => ['name', 'account', 'gpus', 'personId', 'person'].map(f => `users.add.${user || '_new'}.${f}`);
 
 function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
   // Unsaved values are kept (per user) until the form is cancelled or done.
-  const [kName, kAccount, kGpus] = addDraftKeys(user);
-  const [name, setName] = usePageState(kName, user || '', v => typeof v === 'string');
+  const [kName, kAccount, kGpus, kPersonId, kPerson] = addDraftKeys(user);
+  const [typed, setTyped] = usePageState(kName, '', v => typeof v === 'string');
+  const [personId, setPersonId] = usePageState(kPersonId, null, v => v === null || Number.isInteger(v));
+  const [person, setPerson] = usePageState(kPerson, '', v => typeof v === 'string');
+  const name = lockUser ? user : (personId !== null ? person : typed);
+  const { UserPicker } = coreApi.ui;
   const [account, setAccount] = usePageState(kAccount, defaultAccount || accounts[0] || '', v => accounts.includes(v));
   const [gpus, setGpus] = usePageState(kGpus, '1', v => typeof v === 'string');
   const validGpus = /^\d+$/.test(gpus.trim());
@@ -37,8 +43,12 @@ function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, o
       submitDisabled={!name.trim() || !account || !validGpus}
       onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, gpuQuota: Number(gpus) })} onCancel={onCancel}>
       <div className={styles.formGrid}>
-        <label htmlFor="add-user"><HelpTip coreApi={coreApi} tab="users" tipKey="user_name" anchor="users-add">User name</HelpTip></label>
-        <input id="add-user" className={styles.inputWide} value={name} disabled={lockUser} onChange={e => setName(e.target.value)} />
+        <label htmlFor={lockUser ? 'add-user' : undefined}><HelpTip coreApi={coreApi} tab="users" tipKey="user_name" anchor="users-add">User name</HelpTip></label>
+        {lockUser
+          ? <input id="add-user" className={styles.inputWide} value={name} disabled />
+          : <UserPicker mode="single" allowFreeText value={personId} text={typed} onTextChange={setTyped}
+              onChange={(id, picked) => { setPersonId(id); setPerson(picked ? picked.username : ''); }}
+              placeholder="Search a person, or type a Linux user name" />}
         <label htmlFor="add-account"><HelpTip coreApi={coreApi} tab="users" tipKey="account" anchor="users-add">Account</HelpTip></label>
         <select id="add-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
           {accounts.map(a => <option key={a} value={a}>{a}</option>)}
