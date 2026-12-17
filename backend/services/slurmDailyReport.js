@@ -177,8 +177,9 @@ async function build({ day, from, to }, { pool, now = new Date() }) {
   needs.push(...many.slice(0, 3).map(([kind, n]) => ({ text: `${n} ${kind} failed.`, link })));
 
   const figures = [];
-  if (today) figures.push({ label: 'Finished', value: today.finished }, { label: 'Failed', value: today.failed.length });
-  if (waiting) figures.push({ label: 'Running', value: waiting.running }, { label: 'Waiting', value: waiting.pending });
+  const figure = (label, n) => figures.push({ label, value: String(n) });
+  if (today) { figure('Finished', today.finished); figure('Failed', today.failed.length); }
+  if (waiting) { figure('Running', waiting.running); figure('Waiting', waiting.pending); }
 
   const unread = [history, cluster, queue].some(r => r.status === 'rejected');
   let light = 'ok';

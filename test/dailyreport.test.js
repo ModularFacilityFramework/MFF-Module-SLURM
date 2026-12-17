@@ -47,7 +47,7 @@ test('one sentence, four figures, seven days of jobs', async () => {
   const r = await report.build(span, { pool, now: just });
   assert.strictEqual(r.light, 'ok');
   assert.strictEqual(r.sentence, '2 jobs finished and 1 failed, 1 running and 2 waiting; the node is up.');
-  assert.deepStrictEqual(r.figures, [{ label: 'Finished', value: 2 }, { label: 'Failed', value: 1 }, { label: 'Running', value: 1 }, { label: 'Waiting', value: 2 }]);
+  assert.deepStrictEqual(r.figures, [{ label: 'Finished', value: '2' }, { label: 'Failed', value: '1' }, { label: 'Running', value: '1' }, { label: 'Waiting', value: '2' }]);
   assert.strictEqual(r.graph.labels.length, 7);
   assert.deepStrictEqual([r.graph.labels[0], r.graph.labels[6]], ['2026-12-10', '2026-12-16']);
   assert.deepStrictEqual(r.graph.series.map(s => [s.values[0], s.values[5], s.values[6]]), [[0, 1, 2], [1, 0, 1]]);
@@ -59,7 +59,7 @@ test('one sentence, four figures, seven days of jobs', async () => {
 test('a job being requeued is not a failure', async () => {
   setup({ jobs: [['NODE_FAIL', at(16)]], queue: [{ job_id: 1, job_state: ['PENDING'], restart_cnt: 1 }] });
   const r = await report.build(span, { pool, now: just });
-  assert.deepStrictEqual(r.figures.map(f => f.value), [0, 0, 0, 1]);
+  assert.deepStrictEqual(r.figures.map(f => f.value), ['0', '0', '0', '1']);
   assert.strictEqual(r.light, 'ok');
 });
 
@@ -112,6 +112,14 @@ test('a quiet day still says the nodes are up; an old day has no running or wait
   setup({ queue: ['RUNNING'] });
   assert.strictEqual((await report.build(span, { pool, now: new Date(2026, 11, 19) })).sentence, 'No job finished or failed; the node is up.');
   assert.strictEqual((await report.build(span, { pool, now: just })).sentence, 'No job finished or failed, 1 running and 0 waiting; the node is up.');
+});
+
+test('today so far, asked by hand', async () => {
+  setup({ jobs: [['COMPLETED', at(17, 9)]], queue: ['RUNNING'] });
+  const noon = new Date(2026, 11, 17, 12);
+  const r = await report.build({ day: '2026-12-17', from: to, to: noon }, { pool, now: noon });
+  assert.strictEqual(r.sentence, '1 job finished and 0 failed, 1 running and 0 waiting; the node is up.');
+  assert.strictEqual(r.graph.labels[6], '2026-12-17');
 });
 
 test('a job lost to its node is worth watching', async () => {
