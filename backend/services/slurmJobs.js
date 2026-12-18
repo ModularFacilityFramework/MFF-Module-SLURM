@@ -53,7 +53,41 @@ async function getJobStatus(jobId) {
     restarts: job.restart_cnt ?? 0
   };
   if (!isTerminalState(status.state)) return status;
-  return { ...status, ...await stillAlive(jobId, status.state) };
+  const alive = await stillAlive(jobId, status.state);
+  return alive ? { ...status, ...alive } : { ...status, ...endDetails(job) };
+}
+
+// Slurm's { set, infinite, number } (or a plain number) as a number, else null.
+function number(v) {
+  if (typeof v === 'number') return v;
+  return v && v.set && !v.infinite && typeof v.number === 'number' ? v.number : null;
+}
+
+// State words of a sacct record: job.state is { current: [...] }, a step's
+// state is a list (or a bare word in older Slurm).
+function stateWords(state) {
+  const list = state && !Array.isArray(state) && typeof state === 'object' ? state.current : state;
+  return [].concat(list || []).map(String);
+}
+
+// What a finished job adds to the plain answer, all optional: why it ended
+// (signal, exit status, derived exit code), how long it ran, where, who
+// cancelled it, and the state of each step (a step can be OUT_OF_MEMORY while
+// the job itself is FAILED). A field Slurm did not record is null.
+function endDetails(job) {
+  const exit = job.exit_code || {};
+  const derived = job.derived_exit_code || {};
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const words = [...new Set(steps.flatMap(st => stateWords(st.state)))];
+  return {
+    exitSignal: number(exit.signal && exit.signal.id),
+    exitStatus: exit.status ? [].concat(exit.status).map(String) : null,
+    derivedExitCode: number(derived.return_code),
+    elapsedSeconds: number(job.time && job.time.elapsed),
+    nodes: typeof job.nodes === 'string' && job.nodes ? job.nodes : null,
+    cancelledBy: typeof job.kill_request_user === 'string' && job.kill_request_user ? job.kill_request_user : null,
+    stepStates: words
+  };
 }
 
 // The state of a job the controller holds that has not ended for good, or
