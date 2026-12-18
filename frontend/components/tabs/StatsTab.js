@@ -97,19 +97,7 @@ function StatsTab({ coreApi }) {
         </button>
       </div>
 
-      <div className="mff-tabs mff-subtabs" role="tablist">
-        {GRANULARITIES.map(g => (
-          <button
-            key={g}
-            className="mff-tab"
-            role="tab"
-            aria-selected={granularity === g}
-            onClick={() => setGranularity(g)}
-          >
-            {g}
-          </button>
-        ))}
-      </div>
+      <coreApi.ui.Tabs subtabs label="Granularity" tabs={GRANULARITIES.map(g => ({ key: g, label: g }))} value={granularity} onChange={setGranularity} />
 
       <div className="mff-box">
         {error && <p className="mff-error">{error}</p>}

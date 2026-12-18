@@ -99,19 +99,7 @@ function SlurmPage({ coreApi }) {
         <p className="mff-empty">You don't have access to any tab in this module. <HelpIcon coreApi={coreApi} page="faq" anchor="faq-tabs" label="this message" /></p>
       ) : (
         <>
-          <div className="mff-tabs" role="tablist">
-            {visibleTabs.map(tab => (
-              <button
-                key={tab.key}
-                className="mff-tab"
-                role="tab"
-                aria-selected={currentTabKey === tab.key}
-                onClick={() => setActiveTab(tab.key)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <coreApi.ui.Tabs label="Slurm" tabs={visibleTabs.map(tab => ({ key: tab.key, label: tab.label }))} value={currentTabKey} onChange={setActiveTab} />
 
           {showsCluster && error && (
             <p className="mff-error">{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p>

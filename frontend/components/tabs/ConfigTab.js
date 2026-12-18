@@ -209,13 +209,7 @@ function ConfigTab({ coreApi, canWrite }) {
           Read from {files.controllerHost}:{files.confDir}. slurmdbd.conf is deliberately not editable here (it holds the accounting database password).
           Settings that run programs as root (Prolog, Epilog, HealthCheckProgram, ...) cannot be changed from the app.
         </p>
-        <div className="mff-tabs mff-subtabs" role="tablist">
-          {files.files.map(f => (
-            <button key={f.file} className="mff-tab" role="tab" aria-selected={selected === f.file} disabled={applying} onClick={() => pick(f.file)}>
-              {f.file}{f.exists ? '' : ' (not present)'}
-            </button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs subtabs label="Config file" tabs={files.files.map(f => ({ key: f.file, label: `${f.file}${f.exists ? '' : ' (not present)'}`, disabled: applying }))} value={selected} onChange={pick} />
         {current && current.error && <p className="mff-error">Could not read {current.file}: {current.error}</p>}
         <textarea className={styles.configEditor} spellCheck={false} value={content} readOnly={!canWrite || applying}
           onChange={e => { setContent(e.target.value); keepDraft(current, e.target.value); setPreview(null); setOutcome(null); }} />
