@@ -1,6 +1,6 @@
 import React from 'react';
 import NodeRecovery from './NodeRecovery';
-import { useTable, Th } from './sortableTable';
+import { useSearchTable, TableSearch, Th } from './sortableTable';
 import { dayFirstText } from './dateText';
 
 // Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING
@@ -21,7 +21,7 @@ function chipClass(state) {
 }
 
 function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
-  const table = useTable(coreApi, nodes, {
+  const [table, search] = useSearchTable(coreApi, nodes, {
     name: n => n.name,
     state: n => n.state,
     partitions: n => n.partitions.join(', '),
@@ -29,10 +29,12 @@ function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
     gpus: { value: n => n.gpusAlloc, type: 'number' },
     memory: { value: n => n.memAllocMb, type: 'number' },
     reason: n => n.stateReason || ''
-  }, tableId);
+  }, tableId, { text: n => [n.name, n.state, n.partitions.join(' '), n.stateReason || ''].join(' ') });
   if (nodes.length === 0) return <p className="mff-empty">No nodes reported by Slurm.</p>;
 
   return (
+    <>
+    {nodes.length > 8 && <TableSearch coreApi={coreApi} search={search} placeholder="Search nodes" />}
     <div className="mff-table-wrap">
       <table className="mff-table">
         <thead>
@@ -69,6 +71,7 @@ function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { errorText } from '../admin/errorText';
-import { useTable, Th } from '../sortableTable';
+import { useSearchTable, TableSearch, Th } from '../sortableTable';
 import { dayFirstText } from '../dateText';
 import { HelpIcon } from '../help';
 
@@ -21,13 +21,15 @@ function AuditTab({ coreApi }) {
       .catch(err => setError(errorText(err)));
   }, [apiGet, category]);
   useEffect(() => { refresh(); }, [refresh]);
-  const table = useTable(coreApi, rows || [], {
+  const [table, search] = useSearchTable(coreApi, rows || [], {
     when: { value: r => r.createdAt, type: 'date' },
     who: r => r.usernameLabel || r.username,
     action: r => `${r.category} / ${r.action}`,
     target: r => r.target,
     result: r => (r.success ? 'ok' : 'failed')
-  }, 'audit.log');
+  }, 'audit.log', {
+    text: r => [coreApi.dates.formatDateTime(r.createdAt), r.usernameLabel || r.username, r.category, r.action, r.target, r.success ? 'ok' : 'failed'].join(' ')
+  });
 
   if (error) return <p className="mff-error">{error}</p>;
   if (!rows) return <p className="mff-loading">Loading...</p>;
@@ -44,6 +46,7 @@ function AuditTab({ coreApi }) {
           <button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button>
         </div>
       </div>
+      <TableSearch coreApi={coreApi} search={search} placeholder="Search the audit log" />
       <div className="mff-table-wrap">
         <table className="mff-table">
           <thead><tr>

@@ -8,7 +8,7 @@ import LimitsForm, { limitsDraftKeys } from '../admin/LimitsForm';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/errorText';
 import { usePageState, useForget } from '../usePageState';
-import { useTable, Th } from '../sortableTable';
+import { useTable, useSearchTable, TableSearch, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
 import { HelpIcon, HelpTip } from '../help';
 
@@ -62,7 +62,7 @@ function AccountsTab({ coreApi, canWrite }) {
   }, [apiGet]);
   useEffect(() => { refresh(); }, [refresh]);
   const direct = useDirectAction(coreApi, refresh);
-  const accountTable = useTable(coreApi, data ? data.accounts : [], {
+  const [accountTable, accountSearch] = useSearchTable(coreApi, data ? data.accounts : [], {
     name: a => a.name,
     parent: a => a.parentAccount || '',
     users: { value: a => numberOrEmpty(a.users), type: 'number' },
@@ -70,7 +70,9 @@ function AccountsTab({ coreApi, canWrite }) {
     maxTres: a => a.maxTres || '',
     jobs: { value: a => numberOrEmpty(a.maxJobs), type: 'number' },
     qos: a => a.qos.join(', ')
-  }, 'accounts.accounts');
+  }, 'accounts.accounts', {
+    text: a => [a.name, a.description, a.parentAccount, a.grpTres, a.maxTres, (a.qos || []).join(' ')].join(' ')
+  });
   const qosTable = useTable(coreApi, data ? data.qos : [], {
     name: q => q.name,
     description: q => q.description,
@@ -110,6 +112,7 @@ function AccountsTab({ coreApi, canWrite }) {
         <p className="mff-meta">
           Limits set on an account apply to everything under it. Accounts and users are never deleted from here.
         </p>
+        <TableSearch coreApi={coreApi} search={accountSearch} placeholder="Search accounts" />
         <div className="mff-table-wrap">
           <table className="mff-table">
             <thead>

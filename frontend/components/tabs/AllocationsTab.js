@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/errorText';
 import { usePageState } from '../usePageState';
-import { useTable, Th } from '../sortableTable';
+import { useTable, useSearchTable, TableSearch, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
 import { dayFirstText } from '../dateText';
 import { HelpIcon, HelpTip } from '../help';
@@ -102,14 +102,16 @@ function AllocationsTab({ coreApi, canWrite }) {
     const next = { auto, hour, ...patch };
     setDraft(next.auto === saved.auto && next.hour === saved.hour ? null : next);
   };
-  const table = useTable(coreApi, data ? data.groups : [], {
+  const [table, groupSearch] = useSearchTable(coreApi, data ? data.groups : [], {
     group: g => g.groupName,
     account: g => g.account || '',
     today: { value: g => numberOrEmpty(g.quotaToday), type: 'number' },
     now: { value: g => (!g.account ? null : g.accountCurrentGpu === null ? LARGEST : g.accountCurrentGpu), type: 'number' },
     next: { value: g => (g.nextChange ? g.nextChange.date : ''), type: 'date' },
     status: g => (STATUS[g.status] || [g.status])[0]
-  }, 'allocations.groups');
+  }, 'allocations.groups', {
+    text: g => [g.groupName, g.account, (STATUS[g.status] || [g.status])[0]].join(' ')
+  });
 
   const refresh = useCallback(() => {
     return apiGet('/slurm/admin/allocations')
@@ -211,6 +213,7 @@ function AllocationsTab({ coreApi, canWrite }) {
           </div>
         )}
 
+        <TableSearch coreApi={coreApi} search={groupSearch} placeholder="Search groups" />
         <div className="mff-table-wrap">
           <table className="mff-table">
             <thead>

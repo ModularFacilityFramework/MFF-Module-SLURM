@@ -9,7 +9,7 @@ import LimitsForm, { limitsDraftKeys } from '../admin/LimitsForm';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/errorText';
 import { usePageState, useForget } from '../usePageState';
-import { useTable, Th } from '../sortableTable';
+import { useSearchTable, TableSearch, Th } from '../sortableTable';
 import { HelpIcon, HelpTip } from '../help';
 
 function limitSummary(a) {
@@ -95,7 +95,6 @@ function UsersTab({ coreApi, canWrite }) {
   const { apiGet } = coreApi;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [filter, setFilter] = usePageState('users.filter', '', v => typeof v === 'string');
   // The open form is kept as plain names (not the user object) so it can be
   // restored after a reload; it is looked up again in the fresh data below.
   const [formState, setFormState] = usePageState('users.form', null,
@@ -112,14 +111,6 @@ function UsersTab({ coreApi, canWrite }) {
 
   const direct = useDirectAction(coreApi, refresh);
 
-  const shown = useMemo(() => {
-    if (!data) return [];
-    const f = filter.trim().toLowerCase();
-    return data.slurmUsers.filter(u => !f || u.name.toLowerCase().includes(f) || (u.label || '').toLowerCase().includes(f)
-      || u.accounts.some(a => a.account.toLowerCase().includes(f))
-      || (u.mff && (u.mff.email || '').toLowerCase().includes(f)));
-  }, [data, filter]);
-
   // A saved form whose user (or account) no longer exists is dropped quietly.
   const form = useMemo(() => {
     if (!formState || !data) return null;
@@ -133,12 +124,12 @@ function UsersTab({ coreApi, canWrite }) {
     return null;
   }, [formState, data]);
 
-  const missingTable = useTable(coreApi, data ? data.mffWithoutSlurm || [] : [], {
+  const [missingTable, missingSearch] = useSearchTable(coreApi, data ? data.mffWithoutSlurm || [] : [], {
     user: u => u.label,
     email: u => u.email,
     status: u => u.status
-  }, 'users.mffWithoutSlurm');
-  const userTable = useTable(coreApi, shown, {
+  }, 'users.mffWithoutSlurm', { text: u => [u.label, u.email, u.status].join(' ') });
+  const [userTable, userSearch] = useSearchTable(coreApi, data ? data.slurmUsers : [], {
     user: u => u.label || u.name,
     mff: u => (u.mff === undefined ? '' : u.mff ? u.mff.status || 'yes' : 'no MFF user'),
     defaultAccount: u => u.defaultAccount,
@@ -146,7 +137,9 @@ function UsersTab({ coreApi, canWrite }) {
     qos: u => [...new Set(u.accounts.flatMap(a => a.qos))].join(', '),
     adminLevel: u => u.adminLevel,
     state: u => (u.blocked ? 'blocked' : 'active')
-  }, 'users.slurmUsers');
+  }, 'users.slurmUsers', {
+    text: u => [u.name, u.label, u.accounts.map(a => a.account).join(' '), u.mff ? u.mff.email : ''].join(' ')
+  });
 
   if (error) return <p className="mff-error">{error}</p>;
   if (!data) return <p className="mff-loading">Loading...</p>;
@@ -220,6 +213,7 @@ function UsersTab({ coreApi, canWrite }) {
             These people can log in to the app but cannot submit jobs: Slurm refuses them with
             "MFF user '...' is not a Slurm user". The MFF user name is used as the Slurm (Linux) user name.
           </p>
+          <TableSearch coreApi={coreApi} search={missingSearch} placeholder="Search people" />
           <div className="mff-table-wrap">
             <table className="mff-table">
               <thead><tr>
@@ -245,11 +239,11 @@ function UsersTab({ coreApi, canWrite }) {
         <div className={styles.tabHeader}>
           <h4>Slurm users <HelpIcon coreApi={coreApi} page="users" label="Slurm users" /></h4>
           <div>
-            <input className="mff-input" placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
             {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'add', user: '' })}>Add user...</button>}
             <button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button>
           </div>
         </div>
+        <TableSearch coreApi={coreApi} search={userSearch} placeholder="Search by user, account or email" />
         <div className="mff-table-wrap">
           <table className="mff-table">
             <thead>

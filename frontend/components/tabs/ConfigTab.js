@@ -10,7 +10,7 @@ import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/errorText';
 import { dayFirstText } from '../dateText';
 import { usePageState } from '../usePageState';
-import { useTable, Th } from '../sortableTable';
+import { useSearchTable, TableSearch, Th } from '../sortableTable';
 import { HelpIcon, HelpTip } from '../help';
 
 function DiffView({ diff }) {
@@ -102,14 +102,16 @@ function ConfigTab({ coreApi, canWrite }) {
 
   useEffect(() => { load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const historyTable = useTable(coreApi, history, {
+  const [historyTable, historySearch] = useSearchTable(coreApi, history, {
     id: { value: h => h.id, type: 'number' },
     when: { value: h => h.createdAt, type: 'date' },
     who: h => h.usernameLabel || h.username,
     file: h => h.fileName,
     action: h => h.action,
     result: h => h.status
-  }, 'config.history');
+  }, 'config.history', {
+    text: h => [h.id, coreApi.dates.formatDateTime(h.createdAt), h.usernameLabel || h.username, h.fileName, h.action, h.status].join(' ')
+  });
 
   if (error && !files) return <p className="mff-error">{error}</p>;
   if (!files) return <p className="mff-loading">Loading...</p>;
@@ -271,6 +273,7 @@ function ConfigTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <h4>History <HelpIcon coreApi={coreApi} page="config" anchor="config-history" label="History" /></h4>
+        <TableSearch coreApi={coreApi} search={historySearch} placeholder="Search the history" />
         <div className="mff-table-wrap">
           <table className="mff-table">
             <thead><tr>

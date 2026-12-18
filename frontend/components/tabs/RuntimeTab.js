@@ -9,7 +9,7 @@ import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/errorText';
 import { dayFirstText } from '../dateText';
 import { usePageState, useForget } from '../usePageState';
-import { useTable, Th } from '../sortableTable';
+import { useTable, useSearchTable, TableSearch, Th } from '../sortableTable';
 import { slurmMinutes } from '../tableValues';
 import { HelpIcon, HelpTip } from '../help';
 
@@ -93,12 +93,12 @@ function RuntimeTab({ coreApi, canWrite }) {
     maxTime: { value: p => slurmMinutes(p.maxTime), type: 'number' },
     nodes: p => p.nodes.join(', ')
   }, 'runtime.partitions');
-  const nodeTable = useTable(coreApi, data ? data.nodes : [], {
+  const [nodeTable, nodeSearch] = useSearchTable(coreApi, data ? data.nodes : [], {
     name: n => n.name,
     state: n => n.state,
     reason: n => n.reason || '',
     partitions: n => n.partitions.join(', ')
-  }, 'runtime.nodes');
+  }, 'runtime.nodes', { text: n => [n.name, n.state, n.reason || '', n.partitions.join(' ')].join(' ') });
 
   if (error) return <p className="mff-error">{error}</p>;
   if (!data) return <p className="mff-loading">Loading...</p>;
@@ -146,6 +146,7 @@ function RuntimeTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <h4>Nodes <HelpIcon coreApi={coreApi} page="runtime" anchor="runtime-change" label="Drain and resume" /></h4>
+        <TableSearch coreApi={coreApi} search={nodeSearch} placeholder="Search nodes" />
         <div className="mff-table-wrap">
           <table className="mff-table">
             <thead><tr>
