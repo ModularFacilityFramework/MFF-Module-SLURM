@@ -49,7 +49,7 @@ test('every table is sortable: one useTable per <table>, no plain data header, n
     const text = fs.readFileSync(file, 'utf8');
     const found = (text.match(/<table\b/g) || []).length;
     tables += found;
-    assert.strictEqual((text.match(/\buseTable\(/g) || []).length, found, `${name}: tables without useTable`);
+    assert.strictEqual((text.match(/\buse(?:Search)?Table\(/g) || []).length, found, `${name}: tables without useTable`);
     // only empty headers and the buttons column may stay plain
     for (const [, inner] of text.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)) {
       assert.ok(['', 'Actions'].includes(inner.trim()), `${name}: header '${inner.trim()}' cannot be sorted`);
