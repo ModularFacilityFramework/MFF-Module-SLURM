@@ -72,20 +72,20 @@ function LimitsForm({ coreApi, help, title, initial, qosOptions, onSubmit, onCan
   }
 
   return (
-    <FormModal title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
-      {problem && <p className={styles.warningBanner}>{problem}</p>}
-      <div className={styles.formGrid}>
+    <FormModal coreApi={coreApi} title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
+      {problem && <p className="mff-warning">{problem}</p>}
+      <div className="mff-form-grid">
         {TRES_FIELDS.map(([key, label, tipKey]) => (
           <React.Fragment key={key}>
             <label htmlFor={`lim-${key}`}>{tipped(tipKey, label)}</label>
-            <input id={`lim-${key}`} className={styles.inputWide} value={values[key]} placeholder="no limit"
+            <input id={`lim-${key}`} className="mff-input mff-input-block" value={values[key]} placeholder="no limit"
               onChange={e => setValues({ ...values, [key]: e.target.value })} />
           </React.Fragment>
         ))}
         {INT_FIELDS.map(([key, label, tipKey]) => (
           <React.Fragment key={key}>
             <label htmlFor={`lim-${key}`}>{tipped(tipKey, label)}</label>
-            <input id={`lim-${key}`} className={styles.inputWide} value={values[key]} placeholder="unlimited"
+            <input id={`lim-${key}`} className="mff-input mff-input-block" value={values[key]} placeholder="unlimited"
               onChange={e => setValues({ ...values, [key]: e.target.value })} />
           </React.Fragment>
         ))}
@@ -96,12 +96,12 @@ function LimitsForm({ coreApi, help, title, initial, qosOptions, onSubmit, onCan
           ))}
         </div>
         <label htmlFor="lim-defqos">{tipped('default_qos', 'Default QOS')}</label>
-        <select id="lim-defqos" className={styles.inputWide} value={defaultQos} onChange={e => setDefaultQos(e.target.value)}>
+        <select id="lim-defqos" className="mff-input mff-input-block" value={defaultQos} onChange={e => setDefaultQos(e.target.value)}>
           <option value="">(unchanged)</option>
           {qosOptions.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
       </div>
-      <p className={styles.mutedText}>
+      <p className="mff-muted">
         TRES: the field is the complete list - an entry you remove is cleared. Empty number = unlimited.
       </p>
     </FormModal>

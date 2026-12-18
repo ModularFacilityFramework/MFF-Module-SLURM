@@ -39,9 +39,9 @@ export default function useDirectAction(coreApi, onDone) {
     <div role="status">
       <p className={styles.resultOk}>
         {dayFirstText(result.text)}. Done - recorded in the Audit tab.{' '}
-        <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => setResult(null)}>OK</button>
+        <button className="mff-btn mff-btn-small" onClick={() => setResult(null)}>OK</button>
       </p>
-      {result.warnings.map(w => <p key={w} className={styles.warningBanner}>{dayFirstText(w)}</p>)}
+      {result.warnings.map(w => <p key={w} className="mff-warning">{dayFirstText(w)}</p>)}
     </div>
   ) : null;
 

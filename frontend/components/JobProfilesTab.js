@@ -81,20 +81,20 @@ function JobProfilesTab({ coreApi, canWrite }) {
       .catch(err => setError(dayFirstText(err.response?.data?.message || err.message)));
   }
 
-  if (loading) return <p className={styles.loading}>Loading...</p>;
+  if (loading) return <p className="mff-loading">Loading...</p>;
 
   return (
     <div>
-      {error && <p className={styles.errorBanner}>{error}</p>}
+      {error && <p className="mff-error">{error}</p>}
 
       <div className={styles.section}>
         <div className={styles.tabHeader}><h4>GPU models <HelpIcon coreApi={coreApi} page="job-profiles" anchor="job-profiles-models" label="GPU models" /></h4></div>
-        <p className={styles.metaText}>
+        <p className="mff-meta">
           Slurm reports GPU model and count only - memory size is a fact this module can't discover on its own,
           so it's entered here. Model name must match exactly what appears in Slurm's gres strings (e.g. quadro_rtx_5000).
         </p>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={modelTable} column="model" tip={{ tab: 'job-profiles', tipKey: 'model', anchor: 'job-profiles-models' }}>Model</Th>
@@ -108,7 +108,7 @@ function JobProfilesTab({ coreApi, canWrite }) {
                   <td>{g.model}</td>
                   <td>{g.memoryGb}</td>
                   <td>
-                    {canWrite && <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteGpuModel(g.model)}>Delete</button>}
+                    {canWrite && <button className="mff-btn mff-btn-small mff-btn-danger" onClick={() => deleteGpuModel(g.model)}>Delete</button>}
                   </td>
                 </tr>
               ))}
@@ -116,7 +116,7 @@ function JobProfilesTab({ coreApi, canWrite }) {
                 <tr>
                   <td>
                     <input
-                      className={styles.input}
+                      className="mff-input"
                       placeholder="model name"
                       value={newGpuModel.model}
                       onChange={e => setNewGpuModel({ ...newGpuModel, model: e.target.value })}
@@ -124,7 +124,7 @@ function JobProfilesTab({ coreApi, canWrite }) {
                   </td>
                   <td>
                     <input
-                      className={styles.input}
+                      className="mff-input"
                       type="number"
                       placeholder="memory GB"
                       value={newGpuModel.memoryGb}
@@ -132,7 +132,7 @@ function JobProfilesTab({ coreApi, canWrite }) {
                     />
                   </td>
                   <td>
-                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addGpuModel}>Add</button>
+                    <button className="mff-btn mff-btn-small mff-btn-primary" onClick={addGpuModel}>Add</button>
                   </td>
                 </tr>
               )}
@@ -143,12 +143,12 @@ function JobProfilesTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}><h4>Resource profiles <HelpIcon coreApi={coreApi} page="job-profiles" anchor="job-profiles-profiles" label="Resource profiles" /></h4></div>
-        <p className={styles.metaText}>
+        <p className="mff-meta">
           For a job requesting N GPUs, which partition/gres/cpus/mem/time this facility hands back to a requesting
           module (e.g. ABCFold's coreApi.slurm.getResourceProfile()). Genuinely a policy choice - not derivable from live Slurm state.
         </p>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={profileTable} column="gpuCount" tip={{ tab: 'job-profiles', tipKey: 'gpu_count', anchor: 'job-profiles-profiles' }}>GPU count</Th>
@@ -170,38 +170,38 @@ function JobProfilesTab({ coreApi, canWrite }) {
                   <td>{p.mem}</td>
                   <td>{p.time}</td>
                   <td>
-                    {canWrite && <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => deleteProfile(p.gpuCount)}>Delete</button>}
+                    {canWrite && <button className="mff-btn mff-btn-small mff-btn-danger" onClick={() => deleteProfile(p.gpuCount)}>Delete</button>}
                   </td>
                 </tr>
               ))}
               {canWrite && (
                 <tr>
                   <td>
-                    <input className={styles.input} type="number" placeholder="count" value={newProfile.gpuCount}
+                    <input className="mff-input" type="number" placeholder="count" value={newProfile.gpuCount}
                       onChange={e => setNewProfile({ ...newProfile, gpuCount: e.target.value })} />
                   </td>
                   <td>
-                    <input className={styles.input} placeholder="partition" value={newProfile.partition}
+                    <input className="mff-input" placeholder="partition" value={newProfile.partition}
                       onChange={e => setNewProfile({ ...newProfile, partition: e.target.value })} />
                   </td>
                   <td>
-                    <input className={styles.input} placeholder="gres" value={newProfile.gres}
+                    <input className="mff-input" placeholder="gres" value={newProfile.gres}
                       onChange={e => setNewProfile({ ...newProfile, gres: e.target.value })} />
                   </td>
                   <td>
-                    <input className={styles.input} type="number" placeholder="cpus" value={newProfile.cpusPerTask}
+                    <input className="mff-input" type="number" placeholder="cpus" value={newProfile.cpusPerTask}
                       onChange={e => setNewProfile({ ...newProfile, cpusPerTask: e.target.value })} />
                   </td>
                   <td>
-                    <input className={styles.input} placeholder="mem" value={newProfile.mem}
+                    <input className="mff-input" placeholder="mem" value={newProfile.mem}
                       onChange={e => setNewProfile({ ...newProfile, mem: e.target.value })} />
                   </td>
                   <td>
-                    <input className={styles.input} placeholder="time" value={newProfile.time}
+                    <input className="mff-input" placeholder="time" value={newProfile.time}
                       onChange={e => setNewProfile({ ...newProfile, time: e.target.value })} />
                   </td>
                   <td>
-                    <button className={`${styles.btn} ${styles.btnBlue}`} onClick={addProfile}>Add</button>
+                    <button className="mff-btn mff-btn-small mff-btn-primary" onClick={addProfile}>Add</button>
                   </td>
                 </tr>
               )}

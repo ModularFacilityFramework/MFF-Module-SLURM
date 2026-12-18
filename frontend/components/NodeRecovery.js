@@ -113,15 +113,15 @@ function NodeRecovery({ coreApi, node, onChanged }) {
 
   return (
     <div>
-      <div className={styles.actionRow}>
+      <div className="mff-toolbar">
         {(stillProblem || running) && (
-          <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={recover}>
+          <button className="mff-btn mff-btn-small mff-btn-primary" disabled={busy} onClick={recover}>
             {starting || running ? 'Recovering…' : 'Recover'}
           </button>
         )}
         {stillProblem && triedRecover && !running && (
           <button
-            className={`${styles.btn} ${styles.btnRed}`}
+            className="mff-btn mff-btn-small mff-btn-danger"
             disabled={busy}
             onClick={() => restart(`/slurm/restart/node/${node.name}`)}
           >
@@ -130,7 +130,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
         )}
         {stillProblem && triedRecover && !running && run && run.status === 'done' && !run.recovered && (
           <button
-            className={`${styles.btn} ${styles.btnRed}`}
+            className="mff-btn mff-btn-small mff-btn-danger"
             disabled={busy}
             onClick={() => restart('/slurm/restart/master')}
           >
@@ -173,7 +173,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       {run && run.proposal && !run.proposal.applied && run.proposal.content && (
         <details open>
           <summary>Proposed {run.proposal.file} for {run.proposal.node} (not applied)</summary>
-          <pre className={styles.recoverLog}>{run.proposal.content}</pre>
+          <pre className={`mff-pre ${styles.short}`}>{run.proposal.content}</pre>
           {run.proposal.slurmConf && (
             <div className={styles.recoverStepDetail}>
               {`Also change slurm.conf on the controller (Config tab) - the GPU count changed:\n${run.proposal.slurmConf.newLine ? `${run.proposal.slurmConf.oldLine}\n  ->\n${run.proposal.slurmConf.newLine}` : `${run.proposal.slurmConf.note}: Gres=${run.proposal.slurmConf.newGres}`}`}
@@ -196,7 +196,7 @@ function NodeRecovery({ coreApi, node, onChanged }) {
           {restartResult.success ? 'Restart command OK' : `Restart failed: ${dayFirstText(restartResult.detail)}`}
         </div>
       )}
-      {error && <div className={styles.errorBanner}>{error}</div>}
+      {error && <div className="mff-error">{error}</div>}
     </div>
   );
 }

@@ -32,7 +32,6 @@ const ofUser = async (pool, userId) => (await query(pool, `SELECT ${COLUMNS} FRO
 
 // 'write', 'read' or 'none' as core sees it now; null when core cannot say.
 async function levelOf(coreApi, userId, projectId) {
-  if (typeof coreApi.getProjectWorkspace !== 'function') return null;
   const writing = await coreApi.getProjectWorkspace(userId, projectId);
   if (writing && writing.active) return writing.can_write === true ? 'write' : 'read';
   if (!writing || writing.reason !== 'no_access') return null;
@@ -130,7 +129,6 @@ async function sweep(coreApi, pool) {
 let running = null;
 let again = false;
 function recheckSoon(coreApi, pool) {
-  if (typeof coreApi.getProjectWorkspace !== 'function') return Promise.resolve();
   if (running) {
     again = true;
     return running;
@@ -147,7 +145,6 @@ function recheckSoon(coreApi, pool) {
 
 // Also run at every job submit (routes/slurmApiRoutes.js).
 function startRecheck(coreApi, pool) {
-  if (typeof coreApi.getProjectWorkspace !== 'function') return null;
   const timer = setInterval(() => recheckSoon(coreApi, pool), RECHECK_MS);
   if (timer.unref) timer.unref();
   return timer;

@@ -1,5 +1,5 @@
-// Core's "Resources" column and node draining (coreApi.registerResourceProvider,
-// core >= 0.1.335). Core calls these in-process, having decided itself who may.
+// Core's "Resources" column and node draining (coreApi.registerResourceProvider).
+// Core calls these in-process, having decided itself who may.
 // Every change is recorded in the Audit tab. Nothing here deletes a Slurm user
 // or account, and a state that cannot be read is 'unknown', never a guess.
 const os = require('os');
@@ -96,7 +96,7 @@ module.exports = function resourceProvider({ pool, coreApi }) {
     // a group's account: chosen on the Allocations tab, else the same name
     const groupAccount = {};
     const byLower = new Map(accounts.map(a => [a.toLowerCase(), a]));
-    const groups = typeof coreApi.listGroups === 'function' ? await coreApi.listGroups() : [];
+    const groups = await coreApi.listGroups();
     for (const g of groups) {
       const same = !g.archived_at && byLower.get(String(g.group_name).toLowerCase());
       if (same) groupAccount[g.id] = same;

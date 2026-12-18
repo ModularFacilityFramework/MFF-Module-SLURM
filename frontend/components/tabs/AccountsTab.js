@@ -21,19 +21,19 @@ function CreateAccountForm({ coreApi, accounts, onSubmit, onCancel, busy, error 
   const [parent, setParent] = usePageState(CREATE_DRAFT_KEYS[1], 'root', v => v === 'root' || accounts.some(a => a.name === v));
   const [description, setDescription] = usePageState(CREATE_DRAFT_KEYS[2], '', v => typeof v === 'string');
   return (
-    <FormModal title="Create Slurm account" submitDisabled={!name.trim()} submitLabel="Create account" busyLabel="Creating..." busy={busy} error={error}
+    <FormModal coreApi={coreApi} title="Create Slurm account" submitDisabled={!name.trim()} submitLabel="Create account" busyLabel="Creating..." busy={busy} error={error}
       onSubmit={() => onSubmit({ name: name.trim(), parent, ...(description.trim() ? { description: description.trim() } : {}) }, forgetDraft)}
       onCancel={() => { forgetDraft(); onCancel(); }}>
-      <div className={styles.formGrid}>
+      <div className="mff-form-grid">
         <label htmlFor="acc-name"><HelpTip coreApi={coreApi} tab="accounts" tipKey="account_name" anchor="accounts-change">Account name</HelpTip></label>
-        <input id="acc-name" className={styles.inputWide} value={name} onChange={e => setName(e.target.value)} />
+        <input id="acc-name" className="mff-input mff-input-block" value={name} onChange={e => setName(e.target.value)} />
         <label htmlFor="acc-parent"><HelpTip coreApi={coreApi} tab="accounts" tipKey="parent" anchor="accounts-change">Parent account</HelpTip></label>
-        <select id="acc-parent" className={styles.inputWide} value={parent} onChange={e => setParent(e.target.value)}>
+        <select id="acc-parent" className="mff-input mff-input-block" value={parent} onChange={e => setParent(e.target.value)}>
           <option value="root">root</option>
           {accounts.map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
         </select>
         <label htmlFor="acc-desc"><HelpTip coreApi={coreApi} tab="accounts" tipKey="description" anchor="accounts-change">Description (no spaces)</HelpTip></label>
-        <input id="acc-desc" className={styles.inputWide} value={description} placeholder="defaults to the name" onChange={e => setDescription(e.target.value)} />
+        <input id="acc-desc" className="mff-input mff-input-block" value={description} placeholder="defaults to the name" onChange={e => setDescription(e.target.value)} />
       </div>
     </FormModal>
   );
@@ -77,8 +77,8 @@ function AccountsTab({ coreApi, canWrite }) {
     priority: { value: q => numberOrEmpty(q.priority), type: 'number' }
   }, 'accounts.qos');
 
-  if (error) return <p className={styles.errorBanner}>{error}</p>;
-  if (!data) return <p className={styles.loading}>Loading...</p>;
+  if (error) return <p className="mff-error">{error}</p>;
+  if (!data) return <p className="mff-loading">Loading...</p>;
 
   // A form closes on success and stays open with the error otherwise.
   const submit = (url, body, forgetDraft) => direct.run(url, body).then(ok => { if (ok) { forgetDraft(); setForm(null); } });
@@ -103,15 +103,15 @@ function AccountsTab({ coreApi, canWrite }) {
         <div className={styles.tabHeader}>
           <h4>Slurm accounts <HelpIcon coreApi={coreApi} page="accounts" label="Slurm accounts" /></h4>
           <div>
-            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openForm({ type: 'create' })}>Create account...</button>}
-            <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
+            {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'create' })}>Create account...</button>}
+            <button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button>
           </div>
         </div>
-        <p className={styles.metaText}>
+        <p className="mff-meta">
           Limits set on an account apply to everything under it. Accounts and users are never deleted from here.
         </p>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={accountTable} column="name">Account</Th>
@@ -127,14 +127,14 @@ function AccountsTab({ coreApi, canWrite }) {
             <tbody>
               {accountTable.rows.map(a => (
                 <tr key={a.name}>
-                  <td>{a.name}<div className={styles.mutedText}>{a.description}</div></td>
+                  <td>{a.name}<div className="mff-muted">{a.description}</div></td>
                   <td>{a.parentAccount || '-'}</td>
                   <td>{a.users}</td>
                   <td>{a.grpTres || '-'}</td>
                   <td>{a.maxTres || '-'}</td>
                   <td>{lim(a.maxJobs)} / {lim(a.maxSubmitJobs)} / {lim(a.grpJobs)}</td>
                   <td>{a.qos.join(', ')}</td>
-                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'limits', account: a })}>Limits / QOS</button>}</td>
+                  <td>{canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'limits', account: a })}>Limits / QOS</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -144,8 +144,8 @@ function AccountsTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <h4>QOS <HelpIcon coreApi={coreApi} page="accounts" anchor="accounts-notes" label="QOS" /></h4>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead><tr>
               <Th coreApi={coreApi} table={qosTable} column="name">Name</Th>
               <Th coreApi={coreApi} table={qosTable} column="description">Description</Th>

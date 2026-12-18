@@ -45,15 +45,15 @@ function RestartControls({ coreApi, nodes, onDone }) {
   }
 
   return (
-    <div className={styles.panel}>
+    <div className="mff-box">
       <h4>Restart controls <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-admin" label="Restart controls" /></h4>
 
-      <div className={styles.actionRow}>
+      <div className="mff-toolbar">
         <select value={selectedNode} onChange={e => setSelectedNode(e.target.value)}>
           {nodes.map(n => <option key={n.name} value={n.name}>{n.name}</option>)}
         </select>
         <button
-          className={`${styles.btn} ${styles.btnRed}`}
+          className="mff-btn mff-btn-small mff-btn-danger"
           disabled={!selectedNode || busy !== null}
           onClick={() => run('node', `/slurm/restart/node/${selectedNode}`)}
         >
@@ -61,23 +61,23 @@ function RestartControls({ coreApi, nodes, onDone }) {
         </button>
       </div>
 
-      <div className={styles.actionRow}>
+      <div className="mff-toolbar">
         <button
-          className={`${styles.btn} ${styles.btnRed}`}
+          className="mff-btn mff-btn-small mff-btn-danger"
           disabled={busy !== null}
           onClick={() => run('all_nodes', '/slurm/restart/nodes')}
         >
           {busy === 'all_nodes' ? 'Restarting…' : 'Restart all nodes'}
         </button>
         <button
-          className={`${styles.btn} ${styles.btnRed}`}
+          className="mff-btn mff-btn-small mff-btn-danger"
           disabled={busy !== null}
           onClick={() => run('master', '/slurm/restart/master')}
         >
           {busy === 'master' ? 'Restarting…' : 'Restart master'}
         </button>
         <button
-          className={`${styles.btn} ${styles.btnRed}`}
+          className="mff-btn mff-btn-small mff-btn-danger"
           disabled={busy !== null}
           onClick={() => run('all', '/slurm/restart/all')}
         >
@@ -85,7 +85,7 @@ function RestartControls({ coreApi, nodes, onDone }) {
         </button>
       </div>
 
-      {error && <p className={styles.errorBanner}>{error}</p>}
+      {error && <p className="mff-error">{error}</p>}
       {lastResult && <ResultList results={lastResult.nodes ? [...lastResult.nodes, lastResult.master] : lastResult} />}
     </div>
   );

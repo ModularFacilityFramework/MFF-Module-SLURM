@@ -2,7 +2,6 @@ import React from 'react';
 import NodeRecovery from './NodeRecovery';
 import { useTable, Th } from './sortableTable';
 import { dayFirstText } from './dateText';
-import styles from '../styles/Slurm.module.css';
 
 // Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING
 // (backend/services/slurmRecover.js's isUnhealthy) - kept as a small,
@@ -15,10 +14,10 @@ export function isProblemState(state) {
 }
 
 function chipClass(state) {
-  if (state === 'IDLE') return styles.chipGreen;
-  if (state.includes('ALLOC') || state.includes('MIXED')) return styles.chipBlue;
-  if (isProblemState(state)) return styles.chipRed;
-  return styles.chipGray;
+  if (state === 'IDLE') return 'mff-chip-ok';
+  if (state.includes('ALLOC') || state.includes('MIXED')) return 'mff-chip-info';
+  if (isProblemState(state)) return 'mff-chip-danger';
+  return 'mff-chip-muted';
 }
 
 function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
@@ -31,11 +30,11 @@ function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
     memory: { value: n => n.memAllocMb, type: 'number' },
     reason: n => n.stateReason || ''
   }, tableId);
-  if (nodes.length === 0) return <p className={styles.empty}>No nodes reported by Slurm.</p>;
+  if (nodes.length === 0) return <p className="mff-empty">No nodes reported by Slurm.</p>;
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
+    <div className="mff-table-wrap">
+      <table className="mff-table">
         <thead>
           <tr>
             <Th coreApi={coreApi} table={table} column="name">Node</Th>
@@ -52,7 +51,7 @@ function NodeTable({ nodes, coreApi, canChangeNodes, onChanged, tableId }) {
           {table.rows.map(n => (
             <tr key={n.name}>
               <td>{n.name}</td>
-              <td><span className={`${styles.chip} ${chipClass(n.state)}`}>{n.state}</span></td>
+              <td><span className={`mff-chip ${chipClass(n.state)}`}>{n.state}</span></td>
               <td>{n.partitions.join(', ')}</td>
               <td>{n.cpusAlloc} / {n.cpusTotal}</td>
               <td>{n.gpusAlloc} / {n.gpusTotal}</td>

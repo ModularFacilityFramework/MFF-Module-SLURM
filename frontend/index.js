@@ -36,7 +36,7 @@ export function register(coreApi) {
     label: manifest.label,
     component: () => <SlurmRoot coreApi={coreApi} />,
     position: 20,
-    // shown in core's left menu (core >= 0.1.275; an older core ignores it)
+    // shown in core's left menu
     icon: 'Sl',
     sidebarEntry: true
   });

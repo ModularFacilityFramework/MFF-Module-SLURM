@@ -39,22 +39,22 @@ function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, o
   const [gpus, setGpus] = usePageState(kGpus, '1', v => typeof v === 'string');
   const validGpus = /^\d+$/.test(gpus.trim());
   return (
-    <FormModal title="Add user to Slurm" submitLabel="Add user" busyLabel="Adding..." busy={busy} error={error}
+    <FormModal coreApi={coreApi} title="Add user to Slurm" submitLabel="Add user" busyLabel="Adding..." busy={busy} error={error}
       submitDisabled={!name.trim() || !account || !validGpus}
       onSubmit={() => onSubmit({ user: name.trim().toLowerCase(), account, gpuQuota: Number(gpus) })} onCancel={onCancel}>
-      <div className={styles.formGrid}>
+      <div className="mff-form-grid">
         <label htmlFor={lockUser ? 'add-user' : undefined}><HelpTip coreApi={coreApi} tab="users" tipKey="user_name" anchor="users-add">User name</HelpTip></label>
         {lockUser
-          ? <input id="add-user" className={styles.inputWide} value={name} disabled />
+          ? <input id="add-user" className="mff-input mff-input-block" value={name} disabled />
           : <UserPicker mode="single" allowFreeText value={personId} text={typed} onTextChange={setTyped}
               onChange={(id, picked) => { setPersonId(id); setPerson(picked ? picked.username : ''); }}
               placeholder="Search a person, or type a Linux user name" />}
         <label htmlFor="add-account"><HelpTip coreApi={coreApi} tab="users" tipKey="account" anchor="users-add">Account</HelpTip></label>
-        <select id="add-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+        <select id="add-account" className="mff-input mff-input-block" value={account} onChange={e => setAccount(e.target.value)}>
           {accounts.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
         <label htmlFor="add-gpus"><HelpTip coreApi={coreApi} tab="users" tipKey="gpu_quota" anchor="users-add">GPU quota (number of GPUs)</HelpTip></label>
-        <input id="add-gpus" className={styles.inputWide} type="number" min="0" step="1" value={gpus} onChange={e => setGpus(e.target.value)} />
+        <input id="add-gpus" className="mff-input mff-input-block" type="number" min="0" step="1" value={gpus} onChange={e => setGpus(e.target.value)} />
       </div>
     </FormModal>
   );
@@ -64,10 +64,10 @@ function DefaultAccountForm({ coreApi, user, onSubmit, onCancel, busy, error }) 
   const mine = [...new Set(user.accounts.map(a => a.account))];
   const [account, setAccount] = useState(mine.find(a => a !== user.defaultAccount) || mine[0] || '');
   return (
-    <FormModal title={`Default account of ${user.name}`} submitLabel="Save" busyLabel="Saving..." busy={busy} error={error} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
-      <div className={styles.formGrid}>
+    <FormModal coreApi={coreApi} title={`Default account of ${user.name}`} submitLabel="Save" busyLabel="Saving..." busy={busy} error={error} submitDisabled={!account} onSubmit={() => onSubmit({ user: user.name, account })} onCancel={onCancel}>
+      <div className="mff-form-grid">
         <label htmlFor="def-account"><HelpTip coreApi={coreApi} tab="users" tipKey="default_account" anchor="users-change">Default account</HelpTip></label>
-        <select id="def-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+        <select id="def-account" className="mff-input mff-input-block" value={account} onChange={e => setAccount(e.target.value)}>
           {mine.map(a => <option key={a} value={a}>{a}{a === user.defaultAccount ? ' (current)' : ''}</option>)}
         </select>
       </div>
@@ -75,18 +75,18 @@ function DefaultAccountForm({ coreApi, user, onSubmit, onCancel, busy, error }) 
   );
 }
 
-function PickAccountForm({ user, onPick, onCancel }) {
+function PickAccountForm({ coreApi, user, onPick, onCancel }) {
   const mine = user.accounts.filter(a => !a.partition);
   const [account, setAccount] = useState(mine[0] ? mine[0].account : '');
   return (
-    <FormModal title={`Limits of ${user.name}: which account?`} submitLabel="Next" submitDisabled={!account} onSubmit={() => onPick(account)} onCancel={onCancel}>
-      <div className={styles.formGrid}>
+    <FormModal coreApi={coreApi} title={`Limits of ${user.name}: which account?`} submitLabel="Next" submitDisabled={!account} onSubmit={() => onPick(account)} onCancel={onCancel}>
+      <div className="mff-form-grid">
         <label htmlFor="pick-account">Account</label>
-        <select id="pick-account" className={styles.inputWide} value={account} onChange={e => setAccount(e.target.value)}>
+        <select id="pick-account" className="mff-input mff-input-block" value={account} onChange={e => setAccount(e.target.value)}>
           {mine.map(a => <option key={a.account} value={a.account}>{a.account}</option>)}
         </select>
       </div>
-      <p className={styles.mutedText}>Limits are set on one user-in-account association at a time.</p>
+      <p className="mff-muted">Limits are set on one user-in-account association at a time.</p>
     </FormModal>
   );
 }
@@ -148,8 +148,8 @@ function UsersTab({ coreApi, canWrite }) {
     state: u => (u.blocked ? 'blocked' : 'active')
   }, 'users.slurmUsers');
 
-  if (error) return <p className={styles.errorBanner}>{error}</p>;
-  if (!data) return <p className={styles.loading}>Loading...</p>;
+  if (error) return <p className="mff-error">{error}</p>;
+  if (!data) return <p className="mff-loading">Loading...</p>;
 
   // A form closes on success (the banner shows the result) and stays open with
   // the error otherwise.
@@ -174,7 +174,7 @@ function UsersTab({ coreApi, canWrite }) {
 
   return (
     <div>
-      {!form && direct.error && <p className={styles.errorBanner}>{direct.error}</p>}
+      {!form && direct.error && <p className="mff-error">{direct.error}</p>}
       {direct.notice}
       {canWrite && form && form.type === 'add' && (
         <AddToAccountForm coreApi={coreApi} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
@@ -203,25 +203,25 @@ function UsersTab({ coreApi, canWrite }) {
         />
       )}
 
-      <div className={styles.statsRow}>
-        <div className={styles.statTile}><strong>{data.slurmUsers.length}</strong><br />Slurm users</div>
-        <div className={styles.statTile}><strong>{data.mffAvailable ? data.mffWithoutSlurm.length : '?'}</strong><br />MFF users without Slurm</div>
-        <div className={styles.statTile}><strong>{data.mffAvailable ? data.slurmWithoutMff.length : '?'}</strong><br />Slurm users without MFF</div>
-        <div className={styles.statTile}><strong>{data.withoutAssociation.length}</strong><br />without any account</div>
-        <div className={styles.statTile}><strong>{blockedCount}</strong><br />blocked</div>
+      <div className="mff-tiles">
+        <div className="mff-tile"><strong>{data.slurmUsers.length}</strong><br />Slurm users</div>
+        <div className="mff-tile"><strong>{data.mffAvailable ? data.mffWithoutSlurm.length : '?'}</strong><br />MFF users without Slurm</div>
+        <div className="mff-tile"><strong>{data.mffAvailable ? data.slurmWithoutMff.length : '?'}</strong><br />Slurm users without MFF</div>
+        <div className="mff-tile"><strong>{data.withoutAssociation.length}</strong><br />without any account</div>
+        <div className="mff-tile"><strong>{blockedCount}</strong><br />blocked</div>
       </div>
 
-      {data.mffError && <p className={styles.warningBanner}>Could not read MFF users, so the cross-check is unavailable: {data.mffError}</p>}
+      {data.mffError && <p className="mff-warning">Could not read MFF users, so the cross-check is unavailable: {data.mffError}</p>}
 
       {data.mffAvailable && data.mffWithoutSlurm.length > 0 && (
         <div className={styles.section}>
           <div className={styles.tabHeader}><h4>MFF users with no Slurm user <HelpIcon coreApi={coreApi} page="users" anchor="users-add" label="Adding a person" /></h4></div>
-          <p className={styles.metaText}>
+          <p className="mff-meta">
             These people can log in to the app but cannot submit jobs: Slurm refuses them with
             "MFF user '...' is not a Slurm user". The MFF user name is used as the Slurm (Linux) user name.
           </p>
-          <div className={styles.tableWrapper}>
-            <table className={styles.table}>
+          <div className="mff-table-wrap">
+            <table className="mff-table">
               <thead><tr>
                 <Th coreApi={coreApi} table={missingTable} column="user">MFF user</Th>
                 <Th coreApi={coreApi} table={missingTable} column="email">Email</Th>
@@ -232,7 +232,7 @@ function UsersTab({ coreApi, canWrite }) {
                 {missingTable.rows.map(u => (
                   <tr key={u.id}>
                     <td>{u.label}</td><td>{u.email}</td><td>{u.status}</td>
-                    <td>{canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openForm({ type: 'add', user: u.username })}>Add to Slurm</button>}</td>
+                    <td>{canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'add', user: u.username })}>Add to Slurm</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -245,13 +245,13 @@ function UsersTab({ coreApi, canWrite }) {
         <div className={styles.tabHeader}>
           <h4>Slurm users <HelpIcon coreApi={coreApi} page="users" label="Slurm users" /></h4>
           <div>
-            <input className={styles.filterInput} placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
-            {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'add', user: '' })}>Add user...</button>}
-            <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
+            <input className="mff-input" placeholder="Filter by user, account or email" value={filter} onChange={e => setFilter(e.target.value)} />
+            {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'add', user: '' })}>Add user...</button>}
+            <button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button>
           </div>
         </div>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={userTable} column="user">User</Th>
@@ -271,29 +271,29 @@ function UsersTab({ coreApi, canWrite }) {
                   <td>
                     {u.mff === undefined ? '?' : u.mff
                       ? <span title={u.mff.email}>{u.mff.status || 'yes'}</span>
-                      : <span className={`${styles.chip} ${styles.chipWarning}`}>no MFF user</span>}
+                      : <span className="mff-chip mff-chip-warn">no MFF user</span>}
                   </td>
                   <td>{u.defaultAccount}</td>
                   <td>
-                    {u.accounts.length === 0 && <span className={`${styles.chip} ${styles.chipRed}`}>no association</span>}
+                    {u.accounts.length === 0 && <span className="mff-chip mff-chip-danger">no association</span>}
                     {u.accounts.map(a => (
                       <div key={`${a.account}/${a.partition}`}>
                         <strong>{a.account}</strong>{a.partition ? ` [${a.partition}]` : ''}{a.isDefault ? ' (default)' : ''}
-                        {limitSummary(a) && <span className={styles.mutedText}> - {limitSummary(a)}</span>}
+                        {limitSummary(a) && <span className="mff-muted"> - {limitSummary(a)}</span>}
                       </div>
                     ))}
                   </td>
                   <td>{[...new Set(u.accounts.flatMap(a => a.qos))].join(', ')}</td>
                   <td>{u.adminLevel}</td>
-                  <td>{u.blocked ? <span className={`${styles.chip} ${styles.chipRed}`}>blocked</span> : <span className={`${styles.chip} ${styles.chipGreen}`}>active</span>}</td>
+                  <td>{u.blocked ? <span className="mff-chip mff-chip-danger">blocked</span> : <span className="mff-chip mff-chip-ok">active</span>}</td>
                   <td>
                     {canWrite && (<>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'add', user: u.name })}>Add to account</button>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length < 2} onClick={() => openForm({ type: 'default', user: u })}>Default</button>
-                      <button className={`${styles.btn} ${styles.btnBlue}`} disabled={u.accounts.length === 0} onClick={() => openForm({ type: 'pick', user: u })}>Limits</button>
+                      <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'add', user: u.name })}>Add to account</button>
+                      <button className="mff-btn mff-btn-small mff-btn-primary" disabled={u.accounts.length < 2} onClick={() => openForm({ type: 'default', user: u })}>Default</button>
+                      <button className="mff-btn mff-btn-small mff-btn-primary" disabled={u.accounts.length === 0} onClick={() => openForm({ type: 'pick', user: u })}>Limits</button>
                       {u.blocked
-                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/users/unblock', { user: u.name })}>Unblock</button>
-                        : <button className={`${styles.btn} ${styles.btnRed}`} disabled={u.accounts.length === 0 || direct.busy} onClick={() => direct.run('/slurm/admin/users/block', { user: u.name })}>Block</button>}
+                        ? <button className="mff-btn mff-btn-small mff-btn-primary" disabled={direct.busy} onClick={() => direct.run('/slurm/admin/users/unblock', { user: u.name })}>Unblock</button>
+                        : <button className="mff-btn mff-btn-small mff-btn-danger" disabled={u.accounts.length === 0 || direct.busy} onClick={() => direct.run('/slurm/admin/users/block', { user: u.name })}>Block</button>}
                     </>)}
                   </td>
                 </tr>
@@ -302,7 +302,7 @@ function UsersTab({ coreApi, canWrite }) {
           </table>
         </div>
         {data.mffAvailable && data.slurmWithoutMff.length > 0 && (
-          <p className={styles.metaText}>Slurm users with no MFF user: {data.slurmWithoutMff.join(', ')}</p>
+          <p className="mff-meta">Slurm users with no MFF user: {data.slurmWithoutMff.join(', ')}</p>
         )}
       </div>
     </div>

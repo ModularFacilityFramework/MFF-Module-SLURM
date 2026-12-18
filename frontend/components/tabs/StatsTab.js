@@ -45,8 +45,8 @@ function UsageTable({ coreApi, partition, granularity, rows }) {
     pending: { value: r => numberOrEmpty(r.avg_jobs_pending), type: 'number' }
   }, `stats.usage.${partition}`);
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
+    <div className="mff-table-wrap">
+      <table className="mff-table">
         <thead>
           <tr>
             <Th coreApi={coreApi} table={table} column="period">Period</Th>
@@ -92,16 +92,18 @@ function StatsTab({ coreApi }) {
     <div>
       <div className={styles.tabHeader}>
         <h4>Stats <HelpIcon coreApi={coreApi} page="stats" label="Stats" /></h4>
-        <button className={`${styles.btn} ${styles.btnGray} ${styles.btnStandalone}`} onClick={refresh} disabled={loading}>
+        <button className="mff-btn" onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
       </div>
 
-      <div className={styles.subTabBar}>
+      <div className="mff-tabs mff-subtabs" role="tablist">
         {GRANULARITIES.map(g => (
           <button
             key={g}
-            className={`${styles.subTab} ${granularity === g ? styles.subTabActive : ''}`}
+            className="mff-tab"
+            role="tab"
+            aria-selected={granularity === g}
             onClick={() => setGranularity(g)}
           >
             {g}
@@ -109,10 +111,10 @@ function StatsTab({ coreApi }) {
         ))}
       </div>
 
-      <div className={styles.subTabPanel}>
-        {error && <p className={styles.errorBanner}>{error}</p>}
+      <div className="mff-box">
+        {error && <p className="mff-error">{error}</p>}
         {!error && rows.length === 0 && (
-          <p className={styles.empty}>No usage history yet - check back once the poller has run a few times.</p>
+          <p className="mff-empty">No usage history yet - check back once the poller has run a few times.</p>
         )}
 
         {partitionNames.map(name => (

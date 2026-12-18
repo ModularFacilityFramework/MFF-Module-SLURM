@@ -11,11 +11,10 @@ import { errorText } from '../admin/errorText';
 import { dayFirstText } from '../dateText';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
-import useHoldReload from '../useHoldReload';
 import { HelpIcon, HelpTip } from '../help';
 
 function DiffView({ diff }) {
-  if (!diff || !diff.changed) return <p className={styles.metaText}>No differences.</p>;
+  if (!diff || !diff.changed) return <p className="mff-meta">No differences.</p>;
   return (
     <div className={styles.diffView}>
       {diff.hunks.map((h, i) => (
@@ -34,7 +33,7 @@ function DiffView({ diff }) {
 
 function StepList({ steps }) {
   return (
-    <div className={styles.codeBlock}>
+    <div className={`mff-pre ${styles.tall}`}>
       {steps.map((s, i) => (
         <div key={i} className={s.ok ? styles.stepOk : styles.stepFail}>
           {s.ok ? 'ok    ' : 'FAILED'} {s.step}{s.detail ? ` - ${dayFirstText(s.detail)}` : ''}
@@ -44,7 +43,7 @@ function StepList({ steps }) {
   );
 }
 
-const STATUS_CHIP = { applied: 'chipGreen', rolled_back: 'chipWarning', rollback_failed: 'chipRed', interrupted: 'chipRed', applying: 'chipBlue' };
+const STATUS_CHIP = { applied: 'mff-chip-ok', rolled_back: 'mff-chip-warn', rollback_failed: 'mff-chip-danger', interrupted: 'mff-chip-danger', applying: 'mff-chip-info' };
 
 function ConfigTab({ coreApi, canWrite }) {
   const { apiGet, apiPost } = coreApi;
@@ -82,7 +81,7 @@ function ConfigTab({ coreApi, canWrite }) {
   const [outcome, setOutcome] = useState(null);
   // an edit is normally kept in page state; one too large for it is not
   const opened = files && files.configured ? files.files.find(f => f.file === selected) : null;
-  useHoldReload(coreApi, opened && content !== opened.content && !(drafts[selected] && drafts[selected].content === content),
+  coreApi.useHoldReload(!!(opened && content !== opened.content && !(drafts[selected] && drafts[selected].content === content)),
     'An edit of a Slurm config file that is too large to be kept');
 
   const load = useCallback((keepSelection = true) => {
@@ -112,11 +111,11 @@ function ConfigTab({ coreApi, canWrite }) {
     result: h => h.status
   }, 'config.history');
 
-  if (error && !files) return <p className={styles.errorBanner}>{error}</p>;
-  if (!files) return <p className={styles.loading}>Loading...</p>;
+  if (error && !files) return <p className="mff-error">{error}</p>;
+  if (!files) return <p className="mff-loading">Loading...</p>;
   if (!files.configured) {
     return (
-      <div className={styles.warningBanner}>
+      <div className="mff-warning">
         The config editor needs SSH access to the controller and nodes: {files.message}
         <br />See docs/MFF-Module-SLURM_slurm-config.md ("Editing the Slurm configuration") for the one-time setup.
       </div>
@@ -161,71 +160,70 @@ function ConfigTab({ coreApi, canWrite }) {
 
   return (
     <div>
-      {error && <p className={styles.errorBanner}>{error}</p>}
+      {error && <p className="mff-error">{error}</p>}
       {stillRunning && (
-        <p className={styles.warningBanner} role="status">
+        <p className="mff-warning" role="status">
           Config change #{latest.id} ({latest.fileName}) is still being applied. Press "Reload from controller" to see how it ends.
         </p>
       )}
       {needsAttention && (
-        <p className={styles.errorBanner}>
+        <p className="mff-error">
           The most recent config change (#{latest.id}, {latest.fileName}) ended as "{latest.status}". {dayFirstText(latest.detail)} <HelpIcon coreApi={coreApi} page="config" anchor="config-problems" label="this message" />
         </p>
       )}
 
       {applying && (
-        <p className={styles.warningBanner} role="status">Applying to the cluster... this can take several minutes - keep this page open.</p>
+        <p className="mff-warning" role="status">Applying to the cluster... this can take several minutes - keep this page open.</p>
       )}
 
       {detail && (
-        <div className={styles.modalOverlay} role="dialog" aria-modal="true">
-          <div className={styles.modal}>
-            <h4>Config change #{detail.id} - {detail.fileName}</h4>
-            <p>{detail.usernameLabel || detail.username} - {coreApi.dates.formatDateTime(detail.createdAt)} - <strong>{detail.status}</strong> ({detail.action})</p>
-            <p>{dayFirstText(detail.detail)}</p>
-            <p className={styles.metaText}>Diff</p>
-            <div className={styles.codeBlock}>{detail.diffText}</div>
-            <p className={styles.metaText}>Steps</p>
-            <StepList steps={detail.steps || []} />
-            <div className={styles.modalButtons}>
-              <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} onClick={() => setDetail(null)}>Close</button>
+        <coreApi.ui.Dialog title={`Config change #${detail.id} - ${detail.fileName}`} width={760} onClose={() => setDetail(null)}
+          actions={(
+            <>
               {canWrite && detail.beforeContent && (
-                <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`}
+                <button className="mff-btn mff-btn-danger"
                   disabled={busy} onClick={() => { apply(`/slurm/config/changes/${detail.id}/rollback`, { mode: 'auto' }); setDetail(null); }}>
                   Restore the version before this change
                 </button>
               )}
-            </div>
-          </div>
-        </div>
+              <button className="mff-btn" onClick={() => setDetail(null)}>Close</button>
+            </>
+          )}>
+          <p>{detail.usernameLabel || detail.username} - {coreApi.dates.formatDateTime(detail.createdAt)} - <strong>{detail.status}</strong> ({detail.action})</p>
+          <p>{dayFirstText(detail.detail)}</p>
+          <p className="mff-meta">Diff</p>
+          <div className={`mff-pre ${styles.tall}`}>{detail.diffText}</div>
+          <p className="mff-meta">Steps</p>
+          <StepList steps={detail.steps || []} />
+        </coreApi.ui.Dialog>
       )}
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
           <h4>Slurm configuration <HelpIcon coreApi={coreApi} page="config" label="Slurm configuration" /></h4>
-          <button className={`${styles.btn} ${styles.btnGray}`} disabled={applying} onClick={() => load(true)}>Reload from controller</button>
+          <button className="mff-btn mff-btn-small" disabled={applying} onClick={() => load(true)}>Reload from controller</button>
         </div>
-        <p className={styles.metaText}>
+        <p className="mff-meta">
           Read from {files.controllerHost}:{files.confDir}. slurmdbd.conf is deliberately not editable here (it holds the accounting database password).
           Settings that run programs as root (Prolog, Epilog, HealthCheckProgram, ...) cannot be changed from the app.
         </p>
-        <div className={styles.subTabBar}>
+        <div className="mff-tabs mff-subtabs" role="tablist">
           {files.files.map(f => (
-            <button key={f.file} className={`${styles.subTab} ${selected === f.file ? styles.subTabActive : ''}`} disabled={applying} onClick={() => pick(f.file)}>
+            <button key={f.file} className="mff-tab" role="tab" aria-selected={selected === f.file} disabled={applying} onClick={() => pick(f.file)}>
               {f.file}{f.exists ? '' : ' (not present)'}
             </button>
           ))}
         </div>
-        {current && current.error && <p className={styles.errorBanner}>Could not read {current.file}: {current.error}</p>}
+        {current && current.error && <p className="mff-error">Could not read {current.file}: {current.error}</p>}
         <textarea className={styles.configEditor} spellCheck={false} value={content} readOnly={!canWrite || applying}
           onChange={e => { setContent(e.target.value); keepDraft(current, e.target.value); setPreview(null); setOutcome(null); }} />
         {canWrite && (
-          <div className={styles.actionRow}>
-            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnBlue}`} disabled={!dirty || busy} onClick={review}>
+          <div className="mff-toolbar">
+            <button className="mff-btn mff-btn-primary" disabled={!dirty || busy} onClick={review}>
               {busy && !applying ? 'Checking...' : 'Review changes'}
             </button>
-            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnGray}`} disabled={!dirty || applying} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
-            {dirty && <span className={styles.mutedText}>unsaved edits - nothing has been sent to the cluster</span>}
+            <button className="mff-btn" disabled={!dirty || applying} onClick={() => { setContent(current.content); keepDraft(current, current.content); setPreview(null); }}>Discard edits</button>
+            {dirty && <span className="mff-muted">unsaved edits - nothing has been sent to the cluster</span>}
           </div>
         )}
       </div>
@@ -233,26 +231,26 @@ function ConfigTab({ coreApi, canWrite }) {
       {canWrite && preview && (
         <div className={styles.section}>
           <h4>Review: {preview.file}</h4>
-          {preview.errors.map(e => <p key={e} className={styles.errorBanner}>{e}</p>)}
-          {preview.warnings.map(w => <p key={w} className={styles.warningBanner}>{w}</p>)}
+          {preview.errors.map(e => <p key={e} className="mff-error">{e}</p>)}
+          {preview.warnings.map(w => <p key={w} className="mff-warning">{w}</p>)}
           <DiffView diff={preview.diff} />
           {preview.diff.changed && (
             <p><strong>To apply:</strong> {preview.actionDescription}{preview.reasons.length ? ` (${preview.reasons.join('; ')})` : ''}</p>
           )}
-          <div className={styles.formGrid}>
+          <div className="mff-form-grid">
             <label htmlFor="cfg-mode"><HelpTip coreApi={coreApi} tab="config" tipKey="apply_mode" anchor="config-change">How to apply</HelpTip></label>
-            <select id="cfg-mode" className={styles.inputWide} value={mode} onChange={e => setMode(e.target.value)}>
+            <select id="cfg-mode" className="mff-input mff-input-block" value={mode} onChange={e => setMode(e.target.value)}>
               <option value="auto">Automatic (what the change needs)</option>
               <option value="restart">Always restart slurmctld and every slurmd</option>
             </select>
           </div>
-          <p className={styles.metaText}>
+          <p className="mff-meta">
             Applies to the controller and every node. The previous file is backed up first. If a daemon fails to come back, or any node
             that was healthy is not healthy again within the time limit, the previous files are restored automatically and the daemons
             restarted again. Running jobs are not cancelled by a slurmd restart. This can take several minutes - keep this page open.
           </p>
-          <div className={styles.actionRow}>
-            <button className={`${styles.btn} ${styles.btnStandalone} ${styles.btnRed}`} disabled={!preview.canApply || busy}
+          <div className="mff-toolbar">
+            <button className="mff-btn mff-btn-danger" disabled={!preview.canApply || busy}
               onClick={() => apply('/slurm/config/apply', { file: preview.file, content, baseSha: loadedSha, expectedNewSha: preview.newSha, mode })}>
               {applying ? 'Applying...' : 'Apply to the cluster'}
             </button>
@@ -265,7 +263,7 @@ function ConfigTab({ coreApi, canWrite }) {
           <h4>Result</h4>
           <p className={outcome.status === 'applied' ? styles.resultOk : styles.resultFail}>{dayFirstText(outcome.detail)}</p>
           {outcome.skippedHosts && outcome.skippedHosts.length > 0 && (
-            <p className={styles.warningBanner}>Skipped (down, unreachable): {outcome.skippedHosts.map(s => s.host).join(', ')} - they keep the old file until fixed by hand.</p>
+            <p className="mff-warning">Skipped (down, unreachable): {outcome.skippedHosts.map(s => s.host).join(', ')} - they keep the old file until fixed by hand.</p>
           )}
           <StepList steps={outcome.steps || []} />
         </div>
@@ -273,8 +271,8 @@ function ConfigTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <h4>History <HelpIcon coreApi={coreApi} page="config" anchor="config-history" label="History" /></h4>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead><tr>
               <Th coreApi={coreApi} table={historyTable} column="id" label="Number">#</Th>
               <Th coreApi={coreApi} table={historyTable} column="when">When</Th>
@@ -288,8 +286,8 @@ function ConfigTab({ coreApi, canWrite }) {
               {historyTable.rows.map(h => (
                 <tr key={h.id}>
                   <td>{h.id}</td><td>{coreApi.dates.formatDateTime(h.createdAt)}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
-                  <td><span className={`${styles.chip} ${styles[STATUS_CHIP[h.status]] || styles.chipGray}`}>{h.status}</span></td>
-                  <td><button className={`${styles.btn} ${styles.btnGray}`} onClick={() => openDetail(h.id)}>Details</button></td>
+                  <td><span className={`mff-chip ${STATUS_CHIP[h.status] || 'mff-chip-muted'}`}>{h.status}</span></td>
+                  <td><button className="mff-btn mff-btn-small" onClick={() => openDetail(h.id)}>Details</button></td>
                 </tr>
               ))}
               {history.length === 0 && <tr><td colSpan={7}>No config changes made through the app yet.</td></tr>}

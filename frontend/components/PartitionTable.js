@@ -1,6 +1,5 @@
 import React from 'react';
 import { useTable, Th } from './sortableTable';
-import styles from '../styles/Slurm.module.css';
 
 function PartitionTable({ partitions, coreApi }) {
   const table = useTable(coreApi, partitions, {
@@ -9,11 +8,11 @@ function PartitionTable({ partitions, coreApi }) {
     nodes: { value: p => p.nodesIdle, type: 'number' },
     cpus: { value: p => p.cpusAllocated, type: 'number' }
   }, 'monitor.partitions');
-  if (partitions.length === 0) return <p className={styles.empty}>No partitions reported by Slurm.</p>;
+  if (partitions.length === 0) return <p className="mff-empty">No partitions reported by Slurm.</p>;
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
+    <div className="mff-table-wrap">
+      <table className="mff-table">
         <thead>
           <tr>
             <Th coreApi={coreApi} table={table} column="name">Partition</Th>
@@ -27,7 +26,7 @@ function PartitionTable({ partitions, coreApi }) {
             <tr key={p.name}>
               <td>{p.name}</td>
               <td>
-                <span className={`${styles.chip} ${p.state === 'UP' ? styles.chipGreen : styles.chipRed}`}>
+                <span className={`mff-chip ${p.state === 'UP' ? 'mff-chip-ok' : 'mff-chip-danger'}`}>
                   {p.state}
                 </span>
               </td>

@@ -32,19 +32,15 @@ module.exports = function register(coreApi) {
   // Daily GPU allocation -> Slurm quota sync (off until switched on in
   // the Allocations tab).
   startAllocationScheduler(modulePool, moduleApi);
-  // Members who left a project lose their folder access (core >= 0.1.355).
+  // Members who left a project lose their folder access.
   startProjectRecheck(moduleApi, modulePool);
-  // Core's Resources column and node draining (core >= 0.1.335).
-  if (typeof coreApi.registerResourceProvider === 'function') {
-    coreApi.registerResourceProvider(resourceProvider({ pool: modulePool, coreApi }));
-  }
-  // This module's part of core's daily report (core >= 0.1.379).
-  if (typeof coreApi.registerDailyReport === 'function') {
-    coreApi.registerDailyReport(span => dailyReport.build(span, { pool: modulePool }), { area: 'computing' });
-  }
+  // Core's Resources column and node draining.
+  coreApi.registerResourceProvider(resourceProvider({ pool: modulePool, coreApi }));
+  // This module's part of core's daily report.
+  coreApi.registerDailyReport(span => dailyReport.build(span, { pool: modulePool }), { area: 'computing' });
   // How other modules' report parts ask how their jobs stand: core hands it
   // to them while it makes the report.
-  if (typeof coreApi.registerJobStates === 'function') coreApi.registerJobStates(jobStates);
+  coreApi.registerJobStates(jobStates);
   const router = express.Router();
   router.use(buildSlurmRouter(moduleApi));
   // Management: Slurm users/accounts, runtime partition/node

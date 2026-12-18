@@ -1,56 +1,13 @@
-/* Colours and sizes come from core's theme (core >= 0.1.275, see "Theme and
-   layout" in the Module UI Guide): only CSS variables, never a hex or rgb
-   value, so dark mode follows for free. The page has no title of its own (its
-   tab names it) and no outer padding: core gives 8 px around every page. */
-
-/* --- Page-level container --- */
-
-.widgetContainer {
-}
-
-/* --- Loading / empty / error states --- */
-
-.loading {
-  text-align: center;
-  padding: 20px;
-  color: var(--ink-muted);
-}
-
-.empty {
-  padding: 20px;
-  color: var(--ink-muted);
-  font-style: italic;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-.errorBanner {
-  text-align: center;
-  padding: 20px;
-  color: var(--danger);
-  background-color: var(--surface-alt);
-  border: 1px solid var(--danger);
-  border-radius: 4px;
-  margin: 10px 0;
-}
-
-.warningBanner {
-  border: 1px solid var(--status-warn);
-  background-color: var(--surface-alt);
-  color: var(--ink);
-  border-radius: 4px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  font-size: 14px;
-}
-
-/* --- Panels / sections --- */
+/* Buttons, tables, tabs, fields, boxes, chips and messages come from core's
+   shared mff- classes (core's styles/shared.css). Only what core cannot have
+   is here: this module's spacing, the node recovery steps, the config editor
+   and its diff view. Colours only through core's variables. */
 
 .section {
   margin-bottom: 20px;
 }
 
-/* Structural only (title + action button in a row). */
+/* Title and action button in a row. */
 .tabHeader {
   display: flex;
   align-items: center;
@@ -58,232 +15,20 @@
   margin-bottom: 12px;
 }
 
-/* Structural only - a row of controls (select + button, or several
-   buttons) that need visible separation regardless of .btn + .btn. */
-.actionRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
+/* Plain output that scrolls (used with mff-pre). */
+.tall { max-height: 260px; overflow: auto; }
+.short { max-height: 220px; overflow: auto; }
 
-.panel {
-  background-color: var(--surface);
-  color: var(--ink);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-.panel h4 {
-  margin-top: 0;
-}
-
-/* --- Stat tiles --- */
-
-.statsRow {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.statTile {
-  background-color: var(--surface-alt);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 10px 16px;
-  min-width: 100px;
-}
-
-.statTile strong {
-  display: block;
-  font-size: 18px;
-}
-
-.statTile span {
-  font-size: 11px;
-  color: var(--ink-muted);
-}
-
-/* --- Top-level tab bar: one compact row like core's own (13 px text, 2 px
-   brand line under the active tab) --- */
-
-.topTabBar {
+.checkGrid {
   display: flex;
   flex-wrap: wrap;
-  background-color: var(--surface-alt);
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
-}
-
-.topTab {
-  padding: 6px 14px;
-  cursor: pointer;
-  background-color: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  font-weight: normal;
+  gap: 6px 14px;
+  max-height: 140px;
+  overflow-y: auto;
   font-size: 13px;
-  color: var(--ink);
 }
 
-.topTab:hover {
-  background-color: var(--surface-hover);
-}
-
-.topTabActive {
-  background-color: var(--surface);
-  border-bottom: 2px solid var(--brand);
-  color: var(--brand);
-  font-weight: 600;
-}
-
-/* --- Sub-tab bar (same rules as the tab above) --- */
-
-.subTabBar {
-  display: flex;
-  background-color: var(--surface-alt);
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 0;
-}
-
-.subTab {
-  padding: 6px 14px;
-  cursor: pointer;
-  background-color: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  font-weight: normal;
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.subTab:hover {
-  background-color: var(--surface-hover);
-}
-
-.subTabActive {
-  background-color: var(--surface);
-  border-bottom: 2px solid var(--brand);
-  color: var(--brand);
-  font-weight: 600;
-}
-
-.subTabPanel {
-  background-color: var(--surface);
-  color: var(--ink);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 0 0 4px 4px;
-  margin-bottom: 20px;
-}
-
-/* --- Tables --- */
-
-.tableWrapper {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  overflow: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.table thead {
-  background-color: var(--surface-alt);
-}
-
-.table th {
-  padding: 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-
-.table td {
-  padding: 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-
-.table tbody tr:hover {
-  background-color: var(--surface-hover);
-}
-
-/* --- Chips (state/status pills): status colours for state, info for
-   information --- */
-
-.chip {
-  display: inline-block;
-  padding: 2px 6px;
-  margin: 1px 3px 1px 0;
-  border-radius: 3px;
-  font-size: 11px;
-  color: var(--on-chrome);
-}
-
-.chipGreen { background-color: var(--status-ok); }
-.chipBlue { background-color: var(--info); }
-.chipRed { background-color: var(--status-danger); }
-.chipGray { background-color: var(--ink-muted); }
-.chipWarning { background-color: var(--status-warn); color: var(--on-accent); }
-
-/* --- Buttons, by intent: primary (brand), info, danger (delete, restart,
-   apply), secondary (outline) --- */
-
-.btn {
-  padding: 4px 10px;
-  color: var(--on-chrome);
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.btn + .btn {
-  margin-left: 6px;
-}
-
-.btnStandalone {
-  padding: 6px 14px;
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btnGreen, .btnBlue { background-color: var(--brand); }
-.btnGreen:hover:not(:disabled), .btnBlue:hover:not(:disabled) { background-color: var(--brand-light); }
-.btnGreen:active:not(:disabled), .btnBlue:active:not(:disabled) { background-color: var(--brand-dark); }
-.btnTeal { background-color: var(--info); }
-.btnRed { background-color: var(--danger); }
-.btnGray {
-  background-color: transparent;
-  border-color: var(--line);
-  color: var(--ink);
-}
-.btnGray:hover:not(:disabled) { background-color: var(--surface-hover); }
-
-/* --- Form inputs (add-row forms, e.g. Job Profiles tab) --- */
-
-.input {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 13px;
-  background-color: var(--surface);
-  color: var(--ink);
-}
-
-/* --- Misc small text (result lines, etc.) --- */
-
+/* Result of a restart or a change. */
 .resultLine {
   font-size: 11px;
   font-family: monospace;
@@ -293,8 +38,7 @@
 .resultOk { color: var(--status-ok); }
 .resultFail { color: var(--danger); }
 
-/* --- Node recovery run (steps list) --- */
-
+/* Node recovery run (steps list). */
 .recoverSteps { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; }
 .recoverStep { margin: 3px 0; }
 .recoverStepTitle { font-weight: 600; }
@@ -306,97 +50,8 @@
 .stepMuted { color: var(--ink-muted); }
 .recoverReason { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--danger); border-radius: 4px; color: var(--danger); background: var(--surface-alt); font-size: 12px; white-space: pre-wrap; }
 .recoverSetup { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--status-warn); border-radius: 4px; color: var(--ink); background: var(--surface-alt); font-size: 12px; white-space: pre-wrap; }
-.recoverLog { max-height: 220px; overflow: auto; font-family: monospace; font-size: 11px; background: var(--surface-alt); color: var(--ink); padding: 6px; border-radius: 4px; white-space: pre-wrap; }
 
-.metaText {
-  color: var(--ink-muted);
-  font-size: 14px;
-}
-
-/* --- Admin dialogs, forms, config editor (Users/Accounts/Runtime/Config/Audit tabs) --- */
-
-.modalOverlay {
-  position: fixed;
-  inset: 0;
-  background-color: color-mix(in srgb, var(--chrome) 55%, transparent);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.modal {
-  background-color: var(--surface);
-  color: var(--ink);
-  border-radius: 6px;
-  max-width: 760px;
-  width: 100%;
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 20px;
-  box-shadow: 0 8px 30px color-mix(in srgb, var(--chrome) 45%, transparent);
-}
-
-.modal h4 {
-  margin-top: 0;
-}
-
-.modalButtons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.formGrid {
-  display: grid;
-  grid-template-columns: 170px 1fr;
-  gap: 8px 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.formGrid label {
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.inputWide {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 13px;
-  background-color: var(--surface);
-  color: var(--ink);
-}
-
-.checkGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  max-height: 140px;
-  overflow-y: auto;
-  font-size: 13px;
-}
-
-.codeBlock {
-  background-color: var(--surface-alt);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-family: monospace;
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
-  margin: 6px 0;
-  max-height: 260px;
-  overflow: auto;
-}
-
+/* Config editor and its diff view. */
 .configEditor {
   width: 100%;
   box-sizing: border-box;
@@ -430,5 +85,3 @@
 .diffSep { background-color: var(--surface-alt); color: var(--ink-muted); padding: 2px 8px; }
 
 .stepFail { color: var(--danger); font-weight: bold; }
-.mutedText { color: var(--ink-muted); font-size: 12px; }
-.filterInput { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; min-width: 220px; background-color: var(--surface); color: var(--ink); }

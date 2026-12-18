@@ -14,11 +14,11 @@ import { dayFirstText } from '../dateText';
 import { HelpIcon, HelpTip } from '../help';
 
 const STATUS = {
-  mapped: ['Mapped', 'chipGreen'],
-  unmapped: ['No Slurm account', 'chipRed'],
-  account_missing: ['Account missing in Slurm', 'chipRed'],
-  data_problem: ['Bad allocation data', 'chipRed'],
-  ignored: ['Ignored', 'chipGray']
+  mapped: ['Mapped', 'mff-chip-ok'],
+  unmapped: ['No Slurm account', 'mff-chip-danger'],
+  account_missing: ['Account missing in Slurm', 'mff-chip-danger'],
+  data_problem: ['Bad allocation data', 'mff-chip-danger'],
+  ignored: ['Ignored', 'mff-chip-muted']
 };
 const LINE_STATE = { active: 'active', upcoming: 'upcoming', expired: 'ended' };
 
@@ -32,19 +32,19 @@ function GroupRow({ g, accountNames, onMap, busy, canWrite, coreApi }) {
     note: l => l.label
   }, `allocations.lines.${g.groupId}`);
   const [open, setOpen] = usePageState(`allocations.open.${g.groupId}`, false, v => typeof v === 'boolean');
-  const [label, chip] = STATUS[g.status] || [g.status, 'chipGray'];
+  const [label, chip] = STATUS[g.status] || [g.status, 'mff-chip-muted'];
   const value = g.status === 'ignored' ? '__ignore' : g.source === 'manual' && g.account ? g.account : '__auto';
   const autoText = g.suggestion ? `automatic: ${g.suggestion}` : 'automatic: no account with this name';
   return (
     <>
       <tr>
         <td>
-          <button className={`${styles.btn} ${styles.btnGray}`} onClick={() => setOpen(o => !o)} aria-label={`lines of ${g.groupName}`}>{open ? '-' : '+'}</button>{' '}
-          {g.groupName}{!g.nameKnown && <span className={styles.mutedText}> (name not known yet)</span>}
-          {g.datesAssumed && <span className={`${styles.chip} ${styles.chipWarning}`} title="Some lines have no real dates in finance; they are read as their whole financial year. Correct them in finance.">dates assumed</span>}
+          <button className="mff-btn mff-btn-small" onClick={() => setOpen(o => !o)} aria-label={`lines of ${g.groupName}`}>{open ? '-' : '+'}</button>{' '}
+          {g.groupName}{!g.nameKnown && <span className="mff-muted"> (name not known yet)</span>}
+          {g.datesAssumed && <span className="mff-chip mff-chip-warn" title="Some lines have no real dates in finance; they are read as their whole financial year. Correct them in finance.">dates assumed</span>}
         </td>
         <td>
-          <select aria-label={`Slurm account for ${g.groupName}`} className={styles.input} disabled={busy || !canWrite} value={value}
+          <select aria-label={`Slurm account for ${g.groupName}`} className="mff-input" disabled={busy || !canWrite} value={value}
             onChange={e => onMap(g, e.target.value)}>
             <option value="__auto">({autoText})</option>
             {accountNames.map(a => <option key={a} value={a}>{a}</option>)}
@@ -54,14 +54,14 @@ function GroupRow({ g, accountNames, onMap, busy, canWrite, coreApi }) {
         <td><strong>{g.quotaToday}</strong></td>
         <td>{g.account ? (g.accountCurrentGpu === null ? 'unlimited' : g.accountCurrentGpu) : '-'}</td>
         <td>{g.nextChange ? `${g.nextChange.quota} from ${coreApi.dates.formatDate(g.nextChange.date)}` : '-'}</td>
-        <td><span className={`${styles.chip} ${styles[chip]}`}>{label}</span>{g.account && g.status !== 'ignored' && g.inSync === false ? ' will change' : ''}</td>
+        <td><span className={`mff-chip ${chip}`}>{label}</span>{g.account && g.status !== 'ignored' && g.inSync === false ? ' will change' : ''}</td>
       </tr>
       {open && (
         <tr>
           <td colSpan={6}>
-            {g.problems.map(p => <div key={`p${p.id}`} className={styles.errorBanner}>Line #{p.id}: {dayFirstText(p.reason)}</div>)}
-            {g.lines.length === 0 ? <span className={styles.mutedText}>No allocation lines.</span> : (
-              <table className={styles.table}>
+            {g.problems.map(p => <div key={`p${p.id}`} className="mff-error">Line #{p.id}: {dayFirstText(p.reason)}</div>)}
+            {g.lines.length === 0 ? <span className="mff-muted">No allocation lines.</span> : (
+              <table className="mff-table">
                 <thead><tr>
                   <Th coreApi={coreApi} table={lineTable} column="id">Line</Th>
                   <Th coreApi={coreApi} table={lineTable} column="gpus">GPUs</Th>
@@ -149,70 +149,70 @@ function AllocationsTab({ coreApi, canWrite }) {
     await refresh();
   });
 
-  if (!data) return error ? <p className={styles.errorBanner}>{error}</p> : <p className={styles.loading}>Loading...</p>;
+  if (!data) return error ? <p className="mff-error">{error}</p> : <p className="mff-loading">Loading...</p>;
 
   const unmapped = data.groups.filter(g => g.status === 'unmapped' || g.status === 'account_missing');
   const last = data.runs[0];
 
   return (
     <div>
-      {error && <p className={styles.errorBanner}>{error}</p>}
+      {error && <p className="mff-error">{error}</p>}
       {data.financeError && (
-        <p className={styles.errorBanner}>Could not read the allocations from the finance module: {dayFirstText(data.financeError)}. Nothing in Slurm is changed while this lasts. <HelpIcon coreApi={coreApi} page="allocations" anchor="allocations-problems" label="this message" /></p>
+        <p className="mff-error">Could not read the allocations from the finance module: {dayFirstText(data.financeError)}. Nothing in Slurm is changed while this lasts. <HelpIcon coreApi={coreApi} page="allocations" anchor="allocations-problems" label="this message" /></p>
       )}
       {unmapped.length > 0 && (
-        <p className={styles.warningBanner}>
+        <p className="mff-warning">
           {unmapped.length} group(s) have no usable Slurm account ({unmapped.map(g => g.groupName).join(', ')}). They are skipped until you pick an account for them or ignore them.
         </p>
       )}
       {data.unassigned.length > 0 && (
-        <p className={styles.warningBanner}>{data.unassigned.length} allocation line(s) in finance have no group and are ignored.</p>
+        <p className="mff-warning">{data.unassigned.length} allocation line(s) in finance have no group and are ignored.</p>
       )}
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
           <h4>GPU allocations - today is {coreApi.dates.formatDate(data.date)} <HelpIcon coreApi={coreApi} page="allocations" label="GPU allocations" /></h4>
           <div>
-            {canWrite && <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>}
-            {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>}
-            <button className={`${styles.btn} ${styles.btnGray}`} disabled={busy} onClick={refresh}>Refresh</button>
+            {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" disabled={busy} onClick={() => sync(true)}>Preview</button>}
+            {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>}
+            <button className="mff-btn mff-btn-small" disabled={busy} onClick={refresh}>Refresh</button>
           </div>
         </div>
-        <p className={styles.metaText}>
+        <p className="mff-meta">
           Each group's Slurm account gets a GPU quota (GrpTRES gres/gpu) equal to the total of its allocation lines active today
           (from and to dates both included). When a line ends or a new one starts, the quota follows at the next sync.
         </p>
 
-        <div className={styles.actionRow}>
+        <div className="mff-toolbar">
           <label>
             <input type="checkbox" checked={auto} disabled={busy || !canWrite} onChange={e => change({ auto: e.target.checked })} /> Sync automatically every day at{' '}
           </label>
-          <select aria-label="Sync hour" className={styles.input} value={hour} disabled={busy || !canWrite} onChange={e => change({ hour: Number(e.target.value) })}>
+          <select aria-label="Sync hour" className="mff-input" value={hour} disabled={busy || !canWrite} onChange={e => change({ hour: Number(e.target.value) })}>
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
           </select>
-          <span className={styles.mutedText}> server time </span>
+          <span className="mff-muted"> server time </span>
           <HelpTip coreApi={coreApi} tab="allocations" tipKey="auto_sync" anchor="allocations-sync" />
-          {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>}
-          <span className={styles.mutedText}>
+          {canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" disabled={busy} onClick={saveSettings}>Save</button>}
+          <span className="mff-muted">
             {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
             {last ? ` Last run: ${coreApi.dates.formatDateTime(last.createdAt)} (${last.triggerType}, ${last.status}) - ${dayFirstText(last.summary)}` : ' It has not run yet.'}
           </span>
         </div>
 
         {result && (
-          <div className={`${styles.panel} ${result.status === 'error' || result.status === 'refused' ? styles.errorBanner : ''}`}>
+          <div className={`mff-box ${result.status === 'error' || result.status === 'refused' ? 'mff-error' : ''}`}>
             <strong>{result.dryRun ? 'Preview' : 'Result'}: {dayFirstText(result.message)}</strong>
             {result.changed.map(c => (
               <div key={c.account}>{c.account}: {c.from === null ? 'unlimited' : c.from} -&gt; {c.to} GPUs</div>
             ))}
-            {result.skipped.map(s => <div key={`s${s.target}`} className={styles.mutedText}>Skipped {s.target}: {dayFirstText(s.reason)}</div>)}
-            {result.errors.map(e => <div key={`e${e.account}`} className={styles.errorBanner}>{e.account} FAILED: {dayFirstText(e.detail)}</div>)}
-            {!result.dryRun && result.changed.length > 0 && <div className={styles.mutedText}>Every change is recorded in the Audit tab.</div>}
+            {result.skipped.map(s => <div key={`s${s.target}`} className="mff-muted">Skipped {s.target}: {dayFirstText(s.reason)}</div>)}
+            {result.errors.map(e => <div key={`e${e.account}`} className="mff-error">{e.account} FAILED: {dayFirstText(e.detail)}</div>)}
+            {!result.dryRun && result.changed.length > 0 && <div className="mff-muted">Every change is recorded in the Audit tab.</div>}
           </div>
         )}
 
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 <Th coreApi={coreApi} table={table} column="group">Group</Th>
@@ -224,7 +224,7 @@ function AllocationsTab({ coreApi, canWrite }) {
               </tr>
             </thead>
             <tbody>
-              {data.groups.length === 0 && <tr><td colSpan={6} className={styles.empty}>No allocation lines yet.</td></tr>}
+              {data.groups.length === 0 && <tr><td colSpan={6} className="mff-empty">No allocation lines yet.</td></tr>}
               {table.rows.map(g => <GroupRow key={g.groupId} coreApi={coreApi} g={g} accountNames={data.accountNames} onMap={mapGroup} busy={busy} canWrite={canWrite} />)}
             </tbody>
           </table>

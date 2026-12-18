@@ -46,12 +46,12 @@ function LogsTab({ coreApi }) {
   return (
     <div>
       <div className={styles.tabHeader}><h4>Logs <HelpIcon coreApi={coreApi} page="logs" label="Logs" /></h4></div>
-      <p className={styles.metaText}>Downloads the most recent lines of the Slurm controller's log
+      <p className="mff-meta">Downloads the most recent lines of the Slurm controller's log
         (<code>slurmctld.log</code>) over SSH.</p>
-      <button className={`${styles.btn} ${styles.btnTeal} ${styles.btnStandalone}`} onClick={download} disabled={busy}>
+      <button className="mff-btn mff-btn-primary" onClick={download} disabled={busy}>
         {busy ? 'Downloading…' : 'Download controller log'}
       </button>
-      {error && <p className={styles.errorBanner}>{error}</p>}
+      {error && <p className="mff-error">{error}</p>}
     </div>
   );
 }

@@ -29,23 +29,23 @@ function AuditTab({ coreApi }) {
     result: r => (r.success ? 'ok' : 'failed')
   }, 'audit.log');
 
-  if (error) return <p className={styles.errorBanner}>{error}</p>;
-  if (!rows) return <p className={styles.loading}>Loading...</p>;
+  if (error) return <p className="mff-error">{error}</p>;
+  if (!rows) return <p className="mff-loading">Loading...</p>;
 
   return (
     <div className={styles.section}>
       <div className={styles.tabHeader}>
         <h4>Admin audit log <HelpIcon coreApi={coreApi} page="audit" label="Audit log" /></h4>
         <div>
-          <select className={styles.input} value={category} onChange={e => setCategory(e.target.value)}>
+          <select className="mff-input" value={category} onChange={e => setCategory(e.target.value)}>
             <option value="">All</option>
             {['user', 'account', 'runtime', 'config'].map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button>
+          <button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button>
         </div>
       </div>
-      <div className={styles.tableWrapper}>
-        <table className={styles.table}>
+      <div className="mff-table-wrap">
+        <table className="mff-table">
           <thead><tr>
             <Th coreApi={coreApi} table={table} column="when">When</Th>
             <Th coreApi={coreApi} table={table} column="who">Who</Th>
@@ -62,18 +62,18 @@ function AuditTab({ coreApi }) {
                   <td>{r.usernameLabel || r.username}</td>
                   <td>{r.category} / {r.action}</td>
                   <td>{r.target}</td>
-                  <td><span className={`${styles.chip} ${r.success ? styles.chipGreen : styles.chipRed}`}>{r.success ? 'ok' : 'failed'}</span></td>
-                  <td><button className={`${styles.btn} ${styles.btnGray}`} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'Details'}</button></td>
+                  <td><span className={`mff-chip ${r.success ? 'mff-chip-ok' : 'mff-chip-danger'}`}>{r.success ? 'ok' : 'failed'}</span></td>
+                  <td><button className="mff-btn mff-btn-small" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'Details'}</button></td>
                 </tr>
                 {open === r.id && (
                   <tr>
                     <td colSpan={6}>
-                      <p className={styles.metaText}>Commands</p>
-                      <div className={styles.codeBlock}>{dayFirstText((Array.isArray(r.commands) ? r.commands : [String(r.commands)]).join('\n'))}</div>
-                      <p className={styles.metaText}>State before / changes</p>
-                      <div className={styles.codeBlock}>{dayFirstText(JSON.stringify(r.beforeState, null, 2))}</div>
-                      <p className={styles.metaText}>Result</p>
-                      <div className={styles.codeBlock}>{dayFirstText(r.detail)}</div>
+                      <p className="mff-meta">Commands</p>
+                      <div className={`mff-pre ${styles.tall}`}>{dayFirstText((Array.isArray(r.commands) ? r.commands : [String(r.commands)]).join('\n'))}</div>
+                      <p className="mff-meta">State before / changes</p>
+                      <div className={`mff-pre ${styles.tall}`}>{dayFirstText(JSON.stringify(r.beforeState, null, 2))}</div>
+                      <p className="mff-meta">Result</p>
+                      <div className={`mff-pre ${styles.tall}`}>{dayFirstText(r.detail)}</div>
                     </td>
                   </tr>
                 )}

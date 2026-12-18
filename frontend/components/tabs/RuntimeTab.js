@@ -29,14 +29,14 @@ function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCance
     onSubmit(body, forgetDraft);
   }
   return (
-    <FormModal title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} busyLabel="Saving..." busy={busy} error={error} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }}>
-      <div className={styles.formGrid}>
+    <FormModal coreApi={coreApi} title={`Partition ${partition.name}`} submitDisabled={nodes.length === 0} busyLabel="Saving..." busy={busy} error={error} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }}>
+      <div className="mff-form-grid">
         <label htmlFor="part-state">State</label>
-        <select id="part-state" className={styles.inputWide} value={state} onChange={e => setState(e.target.value)}>
+        <select id="part-state" className="mff-input mff-input-block" value={state} onChange={e => setState(e.target.value)}>
           {[...new Set([partition.state, ...states])].map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         <label htmlFor="part-time"><HelpTip coreApi={coreApi} tab="runtime" tipKey="max_time" anchor="runtime-change">MaxTime</HelpTip></label>
-        <input id="part-time" className={styles.inputWide} value={maxTime} onChange={e => setMaxTime(e.target.value)} placeholder="INFINITE, 60, 12:00:00, 7-00:00:00" />
+        <input id="part-time" className="mff-input mff-input-block" value={maxTime} onChange={e => setMaxTime(e.target.value)} placeholder="INFINITE, 60, 12:00:00, 7-00:00:00" />
         <label>Nodes</label>
         <div className={styles.checkGrid}>
           {allNodes.map(n => (
@@ -44,7 +44,7 @@ function PartitionForm({ coreApi, partition, states, allNodes, onSubmit, onCance
           ))}
         </div>
       </div>
-      <p className={styles.warningBanner}>Runtime change only: slurmctld forgets it on restart unless slurm.conf is changed too (Config tab).</p>
+      <p className="mff-warning">Runtime change only: slurmctld forgets it on restart unless slurm.conf is changed too (Config tab).</p>
     </FormModal>
   );
 }
@@ -54,14 +54,14 @@ function DrainForm({ coreApi, node, onSubmit, onCancel, busy, error }) {
   const key = `runtime.drain.${node.name}.reason`;
   const [reason, setReason] = usePageState(key, '', v => typeof v === 'string');
   return (
-    <FormModal title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3}
+    <FormModal coreApi={coreApi} title={`Drain node ${node.name}`} submitDisabled={reason.trim().length < 3}
       submitLabel="Drain" busyLabel="Draining..." busy={busy} error={error}
       onSubmit={() => onSubmit({ node: node.name, reason: reason.trim() }, () => forget(key))} onCancel={() => { forget(key); onCancel(); }}>
-      <div className={styles.formGrid}>
+      <div className="mff-form-grid">
         <label htmlFor="drain-reason"><HelpTip coreApi={coreApi} tab="runtime" tipKey="drain_reason" anchor="runtime-change">Reason</HelpTip></label>
-        <input id="drain-reason" className={styles.inputWide} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. replacing a GPU" />
+        <input id="drain-reason" className="mff-input mff-input-block" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. replacing a GPU" />
       </div>
-      <p className={styles.mutedText}>Running jobs finish; no new jobs start on the node.</p>
+      <p className="mff-muted">Running jobs finish; no new jobs start on the node.</p>
     </FormModal>
   );
 }
@@ -100,8 +100,8 @@ function RuntimeTab({ coreApi, canWrite }) {
     partitions: n => n.partitions.join(', ')
   }, 'runtime.nodes');
 
-  if (error) return <p className={styles.errorBanner}>{error}</p>;
-  if (!data) return <p className={styles.loading}>Loading...</p>;
+  if (error) return <p className="mff-error">{error}</p>;
+  if (!data) return <p className="mff-loading">Loading...</p>;
 
   // A form closes on success and stays open with the error otherwise.
   const submit = (url, body, forgetDraft) => direct.run(url, body).then(ok => { if (ok) { forgetDraft(); setForm(null); } });
@@ -110,7 +110,7 @@ function RuntimeTab({ coreApi, canWrite }) {
 
   return (
     <div>
-      {!form && direct.error && <p className={styles.errorBanner}>{direct.error}</p>}
+      {!form && direct.error && <p className="mff-error">{direct.error}</p>}
       {direct.notice}
       {canWrite && form && form.type === 'partition' && (
         <PartitionForm coreApi={coreApi} partition={form.partition} states={data.partitionStates} allNodes={data.nodes} onCancel={closeForm} busy={direct.busy} error={direct.error}
@@ -122,9 +122,9 @@ function RuntimeTab({ coreApi, canWrite }) {
       )}
 
       <div className={styles.section}>
-        <div className={styles.tabHeader}><h4>Partitions (live) <HelpIcon coreApi={coreApi} page="runtime" label="Runtime changes" /></h4><button className={`${styles.btn} ${styles.btnGray}`} onClick={refresh}>Refresh</button></div>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className={styles.tabHeader}><h4>Partitions (live) <HelpIcon coreApi={coreApi} page="runtime" label="Runtime changes" /></h4><button className="mff-btn mff-btn-small" onClick={refresh}>Refresh</button></div>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead><tr>
               <Th coreApi={coreApi} table={partitionTable} column="name">Partition</Th>
               <Th coreApi={coreApi} table={partitionTable} column="state">State</Th>
@@ -136,7 +136,7 @@ function RuntimeTab({ coreApi, canWrite }) {
               {partitionTable.rows.map(p => (
                 <tr key={p.name}>
                   <td>{p.name}</td><td>{p.state}</td><td>{p.maxTime}</td><td>{p.nodes.join(', ')}</td>
-                  <td>{canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} onClick={() => openForm({ type: 'partition', partition: p })}>Edit</button>}</td>
+                  <td>{canWrite && <button className="mff-btn mff-btn-small mff-btn-primary" onClick={() => openForm({ type: 'partition', partition: p })}>Edit</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -146,8 +146,8 @@ function RuntimeTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <h4>Nodes <HelpIcon coreApi={coreApi} page="runtime" anchor="runtime-change" label="Drain and resume" /></h4>
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead><tr>
               <Th coreApi={coreApi} table={nodeTable} column="name">Node</Th>
               <Th coreApi={coreApi} table={nodeTable} column="state">State</Th>
@@ -163,17 +163,17 @@ function RuntimeTab({ coreApi, canWrite }) {
                 return (
                   <tr key={n.name}>
                     <td>{n.name}</td>
-                    <td><span className={`${styles.chip} ${bad ? styles.chipRed : styles.chipGreen}`}>{n.state}</span>{n.accepted ? <span className={styles.mutedText}> accepted</span> : null}</td>
+                    <td><span className={`mff-chip ${bad ? 'mff-chip-danger' : 'mff-chip-ok'}`}>{n.state}</span>{n.accepted ? <span className="mff-muted"> accepted</span> : null}</td>
                     <td>{held ? `Held by ${n.heldBy.join(', ')} - ` : ''}{dayFirstText((held ? n.reason.replace(/^mff\([^)]*\): /, '') : n.reason) || '')}</td><td>{n.partitions.join(', ')}</td>
                     <td>
                       {canWrite && bad
-                        ? <button className={`${styles.btn} ${styles.btnGreen}`} disabled={direct.busy} onClick={() => direct.run('/slurm/admin/nodes/resume', { node: n.name, ...(held ? { overrideHold: true } : {}) })}>{held ? 'Resume anyway' : 'Resume'}</button>
+                        ? <button className="mff-btn mff-btn-small mff-btn-primary" disabled={direct.busy} onClick={() => direct.run('/slurm/admin/nodes/resume', { node: n.name, ...(held ? { overrideHold: true } : {}) })}>{held ? 'Resume anyway' : 'Resume'}</button>
                         : null}
                       {canWrite && !n.state.includes('DRAIN')
-                        ? <button className={`${styles.btn} ${styles.btnRed}`} onClick={() => openForm({ type: 'drain', node: n })}>Drain</button>
+                        ? <button className="mff-btn mff-btn-small mff-btn-danger" onClick={() => openForm({ type: 'drain', node: n })}>Drain</button>
                         : null}
                       {canWrite && n.outOfService
-                        ? <button className={`${styles.btn} ${styles.btnGray}`} disabled={direct.busy} title={n.accepted ? 'Put this node back in the daily report' : 'Leave this node out of the daily report while it stays as it is'} onClick={() => direct.run('/slurm/admin/nodes/accept', { node: n.name, accepted: !n.accepted })}>{n.accepted ? 'Report again' : 'Accept'}</button>
+                        ? <button className="mff-btn mff-btn-small" disabled={direct.busy} title={n.accepted ? 'Put this node back in the daily report' : 'Leave this node out of the daily report while it stays as it is'} onClick={() => direct.run('/slurm/admin/nodes/accept', { node: n.name, accepted: !n.accepted })}>{n.accepted ? 'Report again' : 'Accept'}</button>
                         : null}
                     </td>
                   </tr>

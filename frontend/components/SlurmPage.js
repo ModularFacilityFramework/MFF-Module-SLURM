@@ -23,7 +23,6 @@ import RuntimeTab from './tabs/RuntimeTab';
 import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
 import { usePageState } from './usePageState';
-import styles from '../styles/Slurm.module.css';
 import { dayFirstText } from './dateText';
 import { HelpIcon } from './help';
 import manifest from '../../module.manifest.json';
@@ -48,9 +47,8 @@ function SlurmPage({ coreApi }) {
   const access = useModuleAccess(manifest.id);
   const pages = access.pages || [];
   const visibleTabs = TABS.filter(tab => pages.includes(tab.page || tab.key));
-  // Read or write is core's too (core >= 0.1.328; an older core has no
-  // canWrite, and a page is then both).
-  const mayWrite = key => pages.includes(key) && (access.canWrite ? access.canWrite(key) : true);
+  // Read or write is core's too.
+  const mayWrite = key => pages.includes(key) && access.canWrite(key);
   // the Recover and restart buttons on the node tables belong to Runtime
   const canChangeNodes = mayWrite('runtime');
   // the cluster's state is loaded only for someone who has a tab that shows it
@@ -92,20 +90,22 @@ function SlurmPage({ coreApi }) {
   const showsCluster = currentTabKey === 'monitor' || currentTabKey === 'partitions';
 
   if (access.loading || (showsCluster && !stats && !error)) {
-    return <div className={styles.widgetContainer}><p className={styles.loading}>Loading...</p></div>;
+    return <p className="mff-loading">Loading...</p>;
   }
 
   return (
-    <div className={styles.widgetContainer}>
+    <>
       {visibleTabs.length === 0 ? (
-        <p className={styles.empty}>You don't have access to any tab in this module. <HelpIcon coreApi={coreApi} page="faq" anchor="faq-tabs" label="this message" /></p>
+        <p className="mff-empty">You don't have access to any tab in this module. <HelpIcon coreApi={coreApi} page="faq" anchor="faq-tabs" label="this message" /></p>
       ) : (
         <>
-          <div className={styles.topTabBar}>
+          <div className="mff-tabs" role="tablist">
             {visibleTabs.map(tab => (
               <button
                 key={tab.key}
-                className={`${styles.topTab} ${currentTabKey === tab.key ? styles.topTabActive : ''}`}
+                className="mff-tab"
+                role="tab"
+                aria-selected={currentTabKey === tab.key}
                 onClick={() => setActiveTab(tab.key)}
               >
                 {tab.label}
@@ -114,7 +114,7 @@ function SlurmPage({ coreApi }) {
           </div>
 
           {showsCluster && error && (
-            <p className={styles.errorBanner}>{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p>
+            <p className="mff-error">{error} <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-problems" label="this message" /></p>
           )}
           {currentTabKey === 'monitor' && !error && (
             <MonitorTab
@@ -150,7 +150,7 @@ function SlurmPage({ coreApi }) {
           {currentTabKey === 'job-profiles' && <JobProfilesTab coreApi={coreApi} canWrite={mayWrite('job_profiles')} />}
         </>
       )}
-    </div>
+    </>
   );
 }
 

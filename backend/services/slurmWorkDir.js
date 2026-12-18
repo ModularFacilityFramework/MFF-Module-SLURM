@@ -118,9 +118,6 @@ async function checkIn(workspacePath, realWorkspace, caller, workDir, allowed) {
 
 // The project owner's workspace, for a submitter who may write in the project.
 async function ownerWorkspace(coreApi, req, projectId) {
-  if (typeof coreApi.getProjectWorkspace !== 'function') {
-    throw new Refused('no_workspace', 'This core cannot tell whose storage a project uses, so no project job folder can be checked. Update mff-core.', 503);
-  }
   const project = await coreApi.getProjectWorkspace(req.user, projectId);
   if (project && project.active && project.path && project.can_write === true) return project.path;
   const why = (project && project.reason) || null;
@@ -141,9 +138,6 @@ async function ownerWorkspace(coreApi, req, projectId) {
 // With a projectId the folder may instead be the submitter's own folder for
 // that project in the project owner's workspace; workspace is then the owner's.
 async function checkWorkDir(coreApi, req, caller, workDir, projectId) {
-  if (typeof coreApi.getUserWorkspacePath !== 'function') {
-    throw new Refused('no_workspace', 'This core cannot tell where user workspaces are, so no job folder can be checked. Update mff-core.', 503);
-  }
   const inProject = projectId !== undefined && projectId !== null;
   const workspace = await coreApi.getUserWorkspacePath(req.user);
   const realWorkspace = workspace && workspace.active && workspace.path ? await real(workspace.path) : null;
