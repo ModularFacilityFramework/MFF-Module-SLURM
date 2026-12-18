@@ -8,14 +8,20 @@ import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { numberOrEmpty } from '../tableValues';
-import { formatDate, formatMonth, dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 import { HelpIcon } from '../help';
 
 const GRANULARITIES = ['day', 'month', 'year'];
 
-function formatPeriod(period, granularity) {
-  if (granularity === 'day') return formatDate(period);
-  if (granularity === 'month') return formatMonth(period);
+// '2026-11' -> Nov 2026
+function formatMonth(dates, period) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(period));
+  return m && dates.MONTHS_SHORT[Number(m[2]) - 1] ? `${dates.MONTHS_SHORT[Number(m[2]) - 1]} ${m[1]}` : String(period);
+}
+
+function formatPeriod(dates, period, granularity) {
+  if (granularity === 'day') return dates.formatDate(period);
+  if (granularity === 'month') return formatMonth(dates, period);
   return String(period);
 }
 
@@ -52,7 +58,7 @@ function UsageTable({ coreApi, partition, granularity, rows }) {
         <tbody>
           {table.rows.map(r => (
             <tr key={r.period}>
-              <td>{formatPeriod(r.period, granularity)}</td>
+              <td>{formatPeriod(coreApi.dates, r.period, granularity)}</td>
               <td>{formatPct(r.occupancy_pct)}</td>
               <td>{formatAvg(r.avg_jobs_running)}</td>
               <td>{formatAvg(r.avg_jobs_pending)}</td>

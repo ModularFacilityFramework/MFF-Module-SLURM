@@ -10,7 +10,7 @@ import { errorText } from '../admin/errorText';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { LARGEST, numberOrEmpty } from '../tableValues';
-import { formatDate, formatDateTime, dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 import { HelpIcon, HelpTip } from '../help';
 
 const STATUS = {
@@ -53,7 +53,7 @@ function GroupRow({ g, accountNames, onMap, busy, canWrite, coreApi }) {
         </td>
         <td><strong>{g.quotaToday}</strong></td>
         <td>{g.account ? (g.accountCurrentGpu === null ? 'unlimited' : g.accountCurrentGpu) : '-'}</td>
-        <td>{g.nextChange ? `${g.nextChange.quota} from ${formatDate(g.nextChange.date)}` : '-'}</td>
+        <td>{g.nextChange ? `${g.nextChange.quota} from ${coreApi.dates.formatDate(g.nextChange.date)}` : '-'}</td>
         <td><span className={`${styles.chip} ${styles[chip]}`}>{label}</span>{g.account && g.status !== 'ignored' && g.inSync === false ? ' will change' : ''}</td>
       </tr>
       {open && (
@@ -73,7 +73,7 @@ function GroupRow({ g, accountNames, onMap, busy, canWrite, coreApi }) {
                 <tbody>
                   {lineTable.rows.map(l => (
                     <tr key={l.id}>
-                      <td>#{l.id}</td><td>{l.gpus}</td><td>{formatDate(l.startDate)}</td><td>{l.endDate ? formatDate(l.endDate) : 'open'}</td>
+                      <td>#{l.id}</td><td>{l.gpus}</td><td>{coreApi.dates.formatDate(l.startDate)}</td><td>{l.endDate ? coreApi.dates.formatDate(l.endDate) : 'open'}</td>
                       <td>{LINE_STATE[l.state]}</td><td>{l.label}{l.datesAssumed ? ' (dates assumed - correct in finance)' : ''}</td>
                     </tr>
                   ))}
@@ -171,7 +171,7 @@ function AllocationsTab({ coreApi, canWrite }) {
 
       <div className={styles.section}>
         <div className={styles.tabHeader}>
-          <h4>GPU allocations - today is {formatDate(data.date)} <HelpIcon coreApi={coreApi} page="allocations" label="GPU allocations" /></h4>
+          <h4>GPU allocations - today is {coreApi.dates.formatDate(data.date)} <HelpIcon coreApi={coreApi} page="allocations" label="GPU allocations" /></h4>
           <div>
             {canWrite && <button className={`${styles.btn} ${styles.btnTeal}`} disabled={busy} onClick={() => sync(true)}>Preview</button>}
             {canWrite && <button className={`${styles.btn} ${styles.btnGreen}`} disabled={busy} onClick={() => sync(false)}>{busy ? 'Working...' : 'Sync now'}</button>}
@@ -195,7 +195,7 @@ function AllocationsTab({ coreApi, canWrite }) {
           {canWrite && <button className={`${styles.btn} ${styles.btnBlue}`} disabled={busy} onClick={saveSettings}>Save</button>}
           <span className={styles.mutedText}>
             {data.settings.autoEnabled ? 'Daily sync is ON.' : 'Daily sync is OFF - nothing changes by itself yet.'}
-            {last ? ` Last run: ${formatDateTime(last.createdAt)} (${last.triggerType}, ${last.status}) - ${dayFirstText(last.summary)}` : ' It has not run yet.'}
+            {last ? ` Last run: ${coreApi.dates.formatDateTime(last.createdAt)} (${last.triggerType}, ${last.status}) - ${dayFirstText(last.summary)}` : ' It has not run yet.'}
           </span>
         </div>
 

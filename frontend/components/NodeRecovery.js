@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isProblemState } from './NodeTable';
 import { usePageState } from './usePageState';
-import { dayFirstText } from './dates';
+import { dayFirstText } from './dateText';
 import styles from '../styles/Slurm.module.css';
 
 // Node recovery for one down / drained / unknown / not-responding node.
@@ -186,8 +186,8 @@ function NodeRecovery({ coreApi, node, onChanged }) {
       {run && run.logs && (run.logs.slurmd || run.logs.controller) && (
         <details>
           <summary>Logs</summary>
-          {run.logs.slurmd && <pre className={styles.recoverLog}>{dayFirstText(run.logs.slurmd)}</pre>}
-          {run.logs.controller && <pre className={styles.recoverLog}>{dayFirstText(run.logs.controller)}</pre>}
+          {run.logs.slurmd && <coreApi.ui.LogViewer text={run.logs.slurmd} label="slurmd log" />}
+          {run.logs.controller && <coreApi.ui.LogViewer text={run.logs.controller} label="Controller log" />}
         </details>
       )}
 

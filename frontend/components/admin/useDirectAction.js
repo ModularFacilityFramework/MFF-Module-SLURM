@@ -6,7 +6,7 @@
 import React, { useCallback, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from './errorText';
-import { dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 
 export default function useDirectAction(coreApi, onDone) {
   const { apiPost } = coreApi;

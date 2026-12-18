@@ -6,7 +6,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool, assoc, qos, user, wrap } = require('./support');
+const { coreRoles, setupStubs, fakePool, assoc, qos, user, wrap } = require('./support');
 
 let stubs; let server; let base; let current; let logged;
 const realError = console.error;
@@ -31,6 +31,7 @@ async function cluster({ users = [user('alice', 'lab'), user('bob', 'lab')], ass
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, adminUser: null });
   acc.invalidateCache();
   const coreApi = {
+    ...coreRoles,
     pool: fakePool(),
     authenticateToken: (req, res, next) => (current ? ((req.user = current), next()) : res.status(401).json({ error: 'no token' })),
     checkRole: () => (req, res, next) => next()

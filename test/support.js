@@ -212,4 +212,12 @@ const corePages = {
   getModulesForUser: async () => [{ id: 'slurm' }]
 };
 
-module.exports = { corePages, setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap, qos, user };
+// Core's staff checks (core 0.1.394), as core defines them.
+const STAFF_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
+const coreRoles = {
+  staffRoles: STAFF_ROLES,
+  isStaff: user => ((user && user.roles) || []).some(r => STAFF_ROLES.includes(r)),
+  isAdministrator: user => ((user && user.roles) || []).some(r => r === 'developer' || r === 'administrator')
+};
+
+module.exports = { coreRoles, corePages, setupStubs, fakePool, FIXTURE, NODES, PARTITIONS, assoc, wrap, qos, user };

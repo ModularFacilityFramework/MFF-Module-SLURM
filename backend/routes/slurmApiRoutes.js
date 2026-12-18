@@ -104,7 +104,7 @@ module.exports = function buildRouter(coreApi) {
   // bearer token itself (authenticateToken -> 401 without a valid login) and
   // checks the role, so it is never anonymous.
   router.get('/gpu-capacity', coreApi.authenticateToken,
-    coreApi.checkRole(['developer', 'administrator', 'facility_manager', 'facility_staff']), async (req, res) => {
+    coreApi.checkRole(coreApi.staffRoles), async (req, res) => {
       try {
         const cap = await slurmCli.getGpuCapacity();
         res.json({
@@ -210,7 +210,7 @@ module.exports = function buildRouter(coreApi) {
   // that person's job, so it is their Slurm access that counts.
   const submitGate = async (req, res, next) => {
     if (serviceJobs.isService(req.body && req.body.kind, req.submitCaller)) return next();
-    if (!actsForAnyone(req.user) || !req.body || typeof req.body.workDir !== 'string') return slurmAccessForSubmit(req, res, next);
+    if (!coreApi.isAdministrator(req.user) || !req.body || typeof req.body.workDir !== 'string') return slurmAccessForSubmit(req, res, next);
     try {
       req.previousRun = await workDirs.previousRun(coreApi.pool, req.submitCaller, req.body.workDir, req.user.id);
       if (req.previousRun) {
@@ -351,9 +351,6 @@ module.exports = function buildRouter(coreApi) {
     }
   }
 
-  // administrators and developers act on every user's items
-  const actsForAnyone = user => ((user && user.roles) || []).some(role => role === 'administrator' || role === 'developer');
-
   async function loadOwnedJob(jobId, req) {
     const submittedJob = await recordedJob(jobId);
     if (!submittedJob) {
@@ -362,7 +359,7 @@ module.exports = function buildRouter(coreApi) {
       err.publicError = 'Unknown job';
       throw err;
     }
-    const isAdmin = actsForAnyone(req.user);
+    const isAdmin = coreApi.isAdministrator(req.user);
     // a service job belongs to its module, which decides who among its users may
     // see or cancel it; otherwise only an administrator may
     const allowed = submittedJob.kind
@@ -396,7 +393,7 @@ module.exports = function buildRouter(coreApi) {
   // not be one to follow or cancel anybody's job (it runs, and is cancelled, as
   // the account it was submitted as).
   const jobGate = async (req, res, next) => {
-    if (actsForAnyone(req.user)) return next();
+    if (coreApi.isAdministrator(req.user)) return next();
     const jobId = Number(req.params.jobId);
     if (Number.isInteger(jobId) && jobId > 0) {
       try {
@@ -461,7 +458,7 @@ module.exports = function buildRouter(coreApi) {
   }
 
   async function slurmUserOrStaff(req, res, next) {
-    if (readonly.isStaff(req.user)) return next();
+    if (coreApi.isStaff(req.user)) return next();
     try {
       const access = await getSlurmAccess(req.user && req.user.username);
       if (!access.ok) {
@@ -480,7 +477,7 @@ module.exports = function buildRouter(coreApi) {
     if (scope !== 'own' && scope !== 'all') {
       return res.status(400).json({ error: "scope must be 'own' or 'all'" });
     }
-    const staff = readonly.isStaff(req.user);
+    const staff = coreApi.isStaff(req.user);
     if (scope === 'all' && !staff) {
       return res.status(403).json({ error: 'Not allowed', reason: 'staff_only', message: 'Only facility staff, administrators and developers can see other people\'s jobs.' });
     }
@@ -515,7 +512,7 @@ module.exports = function buildRouter(coreApi) {
     if (ownOnly === null) return;
     try {
       const job = await readonly.getJobState(jobId, {
-        username: req.user.username, userId: req.user.id, staff: readonly.isStaff(req.user), ownOnly, pool: coreApi.pool
+        username: req.user.username, userId: req.user.id, staff: coreApi.isStaff(req.user), ownOnly, pool: coreApi.pool
       });
       if (!job) return res.status(404).json({ error: 'Unknown job', message: `There is no job ${jobId} that you can see.` });
       res.json(job);
@@ -530,7 +527,7 @@ module.exports = function buildRouter(coreApi) {
     const ownOnly = ownScopeAsked(req, res);
     if (ownOnly === null) return;
     try {
-      res.json(await readonly.getClusterState({ staff: readonly.isStaff(req.user) && !ownOnly }));
+      res.json(await readonly.getClusterState({ staff: coreApi.isStaff(req.user) && !ownOnly }));
     } catch (err) {
       slurmUnavailable(res, 'the cluster state', err);
     }

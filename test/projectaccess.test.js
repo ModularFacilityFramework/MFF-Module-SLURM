@@ -10,7 +10,7 @@ const http = require('node:http');
 const express = require('express');
 const { execFileSync } = require('node:child_process');
 const access = require('../backend/services/slurmProjectAccess');
-const { fakePool } = require('./support');
+const { coreRoles, fakePool } = require('./support');
 
 const MEMBER = 1000 === process.getuid() ? 1001 : 1000;
 let top; let pool; let levels; let coreApi;
@@ -182,6 +182,7 @@ test('only the science module, through core, may report a change', async () => {
   let from = 'science';
   const app = express();
   app.use('/external', require('../backend/routes/slurmApiRoutes')({
+    ...coreRoles,
     ...coreApi,
     pool,
     authenticateToken: (req, res, next) => { req.user = { id: 1, username: 'owner', roles: [] }; if (from) req.delegatedFrom = from; next(); },

@@ -11,7 +11,7 @@ const { execFileSync } = require('node:child_process');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool } = require('./support');
+const { coreRoles, setupStubs, fakePool } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
 let stubs; let server; let base; let pool; let runas; let top; let library; let runs; let set; let run; let ran; let scancelled;
@@ -81,6 +81,7 @@ echo "Submitted batch job 4242"
   who = { id: 12, username: 'carol', roles: ['facility_staff'], from: 'alphapulldown' };
   pool = fakePool();
   const coreApi = {
+    ...coreRoles,
     pool,
     authenticateToken: (req, res, next) => { req.user = { id: who.id, username: who.username, roles: who.roles }; req.delegatedFrom = who.from; next(); },
     checkRole: () => (req, res, next) => next(),

@@ -52,7 +52,7 @@ function MonitorTab({ coreApi, canChangeNodes, nodes, partitions, stats, queueHi
 
       <div className={styles.section}>
         <h4>Job queue - last 24h <HelpIcon coreApi={coreApi} page="monitor" anchor="monitor-queue" label="Job queue" /></h4>
-        <HistoryChart queueHistory={queueHistory} />
+        <HistoryChart queueHistory={queueHistory} dates={coreApi.dates} />
       </div>
 
       {canChangeNodes && (

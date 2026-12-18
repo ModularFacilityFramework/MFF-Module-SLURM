@@ -8,7 +8,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool, corePages } = require('./support');
+const { coreRoles, setupStubs, fakePool, corePages } = require('./support');
 
 let stubs;
 let server;
@@ -19,6 +19,7 @@ let pool;
 function startServer() {
   pool = fakePool();
   const coreApi = {
+    ...coreRoles,
     pool,
     ...corePages,
     // job submissions are only taken from named modules, through core

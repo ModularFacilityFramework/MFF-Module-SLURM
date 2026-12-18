@@ -12,7 +12,7 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const runAs = require('../backend/services/slurmRunAs');
-const { setupStubs, fakePool } = require('./support');
+const { coreRoles, setupStubs, fakePool } = require('./support');
 const { setupRunAs, LAUNCHER } = require('./runas-support');
 
 let stubs; let as; let pool; let server; let base; let workspace; let jobDir; let sbatchLog; let scancelLog; let who; let caller;
@@ -45,6 +45,7 @@ test.beforeEach(async t => {
   who = { id: 10, username: 'alice', roles: ['facility_user'] };
   caller = 'abcfold';
   const coreApi = {
+    ...coreRoles,
     pool,
     authenticateToken: (req, res, next) => { req.user = { ...who }; req.delegatedFrom = caller; next(); },
     checkRole: () => (req, res, next) => next(),

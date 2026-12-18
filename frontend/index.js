@@ -16,15 +16,14 @@
 // never needs its own configurable-position setting.
 import SlurmPage from './components/SlurmPage';
 import { PageStateProvider } from './components/usePageState';
-import { setCoreDates } from './components/dates';
+import { setCoreDates } from './components/dateText';
 import manifest from '../module.manifest.json';
 
 // Page state (selected tab, filters, open items, form drafts) is kept per
-// user: the provider hands every page the logged-in user's id.
+// user by core: the provider hands core's helper to every page.
 function SlurmRoot({ coreApi }) {
-  const { userData } = coreApi.useAuth();
   return (
-    <PageStateProvider userId={userData && userData.id} coreApi={coreApi}>
+    <PageStateProvider coreApi={coreApi}>
       <SlurmPage coreApi={coreApi} />
     </PageStateProvider>
   );

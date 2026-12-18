@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { usePageState } from './usePageState';
-import { dayFirstText } from './dates';
+import { dayFirstText } from './dateText';
 import styles from '../styles/Slurm.module.css';
 import { HelpIcon } from './help';
 

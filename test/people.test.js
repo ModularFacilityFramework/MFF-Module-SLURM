@@ -11,7 +11,7 @@ const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const slurmCli = require('../backend/services/slurmCli');
 const P = require('../backend/services/slurmPeople');
-const { setupStubs, fakePool, corePages } = require('./support');
+const { coreRoles, setupStubs, fakePool, corePages } = require('./support');
 
 test('labels and ordering helpers', () => {
   assert.strictEqual(P.personLabel('alice', 'Alice', 'Smith'), 'Alice Smith (alice)');
@@ -57,6 +57,7 @@ test.beforeEach(async () => {
   acc.invalidateCache();
   const pool = fakePool();
   const coreApi = {
+    ...coreRoles,
     pool,
     ...corePages,
     authenticateToken: (req, res, next) => { req.user = current; next(); },
@@ -130,6 +131,7 @@ test('GPU capacity is a manifest publicRoute (no slurm module grant needed) but 
   assert.deepStrictEqual(manifest.publicRoutes.map(r => r.path), ['/external/gpu-capacity'], 'nothing else is made public');
   // A strict authenticateToken like core's: 401 without a valid bearer token.
   const coreApi = {
+    ...coreRoles,
     pool: fakePool(),
     authenticateToken: (req, res, next) => {
       if (req.headers.authorization === 'Bearer good') { req.user = { id: 9, username: 'fin', roles: ['facility_staff'] }; return next(); }

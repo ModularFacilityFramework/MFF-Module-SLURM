@@ -11,7 +11,7 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const { CALLER_BASES } = require('../backend/services/slurmWorkDir');
-const { setupStubs, fakePool } = require('./support');
+const { coreRoles, setupStubs, fakePool } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
 let stubs; let server; let base; let pool; let tmp; let storage; let ran; let who; let workspaceAnswer; let projectAnswer;
@@ -55,6 +55,7 @@ test.beforeEach(async t => {
     ? { active: true, path: ws(11), reason: null, owner_id: 11, can_write: true }
     : { active: false, path: null, reason: 'no_access', can_write: false });
   const coreApi = {
+    ...coreRoles,
     pool,
     authenticateToken: (req, res, next) => {
       req.user = { id: 10, username: 'alice', roles: who.roles || ['facility_user'], ...(who.backgroundBy ? { backgroundBy: who.backgroundBy } : {}) };

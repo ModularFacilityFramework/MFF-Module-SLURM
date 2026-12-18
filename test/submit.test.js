@@ -10,7 +10,7 @@ const http = require('node:http');
 const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
-const { setupStubs, fakePool, corePages } = require('./support');
+const { coreRoles, setupStubs, fakePool, corePages } = require('./support');
 const { setupRunAs } = require('./runas-support');
 
 let stubs; let server; let base; let pool; let ran; let logged; let workspace; let jobDir;
@@ -19,6 +19,7 @@ const BODY_FOR = () => JSON.stringify({ workDir: jobDir, jobName: 'fold' });
 async function start({ appParser = false } = {}) {
   pool = fakePool();
   const coreApi = {
+    ...coreRoles,
     pool,
     ...corePages,
     authenticateToken: (req, res, next) => { req.user = { id: 10, username: 'alice', roles: ['facility_user'] }; req.delegatedFrom = 'abcfold'; next(); },

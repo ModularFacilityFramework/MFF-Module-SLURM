@@ -3,7 +3,7 @@
 // refresh, just an on-demand download.
 import React, { useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
-import { dayFirstText, fileStamp } from '../dates';
+import { dayFirstText, fileStamp } from '../dateText';
 import { HelpIcon } from '../help';
 
 async function extractErrorMessage(err) {

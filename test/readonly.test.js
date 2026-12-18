@@ -10,7 +10,7 @@ const express = require('express');
 const config = require('../backend/config/slurmConfig');
 const acc = require('../backend/services/slurmAccounting');
 const R = require('../backend/services/slurmReadonly');
-const { setupStubs, fakePool, wrap } = require('./support');
+const { coreRoles, setupStubs, fakePool, wrap } = require('./support');
 
 const HOSTS = ['HOST-ALPHA', 'HOST-BETA', 'HOST-GAMMA'];
 // Things that must never appear for anyone: every one is present in the
@@ -103,6 +103,7 @@ test.beforeEach(async () => {
   acc.invalidateCache();
   pool = fakePool();
   const coreApi = {
+    ...coreRoles,
     pool,
     authenticateToken: (req, res, next) => { req.user = current; next(); },
     checkRole: () => (req, res, next) => next()

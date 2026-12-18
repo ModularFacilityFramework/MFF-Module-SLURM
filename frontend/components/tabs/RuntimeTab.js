@@ -7,7 +7,7 @@ import styles from '../../styles/Slurm.module.css';
 import FormModal from '../admin/FormModal';
 import useDirectAction from '../admin/useDirectAction';
 import { errorText } from '../admin/errorText';
-import { dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 import { usePageState, useForget } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import { slurmMinutes } from '../tableValues';

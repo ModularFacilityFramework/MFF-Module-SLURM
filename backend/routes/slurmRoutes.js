@@ -10,15 +10,9 @@ const slurmRecover = require('../services/slurmRecover');
 const pageGate = require('../services/slurmPages');
 const { logAdmin } = require('../services/slurmAudit');
 
-// Download names carry the date day month year: 30-11-2026_14-05. Core's
-// shared formatter writes it; an older core has none.
-function fileStamp(dates, now = new Date()) {
-  const two = n => String(n).padStart(2, '0');
-  const text = dates && dates.formatDateTime
-    ? dates.formatDateTime(now)
-    : `${two(now.getDate())}/${two(now.getMonth() + 1)}/${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
-  return text.replace(/\//g, '-').replace(' ', '_').replace(':', '-');
-}
+// Download names carry the date day month year: 30-11-2026_14-05, written by
+// core's shared formatter.
+const fileStamp = dates => dates.formatDateTime(new Date()).replace(/\//g, '-').replace(' ', '_').replace(':', '-');
 
 // Whitelisted, never interpolated from anything other than this table, so
 // there's no SQL-injection surface even though granularity comes from a

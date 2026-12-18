@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/Slurm.module.css';
 import { errorText } from '../admin/errorText';
-import { formatDateTime, dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 import { usePageState } from '../usePageState';
 import { useTable, Th } from '../sortableTable';
 import useHoldReload from '../useHoldReload';
@@ -181,7 +181,7 @@ function ConfigTab({ coreApi, canWrite }) {
         <div className={styles.modalOverlay} role="dialog" aria-modal="true">
           <div className={styles.modal}>
             <h4>Config change #{detail.id} - {detail.fileName}</h4>
-            <p>{detail.usernameLabel || detail.username} - {formatDateTime(detail.createdAt)} - <strong>{detail.status}</strong> ({detail.action})</p>
+            <p>{detail.usernameLabel || detail.username} - {coreApi.dates.formatDateTime(detail.createdAt)} - <strong>{detail.status}</strong> ({detail.action})</p>
             <p>{dayFirstText(detail.detail)}</p>
             <p className={styles.metaText}>Diff</p>
             <div className={styles.codeBlock}>{detail.diffText}</div>
@@ -287,7 +287,7 @@ function ConfigTab({ coreApi, canWrite }) {
             <tbody>
               {historyTable.rows.map(h => (
                 <tr key={h.id}>
-                  <td>{h.id}</td><td>{formatDateTime(h.createdAt)}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
+                  <td>{h.id}</td><td>{coreApi.dates.formatDateTime(h.createdAt)}</td><td>{h.usernameLabel || h.username}</td><td>{h.fileName}</td><td>{h.action}</td>
                   <td><span className={`${styles.chip} ${styles[STATUS_CHIP[h.status]] || styles.chipGray}`}>{h.status}</span></td>
                   <td><button className={`${styles.btn} ${styles.btnGray}`} onClick={() => openDetail(h.id)}>Details</button></td>
                 </tr>

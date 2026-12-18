@@ -5,7 +5,7 @@ import styles from '../../styles/Slurm.module.css';
 import { usePageState } from '../usePageState';
 import { errorText } from '../admin/errorText';
 import { useTable, Th } from '../sortableTable';
-import { formatDateTime, dayFirstText } from '../dates';
+import { dayFirstText } from '../dateText';
 import { HelpIcon } from '../help';
 
 function AuditTab({ coreApi }) {
@@ -58,7 +58,7 @@ function AuditTab({ coreApi }) {
             {table.rows.map(r => (
               <React.Fragment key={r.id}>
                 <tr>
-                  <td>{formatDateTime(r.createdAt)}</td>
+                  <td>{coreApi.dates.formatDateTime(r.createdAt)}</td>
                   <td>{r.usernameLabel || r.username}</td>
                   <td>{r.category} / {r.action}</td>
                   <td>{r.target}</td>

@@ -16,12 +16,6 @@ const slurmCli = require('./slurmCli');
 const { isTerminalState, stillAlive } = require('./slurmJobs');
 const submitted = require('./slurmSubmitted');
 
-const STAFF_ROLES = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
-
-function isStaff(user) {
-  return ((user && user.roles) || []).some(r => STAFF_ROLES.includes(r));
-}
-
 const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 
 // Whose job it is. A job this module recorded belongs to the MFF user (by id)
@@ -266,4 +260,4 @@ async function getClusterState({ staff }) {
   return result;
 }
 
-module.exports = { isStaff, getQueue, getJobState, getClusterState, JOB_ID_RE, reasonFor };
+module.exports = { getQueue, getJobState, getClusterState, JOB_ID_RE, reasonFor };

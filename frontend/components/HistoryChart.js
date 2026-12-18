@@ -1,6 +1,5 @@
 import React from 'react';
 import styles from '../styles/Slurm.module.css';
-import { formatTime, formatDayName } from './dates';
 
 // Small dependency-free SVG line chart for the job queue history
 // (slurm_job_queue_snapshot, one row per poll - see backend/services/slurmPoller.js).
@@ -38,7 +37,7 @@ function xForIndex(index, length) {
   return PAD_LEFT + (length > 1 ? (index * PLOT_WIDTH) / (length - 1) : 0);
 }
 
-function HistoryChart({ queueHistory }) {
+function HistoryChart({ queueHistory, dates }) {
   if (queueHistory.length === 0) {
     return <p className={styles.empty}>No history recorded yet - check back after the first poll interval.</p>;
   }
@@ -56,7 +55,7 @@ function HistoryChart({ queueHistory }) {
   const xTickCount = Math.min(X_TICKS, queueHistory.length);
   const xTicks = Array.from({ length: xTickCount }, (_, i) => {
     const idx = xTickCount > 1 ? Math.round((i * (queueHistory.length - 1)) / (xTickCount - 1)) : 0;
-    return { x: xForIndex(idx, queueHistory.length), label: formatTime(queueHistory[idx].captured_at) };
+    return { x: xForIndex(idx, queueHistory.length), label: dates.formatDateTime(queueHistory[idx].captured_at).slice(-5) };
   });
 
   // Date shown only where the calendar date actually changes between
@@ -67,7 +66,7 @@ function HistoryChart({ queueHistory }) {
     const prevDate = new Date(queueHistory[i - 1].captured_at).toDateString();
     const currDate = new Date(queueHistory[i].captured_at).toDateString();
     if (prevDate !== currDate) {
-      dateTicks.push({ x: xForIndex(i, queueHistory.length), label: formatDayName(queueHistory[i].captured_at) });
+      dateTicks.push({ x: xForIndex(i, queueHistory.length), label: dates.formatDateShort(queueHistory[i].captured_at) });
     }
   }
 

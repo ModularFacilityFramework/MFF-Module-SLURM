@@ -1,7 +1,7 @@
 import React from 'react';
 import NodeRecovery from './NodeRecovery';
 import { useTable, Th } from './sortableTable';
-import { dayFirstText } from './dates';
+import { dayFirstText } from './dateText';
 import styles from '../styles/Slurm.module.css';
 
 // Mirrors backend/services/slurmCli.js's isProblemState plus NOT_RESPONDING

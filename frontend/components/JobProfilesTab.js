@@ -9,7 +9,7 @@ import { usePageState } from './usePageState';
 import { useTable, Th } from './sortableTable';
 import { slurmMinutes, memoryMb, numberOrEmpty } from './tableValues';
 import styles from '../styles/Slurm.module.css';
-import { dayFirstText } from './dates';
+import { dayFirstText } from './dateText';
 import { HelpIcon } from './help';
 
 const EMPTY_GPU_MODEL = { model: '', memoryGb: '' };

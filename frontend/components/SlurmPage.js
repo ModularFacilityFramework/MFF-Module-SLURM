@@ -24,7 +24,7 @@ import ConfigTab from './tabs/ConfigTab';
 import AuditTab from './tabs/AuditTab';
 import { usePageState } from './usePageState';
 import styles from '../styles/Slurm.module.css';
-import { dayFirstText } from './dates';
+import { dayFirstText } from './dateText';
 import { HelpIcon } from './help';
 import manifest from '../../module.manifest.json';
 

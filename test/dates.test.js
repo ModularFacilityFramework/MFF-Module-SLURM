@@ -9,32 +9,10 @@ const path = require('node:path');
 let D;
 test.before(async () => {
   process.env.TZ = 'Europe/London';
-  D = await import('../frontend/components/dates.js');
-});
-
-test('a plain day or time keeps its own digits, shown day month year', () => {
-  assert.strictEqual(D.formatDate('2026-11-05'), '05/11/2026');
-  assert.strictEqual(D.formatDayName('2026-11-05'), '05 Nov 2026');
-  assert.strictEqual(D.formatDateTime('2026-11-05 07:08:09'), '05/11/2026 07:08');
-  assert.strictEqual(D.formatDateTime('2026-11-05T23:59:59.123'), '05/11/2026 23:59');
-});
-
-test('times with a zone and Date objects are shown in local time, 24-hour', () => {
-  assert.strictEqual(D.formatDateTime('2026-07-01T23:30:00.000Z'), '02/07/2026 00:30');
-  assert.strictEqual(D.formatDate('2026-07-01T23:30:00.000Z'), '02/07/2026');
-  assert.strictEqual(D.formatTime('2026-11-30T14:05:00Z'), '14:05');
-  assert.strictEqual(D.formatDateTime(new Date(2026, 0, 2, 3, 4)), '02/01/2026 03:04');
-});
-
-test('no value shows nothing; unreadable text is shown as it came', () => {
-  for (const none of [null, undefined, '']) assert.strictEqual(D.formatDateTime(none), '');
-  assert.strictEqual(D.formatDate('open'), 'open');
-});
-
-test('usage months', () => {
-  assert.strictEqual(D.formatMonth('2026-11'), 'Nov 2026');
-  assert.strictEqual(D.formatMonth('2027-01'), 'Jan 2027');
-  assert.strictEqual(D.formatMonth('2026-13'), '2026-13');
+  D = await import('../frontend/components/dateText.js');
+  // a stand-in for core's formatter (core's own is not in this repo)
+  const two = n => String(n).padStart(2, '0');
+  D.setCoreDates({ formatDateTime: d => `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}` });
 });
 
 test('dates inside logs, command output and messages are rewritten', () => {
@@ -74,21 +52,7 @@ test('download names carry the date day month year', () => {
   assert.strictEqual(D.fileStamp(new Date(2026, 10, 30, 14, 5)), '30-11-2026_14-05');
 });
 
-test("core's shared formatter is used when core has it, our own only on an older core", () => {
-  // a stand-in that marks what it was asked: not core's real code
-  const mark = name => v => `core:${name}:${v instanceof Date ? 'date' : v}`;
-  D.setCoreDates({ formatDate: mark('date'), formatDateTime: mark('datetime'), formatDateShort: mark('short'), MONTHS_SHORT: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] });
-  try {
-    assert.strictEqual(D.formatDate('2026-11-30'), 'core:date:2026-11-30');
-    assert.strictEqual(D.formatDateTime('2026-11-30T14:05:00Z'), 'core:datetime:2026-11-30T14:05:00Z');
-    assert.strictEqual(D.formatDayName('2026-11-30'), 'core:short:2026-11-30');
-    assert.strictEqual(D.formatMonth('2026-11'), 'N 2026');
-    assert.strictEqual(D.formatTime('2026-11-30T14:05:00Z'), '14:05', 'core has no time-only form');
-    assert.strictEqual(D.dayFirstText('at 2026-11-30T12:00:00Z'), 'at core:datetime:date:00');
-  } finally {
-    D.setCoreDates(undefined);
-  }
-  assert.strictEqual(D.formatDate('2026-11-30'), '30/11/2026');
+test("a time with a zone goes through core's formatter; the entry point hands it over", () => {
   const entry = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.js'), 'utf8');
   assert.match(entry, /setCoreDates\(coreApi\.dates\)/);
 });
@@ -100,10 +64,10 @@ const sources = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   return p.endsWith('.js') ? [p] : [];
 });
 
-test('only dates.js formats dates; no locale default, no browser date input', () => {
+test('only core formats dates; no locale default, no browser date input', () => {
   for (const file of sources(root)) {
     const name = path.relative(root, file);
-    if (name === path.join('components', 'dates.js')) continue;
+    if (name === path.join('components', 'dateText.js')) continue;
     const text = fs.readFileSync(file, 'utf8');
     const banned = /toLocale\w*String|toISOString|toDateString\(\)\}|toTimeString|toUTCString|DateTimeFormat|type=.{0,3}(date|datetime-local|month|week)\b/.exec(text);
     assert.ok(!banned, `${name}: ${banned && banned[0]}`);
