@@ -61,6 +61,30 @@ function usualQos(rows) {
   return rows[0].qos.length ? 'normal' : null;
 }
 
+// The GPU limits of one user in one account, from the associations alone: the
+// user's own GrpTRES, the lowest account GrpTRES above it (and which account
+// sets it), and MaxTRES per job (the nearest level that sets it).
+function associationLimits(rows, chain) {
+  const userLimit = lowest(rows.map(r => gpuIn(r.grpTres, label(r))));
+  let accountLimit = null;
+  let accountLimitFrom = null;
+  for (const row of chain) {
+    const limit = gpuIn(row.grpTres, label(row));
+    if (limit !== null && (accountLimit === null || limit < accountLimit)) {
+      accountLimit = limit;
+      accountLimitFrom = row.account;
+    }
+  }
+  const maxPerJobLimit = lowest(rows.map(r => {
+    for (const level of [r, ...chain]) {
+      const limit = gpuIn(level.maxTres, label(level));
+      if (limit !== null) return limit;
+    }
+    return null;
+  }));
+  return { userLimit, accountLimit, accountLimitFrom, maxPerJobLimit };
+}
+
 function computeGpuLimit({ username, users, assocs, qos }) {
   const lower = String(username).toLowerCase();
   const slurmUser = users.find(u => u.name.toLowerCase() === lower);
@@ -81,24 +105,7 @@ function computeGpuLimit({ username, users, assocs, qos }) {
     if (!row.limitsRead) throw new Error(`the limits of ${label(row)} could not be read`);
   }
 
-  const userLimit = lowest(rows.map(r => gpuIn(r.grpTres, label(r))));
-  let accountLimit = null;
-  let accountLimitFrom = null;
-  for (const row of chain) {
-    const limit = gpuIn(row.grpTres, label(row));
-    if (limit !== null && (accountLimit === null || limit < accountLimit)) {
-      accountLimit = limit;
-      accountLimitFrom = row.account;
-    }
-  }
-
-  const maxPerJobLimit = lowest(rows.map(r => {
-    for (const level of [r, ...chain]) {
-      const limit = gpuIn(level.maxTres, label(level));
-      if (limit !== null) return limit;
-    }
-    return null;
-  }));
+  const { userLimit, accountLimit, accountLimitFrom, maxPerJobLimit } = associationLimits(rows, chain);
 
   const qosName = usualQos(rows);
   let qosLimit = null;
@@ -123,9 +130,40 @@ function computeGpuLimit({ username, users, assocs, qos }) {
   };
 }
 
+
+// What the submission rule needs: for every Slurm user and each account the
+// user is in, the most GPUs one job may ask for, and whose limit that is -
+// 'user' (the user's own GrpTRES), 'account' (a group's GrpTRES; `from` is
+// that account) or 'maxPerJob' (MaxTRES). A user or account whose limits
+// cannot be read for certain is left out: the rule lets such a job through.
+function submitLimits({ users, assocs }) {
+  const out = [];
+  for (const slurmUser of users) {
+    const own = assocs.filter(a => a.user.toLowerCase() === slurmUser.name.toLowerCase());
+    const accounts = {};
+    // a limit on a partition's own association covers that partition only, and
+    // the partition is not known to the rule: never refuse on it
+    for (const account of new Set(own.map(a => a.account))) {
+      try {
+        const rows = own.filter(a => a.account === account && !a.partition);
+        if (!rows.length) continue;
+        const chain = accountChain(assocs, account);
+        if ([...rows, ...chain].some(r => !r.limitsRead)) continue;
+        const l = associationLimits(rows, chain);
+        const found = [
+          ['user', l.userLimit, account], ['account', l.accountLimit, l.accountLimitFrom], ['maxPerJob', l.maxPerJobLimit, account]
+        ].filter(([, value]) => value !== null).sort((a, b) => a[1] - b[1])[0];
+        if (found) accounts[account] = { limit: found[1], by: found[0], from: found[2] };
+      } catch (err) { /* unreadable: no limit written, the job goes through */ }
+    }
+    if (Object.keys(accounts).length) out.push({ name: slurmUser.name, defaultAccount: slurmUser.defaultAccount || '', accounts });
+  }
+  return out;
+}
+
 async function getGpuLimit(username) {
   const [users, assocs, qos] = await Promise.all([accounting.getUsers(), accounting.getAssociations(), accounting.getQos()]);
   return computeGpuLimit({ username, users, assocs, qos });
 }
 
-module.exports = { getGpuLimit };
+module.exports = { getGpuLimit, submitLimits };

@@ -24,8 +24,18 @@ function cached(key, loader) {
   return promise;
 }
 
+// What runs when Slurm's accounting has just been changed (or is about to be
+// read afresh): the submission rule's limits file follows it.
+const changeListeners = [];
+function onChange(listener) {
+  changeListeners.push(listener);
+}
+
 function invalidateCache() {
   cache.clear();
+  for (const listener of changeListeners) {
+    try { listener(); } catch (err) { console.error(`[slurm] change listener failed: ${err.message}`); }
+  }
 }
 
 // { set, infinite, number } -> number | null (null = no limit configured)
@@ -521,7 +531,7 @@ function publicPlan(plan) {
 }
 
 module.exports = {
-  getUsers, getAssociations, getAccounts, getQos, invalidateCache,
+  getUsers, getAssociations, getAccounts, getQos, invalidateCache, onChange,
   getSlurmAccess, listUsersOverview, listAccountsOverview, isBlocked,
   planAddUserToAccount, planSetDefaultAccount, planSetUserLimits, planCreateAccount,
   planSetAccountLimits, planBlockUser, planUnblockUser, executePlan, publicPlan

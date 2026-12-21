@@ -15,6 +15,7 @@ const resourceProvider = require('./services/slurmResources');
 const dailyReport = require('./services/slurmDailyReport');
 const { jobStates } = require('./services/slurmJobStates');
 const { startRecheck: startProjectRecheck } = require('./services/slurmProjectAccess');
+const submitLimits = require('./services/slurmSubmitLimits');
 
 module.exports = function register(coreApi) {
   // Exactly one coreApi.getModuleConfig() call for this whole module - DB
@@ -34,6 +35,9 @@ module.exports = function register(coreApi) {
   startAllocationScheduler(modulePool, moduleApi);
   // Members who left a project lose their folder access.
   startProjectRecheck(moduleApi, modulePool);
+  // The GPU limits the cluster's submission rule reads (refuses a job asking
+  // for more GPUs than its group may use).
+  submitLimits.start();
   // Core's Resources column and node draining.
   coreApi.registerResourceProvider(resourceProvider({ pool: modulePool, coreApi }));
   // This module's part of core's daily report.
