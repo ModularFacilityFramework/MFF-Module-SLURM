@@ -27,7 +27,7 @@ function limitSummary(a) {
 // or a typed Linux account that has no MFF login (name).
 const addDraftKeys = user => ['name', 'account', 'gpus', 'personId', 'person'].map(f => `users.add.${user || '_new'}.${f}`);
 
-function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
+function AddToAccountForm({ coreApi, caps, user, accounts, defaultAccount, onSubmit, onCancel, lockUser, busy, error }) {
   // Unsaved values are kept (per user) until the form is cancelled or done.
   const [kName, kAccount, kGpus, kPersonId, kPerson] = addDraftKeys(user);
   const [typed, setTyped] = usePageState(kName, '', v => typeof v === 'string');
@@ -37,7 +37,9 @@ function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, o
   const { UserPicker } = coreApi.ui;
   const [account, setAccount] = usePageState(kAccount, defaultAccount || accounts[0] || '', v => accounts.includes(v));
   const [gpus, setGpus] = usePageState(kGpus, '1', v => typeof v === 'string');
-  const validGpus = /^\d+$/.test(gpus.trim());
+  const cap = caps[account];
+  // no member may have more GPUs than the group has in Finance
+  const validGpus = /^\d+$/.test(gpus.trim()) && (cap === undefined || Number(gpus) <= cap);
   return (
     <FormModal coreApi={coreApi} title="Add user to Slurm" submitLabel="Add user" busyLabel="Adding..." busy={busy} error={error}
       submitDisabled={!name.trim() || !account || !validGpus}
@@ -54,8 +56,9 @@ function AddToAccountForm({ coreApi, user, accounts, defaultAccount, onSubmit, o
           {accounts.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
         <label htmlFor="add-gpus"><HelpTip coreApi={coreApi} tab="users" tipKey="gpu_quota" anchor="users-add">GPU quota (number of GPUs)</HelpTip></label>
-        <input id="add-gpus" className="mff-input mff-input-block" type="number" min="0" step="1" value={gpus} onChange={e => setGpus(e.target.value)} />
+        <input id="add-gpus" className="mff-input mff-input-block" type="number" min="0" max={cap} step="1" value={gpus} aria-invalid={!validGpus} onChange={e => setGpus(e.target.value)} />
       </div>
+      {cap !== undefined && <p className="mff-note">{account} has {cap} GPU{cap === 1 ? '' : 's'} from the Finance grants: one person cannot have more.</p>}
     </FormModal>
   );
 }
@@ -170,7 +173,7 @@ function UsersTab({ coreApi, canWrite }) {
       {!form && direct.error && <p className="mff-error">{direct.error}</p>}
       {direct.notice}
       {canWrite && form && form.type === 'add' && (
-        <AddToAccountForm coreApi={coreApi} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
+        <AddToAccountForm coreApi={coreApi} caps={data.memberCaps || {}} user={form.user} lockUser={!!form.user} accounts={data.accounts} defaultAccount={commonAccount}
           busy={direct.busy} error={direct.error} onCancel={closeForm}
           onSubmit={body => submitForm('/slurm/admin/users/add-to-account', body)} />
       )}
@@ -185,6 +188,8 @@ function UsersTab({ coreApi, canWrite }) {
         <LimitsForm
           coreApi={coreApi}
           help={{ tab: 'users', anchor: 'users-limits' }}
+          gpuCap={(data.memberCaps || {})[form.account]}
+          account={form.account}
           title={`Limits and QOS of ${form.user.name} in ${form.account}`}
           draftKey={`users.limits.${form.user.name}.${form.account}`}
           keepOnSubmit

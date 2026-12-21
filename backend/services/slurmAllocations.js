@@ -341,7 +341,7 @@ async function fetchAllocations(callModuleAsUser, userId, date = ymd()) {
 // UI shows as is: { status, message, date, changed:[...], unchanged, skipped:[...], errors:[...] }.
 async function runSync({ pool, callModuleAsUser, trigger, actor, dryRun = false, today = ymd() }, deps = {}) {
   const d = { accounting, logAdmin, ...deps };
-  const result = { status: 'ok', message: '', date: today, dryRun, changed: [], unchanged: [], skipped: [], errors: [] };
+  const result = { status: 'ok', message: '', date: today, dryRun, changed: [], unchanged: [], members: [], skipped: [], errors: [] };
   const finish = async (status, message) => {
     result.status = status;
     result.message = message;
@@ -398,12 +398,31 @@ async function runSync({ pool, callModuleAsUser, trigger, actor, dryRun = false,
       result.errors.push({ account: a.account, detail: err.message });
     }
   }
+  await clampMembers({ view, result, pool, actor, dryRun, trigger, today, d });
   const verb = dryRun ? 'would change' : 'changed';
-  const msg = `${result.changed.length} account(s) ${verb}, ${result.unchanged.length} already correct, ${result.skipped.length} skipped${result.errors.length ? `, ${result.errors.length} FAILED` : ''}`;
+  const memberText = result.members.length ? `, ${result.members.length} member limit(s) ${dryRun ? 'would be lowered' : 'lowered'} to the group's` : '';
+  const msg = `${result.changed.length} account(s) ${verb}, ${result.unchanged.length} already correct${memberText}, ${result.skipped.length} skipped${result.errors.length ? `, ${result.errors.length} FAILED` : ''}`;
   return finish(result.errors.length ? (result.changed.length ? 'partial' : 'error') : 'ok', msg);
 }
 
 // ------------------------------------------------- accounts finance owns ----
+
+// The most GPUs one member of `account` may have: the lowest Finance figure of
+// the account and of the accounts above it (a group's sub-accounts share the
+// group's allocation), or null when Finance gives none of them a figure.
+// `accounts` is the accounts overview ({ name, parentAccount }).
+function memberCap(account, quota, accounts) {
+  let cap = null;
+  const parentOf = new Map(accounts.map(a => [a.name, a.parentAccount]));
+  const seen = new Set();
+  let name = account;
+  while (name && name !== 'root' && !seen.has(name)) {
+    seen.add(name);
+    if (quota[name] !== undefined && (cap === null || quota[name] < cap)) cap = quota[name];
+    name = parentOf.get(name) || '';
+  }
+  return cap;
+}
 
 // The Slurm accounts whose GPU limit comes from finance's grants: every account
 // a group is mapped to (stored mapping, or the group and account share a name),
@@ -428,9 +447,54 @@ async function managedAccounts({ pool, callModuleAsUser, userId, accounts }) {
   for (const g of view.groups) {
     if (g.account && (g.status === 'mapped' || g.status === 'data_problem')) (map[g.account] = map[g.account] || []).push(g.groupName);
   }
-  const value = { map, financeError };
+  // What Finance gives each of those accounts today. Only when finance really
+  // answered with grants, and the account's lines are readable: otherwise
+  // "no figure" must never turn into "0 GPUs".
+  const quota = {};
+  if (!financeError && (fetched.lines.length || fetched.problems.length)) {
+    for (const a of view.accounts) if (!a.blocked) quota[a.account] = a.quota;
+  }
+  const value = { map, quota, financeError };
   managedCache = { at: Date.now(), userId, value };
   return value;
+}
+
+// No member of a group may have more GPUs than the group: a member's own
+// gres/gpu limit above the group's figure is lowered to it (after the group's
+// own number was set). A member with no gres/gpu limit of their own is left
+// alone: the group's limit already caps them. An account that could not be
+// set, or whose figure is not known for certain, is left alone.
+async function clampMembers({ view, result, pool, actor, dryRun, trigger, today, d }) {
+  let assocs;
+  try {
+    assocs = await d.accounting.getAssociations();
+  } catch (err) {
+    result.errors.push({ account: '(members)', detail: `cannot read the members' limits: ${err.message}` });
+    return;
+  }
+  for (const a of view.accounts) {
+    if (a.blocked || a.currentError || result.errors.some(e => e.account === a.account)) continue;
+    for (const row of assocs.filter(x => x.user && x.account === a.account && !x.partition)) {
+      let own;
+      try { own = currentGpuLimit(row.grpTres); } catch (err) { continue; }
+      if (own === null || own <= a.quota) continue;
+      const entry = { user: row.user, account: a.account, from: own, to: a.quota };
+      if (dryRun) { result.members.push(entry); continue; }
+      try {
+        const plan = await d.accounting.planSetUserLimits({ user: row.user, account: a.account, limits: { grpTres: grpTresWithGpu(row.grpTres, a.quota) } });
+        const run = await d.accounting.executePlan(plan);
+        await d.logAdmin(pool, {
+          category: 'allocation', action: 'allocation_member', target: `${row.user} @ ${a.account}`, commands: d.accounting.publicPlan(plan).commands,
+          before: { gpuBefore: own, gpuAfter: a.quota, date: today, trigger }, success: run.success,
+          detail: run.results.map(r => `${r.success ? 'ok' : 'FAILED'}: ${r.detail}`).join('\n'), user: actor
+        });
+        if (run.success) result.members.push(entry);
+        else result.errors.push({ account: `${row.user} @ ${a.account}`, detail: run.results.map(r => r.detail).join('; ') });
+      } catch (err) {
+        result.errors.push({ account: `${row.user} @ ${a.account}`, detail: err.message });
+      }
+    }
+  }
 }
 
 // ------------------------------------------------------------- scheduler ----
@@ -468,5 +532,5 @@ function startScheduler(pool, coreApi) {
 
 module.exports = {
   ymd, addDays, parseLines, computeView, quotaAt, nextChange, currentGpuLimit, grpTresWithGpu,
-  loadMappings, saveMapping, loadSettings, saveSettings, listRuns, fetchAllocations, managedAccounts, forgetManaged, runSync, schedulerTick, startScheduler
+  loadMappings, saveMapping, loadSettings, saveSettings, listRuns, fetchAllocations, managedAccounts, memberCap, forgetManaged, runSync, schedulerTick, startScheduler
 };

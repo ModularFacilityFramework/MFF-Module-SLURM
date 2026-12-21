@@ -26,7 +26,7 @@ export const limitsDraftKeys = draftKey => ['values', 'qos', 'defaultQos'].map(p
 // leaving the tab and reload); forgotten on cancel and on a valid submit -
 // with keepOnSubmit the caller forgets them once the save has succeeded.
 // help: { tab, anchor } of the page that explains these fields.
-function LimitsForm({ coreApi, help, note, title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
+function LimitsForm({ coreApi, help, note, gpuCap, account, title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
   const forget = useForget();
   const forgetDraft = () => limitsDraftKeys(draftKey).forEach(forget);
   const [values, setValues] = usePageState(`${draftKey}.values`, {
@@ -56,6 +56,12 @@ function LimitsForm({ coreApi, help, note, title, initial, qosOptions, onSubmit,
         else limits[key] = Number(raw);
       }
     }
+    // one person's GPUs cannot be more than the group has in Finance
+    const asked = /(?:^|,)gres\/gpu=(\d+)(?:,|$)/.exec(values.grpTres || '');
+    if (gpuCap !== undefined && limits.grpTres !== undefined && asked && Number(asked[1]) > gpuCap) {
+      setProblem(`${account} has ${gpuCap} GPU${gpuCap === 1 ? '' : 's'} from the Finance grants: one person's limit cannot be more than ${gpuCap}.`);
+      return;
+    }
     const payload = { limits };
     if ([...qos].sort().join(',') !== [...(initial.qos || [])].sort().join(',')) {
       if (qos.length === 0) { setProblem('Pick at least one QOS'); return; }
@@ -74,6 +80,7 @@ function LimitsForm({ coreApi, help, note, title, initial, qosOptions, onSubmit,
   return (
     <FormModal coreApi={coreApi} title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
       {note && <p className="mff-note">{note}</p>}
+      {gpuCap !== undefined && <p className="mff-note">{account} has {gpuCap} GPU{gpuCap === 1 ? '' : 's'} from the Finance grants: the GPUs in Group TRES here cannot be more than that.</p>}
       {problem && <p className="mff-warning">{problem}</p>}
       <div className="mff-form-grid">
         {TRES_FIELDS.map(([key, label, tipKey]) => (

@@ -58,6 +58,33 @@ module.exports = function buildRouter(coreApi) {
     }
   }
 
+  // An account that a Finance group is mapped to gets its GPU count from the
+  // group's grants (the Allocations tab); it is not typed here.
+  const financeOwned = async (req, accounts) => allocations.managedAccounts({
+    pool: coreApi.pool, callModuleAsUser: coreApi.callModuleAsUser, userId: req.user.id, accounts
+  });
+
+  // No member may have more GPUs than the group has in Finance. Answers true
+  // (and sends the refusal) when `asked` is above the figure for `account`.
+  // When Finance gives no figure, or cannot be asked, nothing is refused.
+  async function aboveGroup(req, res, account, asked) {
+    if (asked === null || asked === undefined || typeof account !== 'string') return false;
+    try {
+      const overview = await accounting.listAccountsOverview();
+      const owned = await financeOwned(req, overview.accounts);
+      const cap = allocations.memberCap(account, owned.quota || {}, overview.accounts);
+      if (cap === null || asked <= cap) return false;
+      res.status(409).json({
+        success: false, error: 'More than the group has',
+        message: `${account} has ${cap} GPU${cap === 1 ? '' : 's'} from the Finance grants, so one person's limit cannot be more than ${cap}. You asked for ${asked}.`
+      });
+      return true;
+    } catch (err) {
+      console.error(`[slurm] could not check a member's GPU limit against the group's: ${err.message}`);
+      return false;
+    }
+  }
+
   // ------------------------------------------------------------- users --
 
   // GET /api/slurm/admin/users - every Slurm user with accounts, limits,
@@ -94,10 +121,23 @@ module.exports = function buildRouter(coreApi) {
           { first: a.mff ? a.mff.firstName : '', last: a.mff ? a.mff.lastName : '', username: a.name },
           { first: b.mff ? b.mff.firstName : '', last: b.mff ? b.mff.lastName : '', username: b.name }
         ));
+      // the most GPUs one member may have in each account Finance gives GPUs to
+      const memberCaps = {};
+      try {
+        const accountList = await accounting.listAccountsOverview();
+        const owned = await financeOwned(req, accountList.accounts);
+        for (const a of accountList.accounts) {
+          const cap = allocations.memberCap(a.name, owned.quota || {}, accountList.accounts);
+          if (cap !== null) memberCaps[a.name] = cap;
+        }
+      } catch (err) {
+        console.error(`[slurm] could not read what Finance gives each group: ${err.message}`);
+      }
       res.json({
         slurmUsers,
         accounts: overview.accounts,
         qos: overview.qos,
+        memberCaps,
         mffAvailable: !!mffUsers,
         mffError,
         mffWithoutSlurm: (mffUsers || []).filter(u => !slurmNames.has(String(u.username).toLowerCase()))
@@ -110,24 +150,27 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.post('/admin/users/add-to-account', ...guard('users'), (req, res) =>
-    runChange(req, res, 'user', accounting.planAddUserToAccount, 'Failed to add user to account'));
+  router.post('/admin/users/add-to-account', ...guard('users'), async (req, res) => {
+    const b = req.body || {};
+    const asked = b.gpuQuota === undefined || b.gpuQuota === null || b.gpuQuota === '' ? null : Number(b.gpuQuota);
+    if (Number.isFinite(asked) && await aboveGroup(req, res, b.account, asked)) return;
+    return runChange(req, res, 'user', accounting.planAddUserToAccount, 'Failed to add user to account');
+  });
   router.post('/admin/users/default-account', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planSetDefaultAccount, 'Failed to change default account'));
-  router.post('/admin/users/limits', ...guard('users'), (req, res) =>
-    runChange(req, res, 'user', accounting.planSetUserLimits, 'Failed to change user limits'));
+  router.post('/admin/users/limits', ...guard('users'), async (req, res) => {
+    const b = req.body || {};
+    let asked = null;
+    try { asked = b.limits && typeof b.limits.grpTres === 'string' ? allocations.currentGpuLimit(b.limits.grpTres.trim()) : null; } catch (err) { /* the plan names the problem */ }
+    if (await aboveGroup(req, res, b.account, asked)) return;
+    return runChange(req, res, 'user', accounting.planSetUserLimits, 'Failed to change user limits');
+  });
   router.post('/admin/users/block', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planBlockUser, 'Failed to block user'));
   router.post('/admin/users/unblock', ...guard('users'), (req, res) =>
     runChange(req, res, 'user', accounting.planUnblockUser, 'Failed to unblock user'));
 
   // ---------------------------------------------------------- accounts --
-
-  // An account that a Finance group is mapped to gets its GPU count from the
-  // group's grants (the Allocations tab); it is not typed here.
-  const financeOwned = async (req, accounts) => allocations.managedAccounts({
-    pool: coreApi.pool, callModuleAsUser: coreApi.callModuleAsUser, userId: req.user.id, accounts
-  });
 
   router.get('/admin/accounts', ...guard('accounts'), async (req, res) => {
     try {

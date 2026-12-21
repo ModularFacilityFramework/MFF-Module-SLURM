@@ -207,6 +207,7 @@ function AllocationsTab({ coreApi, canWrite }) {
             {result.changed.map(c => (
               <div key={c.account}>{c.account}: {c.from === null ? 'unlimited' : c.from} -&gt; {c.to} GPUs</div>
             ))}
+            {(result.members || []).map(m => <div key={`m${m.user}/${m.account}`}>{m.user} in {m.account}: {m.from} -&gt; {m.to} GPUs (not more than the group)</div>)}
             {result.skipped.map(s => <div key={`s${s.target}`} className="mff-muted">Skipped {s.target}: {dayFirstText(s.reason)}</div>)}
             {result.errors.map(e => <div key={`e${e.account}`} className="mff-error">{e.account} FAILED: {dayFirstText(e.detail)}</div>)}
             {!result.dryRun && result.changed.length > 0 && <div className="mff-muted">Every change is recorded in the Audit tab.</div>}

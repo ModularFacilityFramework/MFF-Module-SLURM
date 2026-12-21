@@ -211,7 +211,9 @@ test('a bad line for a group leaves that account untouched, other accounts are s
   const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 4, '2026-08-01'), line(2, 1, 'labA', 0, '2026-08-01'), line(3, 2, 'labB', 1, '2026-08-01')]), trigger: 'manual', actor, today: TODAY });
   assert.deepStrictEqual(res.changed.map(c => c.account), ['labB']);
   assert.ok(res.skipped.some(s => s.target === 'labA' && /unusable allocation line/.test(s.reason)));
-  assert.strictEqual(stubs.calls().length, 1);
+  // labB is lowered to 1, so alice's 2 there is lowered with it; labA, untouched, keeps its members as they are
+  assert.deepStrictEqual(res.members.map(m => [m.user, m.account, m.from, m.to]), [['alice', 'labB', 2, 1]]);
+  assert.strictEqual(stubs.calls().length, 2);
 });
 
 test('explicit mapping applies to another account; ignored groups are never touched', async () => {
@@ -430,4 +432,55 @@ test('when Finance cannot be asked, the account limits are edited as before', as
     const typed = await call('POST', '/admin/accounts/limits', { account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=99' } });
     assert.strictEqual(typed.status, 200, JSON.stringify(typed.body));
   });
+});
+
+test('sync lowers a member who has more GPUs than the group; one with no limit of their own, or below it, is left', async () => {
+  // labA gets 2: alice has 4 there (lowered), the group itself was 8
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 2, '2026-08-01'), line(2, 2, 'labB', 4, '2026-08-01')]), trigger: 'manual', actor, today: TODAY });
+  assert.deepStrictEqual(res.members.map(m => [m.user, m.account, m.from, m.to]), [['alice', 'labA', 4, 2]]);
+  assert.deepStrictEqual(res.errors, []);
+  const writes = stubs.calls();
+  assert.strictEqual(writes.length, 2, writes.join('\n'));
+  assert.match(writes[0], /name=labA\|set\|GrpTRES=gres\/gpu=2$/);
+  assert.match(writes[1], /name=alice\|account=labA\|set\|GrpTRES=gres\/gpu=2$/);
+  assert.match(res.message, /1 member limit\(s\) lowered/);
+  const rows = pool.tables.slurm_admin_audit.map(r => [r[1], r[2]]);
+  assert.deepStrictEqual(rows, [['allocation_apply', 'labA'], ['allocation_member', 'alice @ labA']]);
+});
+
+test('dry run names the member limits it would lower and changes nothing', async () => {
+  const res = await A.runSync({ pool, callModuleAsUser: finance([line(1, 1, 'labA', 2, '2026-08-01')]), trigger: 'manual', actor, dryRun: true, today: TODAY });
+  assert.deepStrictEqual(res.members.map(m => [m.user, m.from, m.to]), [['alice', 4, 2]]);
+  assert.deepStrictEqual(stubs.calls(), []);
+});
+
+test('no person may be given more GPUs than the group has in Finance, in the add and the limits forms', async () => {
+  financeFn = finance([line(1, 1, 'labA', 3, '2020-01-01', null)]);
+  await withServer(async () => {
+    current = { id: 2, username: 'admin1', roles: ['administrator'] };
+    assert.deepStrictEqual((await call('GET', '/admin/users')).body.memberCaps, { labA: 3 });
+    const add = await call('POST', '/admin/users/add-to-account', { user: 'bob', account: 'labA', gpuQuota: 4, dryRun: true });
+    assert.strictEqual(add.status, 409);
+    assert.match(add.body.message, /labA has 3 GPUs from the Finance grants/);
+    assert.strictEqual((await call('POST', '/admin/users/add-to-account', { user: 'bob', account: 'labA', gpuQuota: 3, dryRun: true })).status, 200);
+    const limits = await call('POST', '/admin/users/limits', { user: 'alice', account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=5,cpu=64' } });
+    assert.strictEqual(limits.status, 409);
+    assert.strictEqual((await call('POST', '/admin/users/limits', { user: 'alice', account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=3,cpu=64' } })).status, 200);
+    // another limit of the same person is not about GPUs
+    assert.strictEqual((await call('POST', '/admin/users/limits', { user: 'alice', account: 'labA', dryRun: true, limits: { maxJobs: 3 } })).status, 200);
+    // an account Finance gives nothing to is not capped
+    assert.strictEqual((await call('POST', '/admin/users/limits', { user: 'alice', account: 'labB', dryRun: true, limits: { grpTres: 'gres/gpu=9' } })).status, 200);
+  });
+});
+
+test('when Finance cannot be asked, or has no grants, nobody is capped (never "no data" = 0)', async () => {
+  for (const fn of [async () => ({ ok: false, status: 503, data: null, error: 'down' }), finance([])]) {
+    A.forgetManaged();
+    financeFn = fn;
+    await withServer(async () => {
+      current = { id: 2, username: 'admin1', roles: ['administrator'] };
+      assert.deepStrictEqual((await call('GET', '/admin/users')).body.memberCaps, {});
+      assert.strictEqual((await call('POST', '/admin/users/limits', { user: 'alice', account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=9' } })).status, 200);
+    });
+  }
 });
