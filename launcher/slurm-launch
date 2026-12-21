@@ -7,8 +7,10 @@ JSON reply on standard output. It has no more rights than the account it runs
 as, and it does nothing for root, a system account or an administrator account
 (unless root has listed that administrator in the configuration).
 
-Request: {"protocol": 2, "action": "check"|"submit"|"cancel",
-          "workDir": "..." (submit), "jobId": 123 (cancel)}
+Request: {"protocol": 2, "action": "check"|"submit"|"cancel"|"cancel_pending",
+          "workDir": "..." (submit), "jobId": 123 (cancel, cancel_pending)}
+"cancel_pending" runs `scancel --state=PENDING`: a job that has started is
+left alone. An older copy answers "Unknown action" and does nothing.
 Reply:   {"protocol": 2, "ok": true, ...} or
          {"protocol": 2, "ok": false, "reason": "...", "message": "..."}
 
@@ -182,11 +184,13 @@ def submit(data, request, name, home):
     return {'jobId': int(found.group(1))}
 
 
-def cancel(data, request, name, home):
+def cancel(data, request, name, home, pending_only=False):
     job_id = request.get('jobId')
     if type(job_id) is not int or job_id <= 0:
         raise Refused('bad_request', 'jobId must be a positive whole number.')
-    done = run([program(data, 'scancel', SCANCEL), str(job_id)], home, name)
+    # --state=PENDING: scancel leaves a job that has started alone (and says nothing)
+    options = ['--state=PENDING'] if pending_only else []
+    done = run([program(data, 'scancel', SCANCEL), *options, str(job_id)], home, name)
     if done.returncode != 0:
         raise Refused('scancel_failed', text(done.stderr) or f'scancel ended with status {done.returncode}.')
     return {}
@@ -202,7 +206,7 @@ def handle_request(raw):
     if request.get('protocol') != PROTOCOL:
         raise Refused('launcher_outdated', 'The installed launcher and the module do not match: install the new copy.')
     action = request.get('action')
-    if action not in ('check', 'submit', 'cancel'):
+    if action not in ('check', 'submit', 'cancel', 'cancel_pending'):
         raise Refused('bad_request', 'Unknown action.')
     data = load_config()
     name, home = check_account(data)
@@ -210,6 +214,8 @@ def handle_request(raw):
         return submit(data, request, name, home)
     if action == 'cancel':
         return cancel(data, request, name, home)
+    if action == 'cancel_pending':
+        return cancel(data, request, name, home, pending_only=True)
     return {}
 
 

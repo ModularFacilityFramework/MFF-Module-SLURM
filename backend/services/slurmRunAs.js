@@ -11,7 +11,7 @@ const config = require('../config/slurmConfig');
 const PROTOCOL = 2; // of launcher/slurm-launch
 // the launcher itself gives sbatch/scancel 60 s; the account check has no
 // Slurm call to wait for
-const LAUNCH_TIMEOUT_MS = { check: 20000, submit: 75000, cancel: 75000 };
+const LAUNCH_TIMEOUT_MS = { check: 20000, submit: 75000, cancel: 75000, cancel_pending: 75000 };
 // keeps out '#0' (sudo reads it as uid 0), numbers and anything like an option
 const ACCOUNT_RE = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
 const INSTALL_HINT = 'An administrator must install the Slurm launcher on the server (see the Slurm module\'s install notes).';
@@ -84,6 +84,10 @@ async function launch(username, request) {
     console.error(`[slurm] the launcher could not be run as '${username}': ${stderr.trim() || (err && err.message) || 'no reply'}`);
     throw new RunAsRefused('launcher_unavailable',
       `Jobs cannot be run as the server account '${username}': the server's sudo rule does not allow it, or the launcher does not work. ${INSTALL_HINT}`, 503);
+  }
+  // an installed copy from before "cancel_pending" refuses it and does nothing
+  if (request.action === 'cancel_pending' && reply.ok === false && reply.reason === 'bad_request' && /^Unknown action/.test(String(reply.message))) {
+    throw new RunAsRefused('launcher_outdated', 'The installed Slurm launcher cannot cancel only pending jobs: an administrator must install the new copy. Nothing was cancelled.', 503);
   }
   if (reply.protocol !== PROTOCOL || reply.reason === 'launcher_outdated') {
     throw new RunAsRefused('launcher_outdated', 'The installed Slurm launcher is not the one this module needs: an administrator must install the new copy.', 503);

@@ -139,6 +139,14 @@ module.exports = function buildRouter(coreApi) {
     refuseSubmit(req, res, 'bad_body', `The request body could not be read as JSON (${err.message}).`, err.status || 400);
   });
 
+  // The cancel route reads an optional { "pendingOnly": true }. A body that
+  // cannot be read is refused, never taken as "no option": that could cancel a
+  // running job the caller meant to leave alone.
+  const cancelBody = (req, res, next) => parseJson(req, res, err => {
+    if (!err) return next();
+    res.status(err.status || 400).json({ error: 'Failed to cancel job', reason: 'bad_body', message: `The request body could not be read as JSON (${err.message}). Nothing was cancelled.` });
+  });
+
   // A request without a usable body is the caller's (or the bridge's) fault:
   // say what is wrong and what arrived. Nothing has been submitted.
   function refuseSubmit(req, res, reason, problem, status = 400) {
@@ -422,8 +430,12 @@ module.exports = function buildRouter(coreApi) {
   // POST /api/slurm/external/jobs/:jobId/cancel - scancel a previously-
   // submitted job. Same access checks, in the same order, as the status
   // route above. 409 (and no scancel) if the job already reached a
-  // terminal state.
-  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, jobGate, async (req, res) => {
+  // terminal state. With { "pendingOnly": true } (body, or ?pendingOnly=true)
+  // the job is cancelled only while it is still pending (scancel
+  // --state=PENDING) and the answer is always 200 { cancelled, started,
+  // jobId, state }: cancelled true, or started true when it had already
+  // started or finished (then nothing was cancelled).
+  router.post('/jobs/:jobId/cancel', coreApi.authenticateToken, jobGate, cancelBody, async (req, res) => {
     const jobId = parseJobId(req, res);
     if (jobId === null) return;
     try {
@@ -431,7 +443,14 @@ module.exports = function buildRouter(coreApi) {
       // cancelled as the account it runs as (also when an administrator
       // cancels it)
       const account = job.runAs ? { name: job.runAs } : null;
-      const result = await slurmJobs.cancelJob(jobId, account);
+      const flag = v => v === true || v === 'true' || v === '1';
+      const pendingOnly = flag(req.body && req.body.pendingOnly) || flag(req.query && req.query.pendingOnly);
+      const result = await slurmJobs.cancelJob(jobId, account, { pendingOnly });
+      if (pendingOnly) {
+        const { cancelled, started, state } = result.alreadyFinished
+          ? { cancelled: false, started: true, state: result.state } : result;
+        return res.json({ jobId, cancelled, started, state });
+      }
       if (result.alreadyFinished) {
         return res.status(409).json({ error: 'Job already finished', state: result.state });
       }

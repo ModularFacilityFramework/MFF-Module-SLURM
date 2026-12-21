@@ -369,6 +369,93 @@ test('cancel for an account that may no longer run jobs is refused, not done as 
   assert.deepStrictEqual(lines(scancelLog), []);
 });
 
+// ---- cancel only while pending ---------------------------------------------
+
+// A scancel that, like Slurm's with --state=PENDING, cancels only a pending
+// job; sacct reports whatever state the stand-in cluster is in.
+function pendingCluster(state) {
+  const file = path.join(stubs.dir, 'state');
+  fs.writeFileSync(file, state);
+  const scancel = path.join(stubs.dir, 'scancel');
+  fs.writeFileSync(scancel, `#!/bin/sh
+echo "$*" >> "${scancelLog}"
+case "$*" in *--state=PENDING*) [ "$(cat "${file}")" = PENDING ] && echo CANCELLED > "${file}";; *) echo CANCELLED > "${file}";; esac
+exit 0
+`, { mode: 0o755 });
+  fs.writeFileSync(config.sacctBin, `#!/bin/sh\necho "{\\"jobs\\":[{\\"job_id\\":4242,\\"state\\":{\\"current\\":[\\"$(cat "${file}")\\"]}}]}"\n`.replace(/\\\\/g, '\\'), { mode: 0o755 });
+  return file;
+}
+
+test('pendingOnly cancels a pending job, as the account it runs as', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  pendingCluster('PENDING');
+  const before = as.calls().length;
+  const res = await call('POST', '/external/jobs/4242/cancel', { pendingOnly: true });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.deepStrictEqual(res.body, { jobId: 4242, cancelled: true, started: false, state: 'CANCELLED' });
+  assert.deepStrictEqual(as.calls().slice(before), [`-n -u alice -- ${as.launcherPath}`]);
+  assert.deepStrictEqual(lines(scancelLog), ['--state=PENDING 4242']);
+});
+
+test('pendingOnly never touches a job that has started, and says so', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  const file = pendingCluster('RUNNING');
+  const res = await call('POST', '/external/jobs/4242/cancel?pendingOnly=true');
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.deepStrictEqual(res.body, { jobId: 4242, cancelled: false, started: true, state: 'RUNNING' });
+  assert.deepStrictEqual(lines(scancelLog), []);
+  // it started between the check and scancel: scancel does nothing, the answer still says started
+  fs.writeFileSync(file, 'PENDING');
+  const fake = fs.readFileSync(path.join(stubs.dir, 'scancel'), 'utf8').replace('echo CANCELLED > "' + file + '";;', 'echo RUNNING > "' + file + '";;');
+  fs.writeFileSync(path.join(stubs.dir, 'scancel'), fake, { mode: 0o755 });
+  const raced = await call('POST', '/external/jobs/4242/cancel', { pendingOnly: true });
+  assert.deepStrictEqual(raced.body, { jobId: 4242, cancelled: false, started: true, state: 'RUNNING' });
+});
+
+test('pendingOnly on a finished job: nothing cancelled, started', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  pendingCluster('COMPLETED');
+  const res = await call('POST', '/external/jobs/4242/cancel', { pendingOnly: true });
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual([res.body.cancelled, res.body.started, res.body.state], [false, true, 'COMPLETED']);
+  assert.deepStrictEqual(lines(scancelLog), []);
+});
+
+test('pendingOnly with an unreadable body cancels nothing', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  pendingCluster('RUNNING');
+  const res = await new Promise((resolve, reject) => {
+    const raw = '{"pendingOnly": tru';
+    const req = http.request(base + '/external/jobs/4242/cancel', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, r => {
+      let out = ''; r.on('data', c => { out += c; }); r.on('end', () => resolve({ status: r.statusCode, body: JSON.parse(out) }));
+    });
+    req.on('error', reject); req.end(raw);
+  });
+  assert.strictEqual(res.status, 400);
+  assert.deepStrictEqual(lines(scancelLog), []);
+});
+
+test('pendingOnly with an installed launcher that predates it cancels nothing', async () => {
+  assert.strictEqual((await submit()).status, 200);
+  pendingCluster('PENDING');
+  const old = path.join(as.state, 'harness.py');
+  const text = fs.readFileSync(old, 'utf8');
+  fs.writeFileSync(old, text.replace('launch.main()', "launch.handle_request = (lambda orig: lambda raw: orig(raw.replace(b'cancel_pending', b'nothing')))(launch.handle_request)\nlaunch.main()"));
+  const res = await call('POST', '/external/jobs/4242/cancel', { pendingOnly: true });
+  assert.strictEqual(res.status, 503, JSON.stringify(res.body));
+  assert.strictEqual(res.body.reason, 'launcher_outdated');
+  assert.deepStrictEqual(lines(scancelLog), []);
+});
+
+test('pendingOnly on a job queued before this change is cancelled directly, still only while pending', async () => {
+  pool.tables.slurm_submitted_job.push({ jobId: 4242, userId: 10, username: 'alice', runAs: null });
+  pendingCluster('PENDING');
+  const res = await call('POST', '/external/jobs/4242/cancel', { pendingOnly: true });
+  assert.deepStrictEqual(res.body, { jobId: 4242, cancelled: true, started: false, state: 'CANCELLED' });
+  assert.deepStrictEqual(as.calls(), []);
+  assert.deepStrictEqual(lines(scancelLog), ['--state=PENDING 4242']);
+});
+
 test('a job queued before this change is still cancelled directly', async () => {
   pool.tables.slurm_submitted_job.push({ jobId: 4242, userId: 10, username: 'alice', runAs: null });
   const res = await call('POST', '/external/jobs/4242/cancel');

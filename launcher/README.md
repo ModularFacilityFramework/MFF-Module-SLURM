@@ -9,7 +9,7 @@ below are done, no job can be submitted from MFF.
 
 It runs as the user (it has no root rights), takes no arguments, reads one
 request on standard input, and only ever runs `sbatch` on the job folder's
-`submit.sh` or `scancel` on one job number. It refuses:
+`submit.sh` or `scancel` on one job number (also `scancel --state=PENDING`, for a cancel that must leave a running job alone). It refuses:
 
 - root, system accounts (uid under 1000) and Slurm's own service accounts;
 - accounts in a group that gives root or as good as root, except those root has

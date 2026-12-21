@@ -150,22 +150,52 @@ function isTerminalState(state) {
 // finished job. `account` is the account the job was submitted as; without one
 // (a job queued by an earlier version, which ran as the backend) scancel runs
 // directly. jobId is validated as a positive integer, never a shell string.
-async function cancelJob(jobId, account) {
+async function cancelJob(jobId, account, { pendingOnly = false } = {}) {
   const status = await getJobStatus(jobId);
   if (isTerminalState(status.state)) {
     return { alreadyFinished: true, state: status.state };
   }
+  if (pendingOnly) return cancelPending(jobId, account, status);
   if (account) {
     await runAs.launch(account.name, { action: 'cancel', jobId });
   } else {
-    await new Promise((resolve, reject) => {
-      execFile(config.scancelBin, [String(jobId)], (err, stdout, stderr) => {
-        if (err) return reject(new Error(`scancel failed: ${(stderr || err.message).trim()}`));
-        resolve();
-      });
-    });
+    await scancelDirect(jobId, []);
   }
   return { alreadyFinished: false, jobId, state: 'CANCELLED' };
 }
+
+function scancelDirect(jobId, options) {
+  return new Promise((resolve, reject) => {
+    execFile(config.scancelBin, [...options, String(jobId)], (err, stdout, stderr) => {
+      if (err) return reject(new Error(`scancel failed: ${(stderr || err.message).trim()}`));
+      resolve();
+    });
+  });
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Cancels the job only while it is still pending: `scancel --state=PENDING`
+// leaves a job that has started alone. Then asks Slurm what became of it, so
+// the answer is "cancelled" or "had already started" (with its state), never a
+// guess. Accounting can lag a moment behind the cancel, so a job still shown
+// pending is asked again a few times.
+async function cancelPending(jobId, account, before) {
+  if (!/PENDING/.test(before.state)) return { cancelled: false, started: true, jobId, state: before.state };
+  if (account) {
+    await runAs.launch(account.name, { action: 'cancel_pending', jobId });
+  } else {
+    await scancelDirect(jobId, ['--state=PENDING']);
+  }
+  let after = await getJobStatus(jobId);
+  for (let i = 0; i < PENDING_RECHECKS && /PENDING/.test(after.state); i++) {
+    await sleep(PENDING_RECHECK_MS);
+    after = await getJobStatus(jobId);
+  }
+  const cancelled = String(after.state).split('+').includes('CANCELLED');
+  return { cancelled, started: !cancelled && !/PENDING/.test(after.state), jobId, state: after.state };
+}
+const PENDING_RECHECKS = 4;
+const PENDING_RECHECK_MS = 500;
 
 module.exports = { submitJob, getJobStatus, stillAlive, aliveState, cancelJob, isTerminalState, SCRIPT_FILENAME, STDOUT_FILENAME, STDERR_FILENAME };
