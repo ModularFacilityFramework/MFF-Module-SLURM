@@ -95,7 +95,8 @@ function AccountsTab({ coreApi, canWrite }) {
           onSubmit={(body, forgetDraft) => submit('/slurm/admin/accounts', body, forgetDraft)} />
       )}
       {canWrite && form && form.type === 'limits' && (
-        <LimitsForm coreApi={coreApi} help={{ tab: 'accounts', anchor: 'accounts-notes' }} title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
+        <LimitsForm coreApi={coreApi} help={{ tab: 'accounts', anchor: 'accounts-notes' }}
+          note={(data.financeGroups || {})[form.account.name] ? `The number of GPUs of this account comes from the Finance grants of ${(data.financeGroups[form.account.name]).join(', ')}. Change the grant in Finance, not gres/gpu here.` : null} title={`Limits and QOS of account ${form.account.name}`} draftKey={`accounts.limits.${form.account.name}`} initial={form.account}
           qosOptions={data.qos.map(q => q.name)} onCancel={closeForm} keepOnSubmit busyLabel="Saving..." busy={direct.busy} error={direct.error}
           onSubmit={payload => submit('/slurm/admin/accounts/limits', { account: form.account.name, ...payload },
             () => limitsDraftKeys(`accounts.limits.${form.account.name}`).forEach(forget))} />
@@ -130,7 +131,8 @@ function AccountsTab({ coreApi, canWrite }) {
             <tbody>
               {accountTable.rows.map(a => (
                 <tr key={a.name}>
-                  <td>{a.name}<div className="mff-muted">{a.description}</div></td>
+                  <td>{a.name}<div className="mff-muted">{a.description}</div>
+                    {(data.financeGroups || {})[a.name] && <div className="mff-muted">GPUs from Finance: {data.financeGroups[a.name].join(', ')}</div>}</td>
                   <td>{a.parentAccount || '-'}</td>
                   <td>{a.users}</td>
                   <td>{a.grpTres || '-'}</td>

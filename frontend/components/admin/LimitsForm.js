@@ -26,7 +26,7 @@ export const limitsDraftKeys = draftKey => ['values', 'qos', 'defaultQos'].map(p
 // leaving the tab and reload); forgotten on cancel and on a valid submit -
 // with keepOnSubmit the caller forgets them once the save has succeeded.
 // help: { tab, anchor } of the page that explains these fields.
-function LimitsForm({ coreApi, help, title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
+function LimitsForm({ coreApi, help, note, title, initial, qosOptions, onSubmit, onCancel, submitLabel, busyLabel, busy, error, draftKey, keepOnSubmit }) {
   const forget = useForget();
   const forgetDraft = () => limitsDraftKeys(draftKey).forEach(forget);
   const [values, setValues] = usePageState(`${draftKey}.values`, {
@@ -73,6 +73,7 @@ function LimitsForm({ coreApi, help, title, initial, qosOptions, onSubmit, onCan
 
   return (
     <FormModal coreApi={coreApi} title={title} onSubmit={submit} onCancel={() => { forgetDraft(); onCancel(); }} submitLabel={submitLabel} busyLabel={busyLabel} busy={busy} error={error}>
+      {note && <p className="mff-note">{note}</p>}
       {problem && <p className="mff-warning">{problem}</p>}
       <div className="mff-form-grid">
         {TRES_FIELDS.map(([key, label, tipKey]) => (

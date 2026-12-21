@@ -140,6 +140,7 @@ test.beforeEach(() => {
   stubs = setupStubs();
   Object.assign(config, { sacctmgrBin: stubs.sacctmgr, scontrolBin: stubs.scontrol, getentBin: stubs.getent, adminUser: null, allocationsPath: '/gpu-allocations' });
   acc.invalidateCache();
+  A.forgetManaged();
   pool = fakePool();
 });
 test.afterEach(() => stubs.cleanup());
@@ -393,5 +394,40 @@ test('routes: view, mapping, settings and sync work end to end and are admin onl
     const viewDown = await call('GET', '/admin/allocations');
     assert.match(viewDown.body.financeError, /finance answered 404/);
     assert.strictEqual(viewDown.body.runs.length, 2);
+  });
+});
+
+test('an account a Finance group maps to takes no typed GPU count; its other limits stay editable', async () => {
+  financeFn = finance([line(1, 1, 'labA', 5, '2020-01-01', null)]);
+  await withServer(async () => {
+    current = { id: 2, username: 'admin1', roles: ['administrator'] };
+    const list = await call('GET', '/admin/accounts');
+    assert.strictEqual(list.status, 200);
+    assert.deepStrictEqual(list.body.financeGroups, { labA: ['labA'] });
+    const gpu = acc.listAccountsOverview && (await acc.listAccountsOverview()).accounts.find(a => a.name === 'labA').grpTres;
+    // a different GPU count is refused, with the reason
+    const typed = await call('POST', '/admin/accounts/limits', { account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=99' } });
+    assert.strictEqual(typed.status, 409);
+    assert.match(typed.body.message, /come from the grants of group labA in Finance/);
+    // the same GPU count with another entry changed, and another limit, go through
+    const other = await call('POST', '/admin/accounts/limits', { account: 'labA', dryRun: true, limits: { grpTres: `${gpu},cpu=64` } });
+    assert.strictEqual(other.status, 200, JSON.stringify(other.body));
+    const jobs = await call('POST', '/admin/accounts/limits', { account: 'labA', dryRun: true, limits: { maxJobs: 5 } });
+    assert.strictEqual(jobs.status, 200, JSON.stringify(jobs.body));
+    // an account no group maps to is typed as before
+    const free = await call('POST', '/admin/accounts/limits', { account: 'labB', dryRun: true, limits: { grpTres: 'gres/gpu=99' } });
+    assert.strictEqual(free.status, 200, JSON.stringify(free.body));
+  });
+});
+
+test('when Finance cannot be asked, the account limits are edited as before', async () => {
+  financeFn = async () => ({ ok: false, status: 503, data: null, error: 'down' });
+  await withServer(async () => {
+    current = { id: 2, username: 'admin1', roles: ['administrator'] };
+    const list = await call('GET', '/admin/accounts');
+    assert.deepStrictEqual(list.body.financeGroups, {});
+    assert.match(list.body.financeError, /finance answered/);
+    const typed = await call('POST', '/admin/accounts/limits', { account: 'labA', dryRun: true, limits: { grpTres: 'gres/gpu=99' } });
+    assert.strictEqual(typed.status, 200, JSON.stringify(typed.body));
   });
 });

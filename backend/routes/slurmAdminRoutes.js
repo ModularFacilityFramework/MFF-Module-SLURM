@@ -123,17 +123,50 @@ module.exports = function buildRouter(coreApi) {
 
   // ---------------------------------------------------------- accounts --
 
+  // An account that a Finance group is mapped to gets its GPU count from the
+  // group's grants (the Allocations tab); it is not typed here.
+  const financeOwned = async (req, accounts) => allocations.managedAccounts({
+    pool: coreApi.pool, callModuleAsUser: coreApi.callModuleAsUser, userId: req.user.id, accounts
+  });
+
   router.get('/admin/accounts', ...guard('accounts'), async (req, res) => {
     try {
-      res.json(await accounting.listAccountsOverview());
+      const overview = await accounting.listAccountsOverview();
+      const owned = await financeOwned(req, overview.accounts).catch(() => ({ map: {}, financeError: 'could not be read' }));
+      res.json({ ...overview, financeGroups: owned.map, financeError: owned.financeError });
     } catch (err) {
       fail(res, err, 'Failed to query Slurm accounts');
     }
   });
   router.post('/admin/accounts', ...guard('accounts'), (req, res) =>
     runChange(req, res, 'account', accounting.planCreateAccount, 'Failed to create account'));
-  router.post('/admin/accounts/limits', ...guard('accounts'), (req, res) =>
-    runChange(req, res, 'account', accounting.planSetAccountLimits, 'Failed to change account limits'));
+  router.post('/admin/accounts/limits', ...guard('accounts'), async (req, res) => {
+    // The GPU count of an account whose group has grants in Finance is set by
+    // the sync, not typed: a changed gres/gpu in Group TRES is refused. Other
+    // entries of Group TRES, and every other limit, stay editable.
+    try {
+      const body = req.body || {};
+      if (body.limits && typeof body.limits.grpTres === 'string') {
+        const overview = await accounting.listAccountsOverview();
+        const account = overview.accounts.find(a => a.name === body.account);
+        const owned = account ? (await financeOwned(req, overview.accounts)).map[account.name] : null;
+        if (owned && owned.length) {
+          const asked = allocations.currentGpuLimit(body.limits.grpTres.trim());
+          const now = allocations.currentGpuLimit(account.grpTres);
+          if (asked !== now) {
+            return res.status(409).json({
+              success: false, error: 'GPUs come from Finance',
+              message: `The GPUs of account '${account.name}' come from the grants of ${owned.length === 1 ? 'group' : 'groups'} ${owned.join(', ')} in Finance, so the gres/gpu number is not typed here. Change the grant in Finance; the Allocations tab then applies it. Your other limits can still be saved without touching gres/gpu.`
+            });
+          }
+        }
+      }
+    } catch (err) {
+      // finance or the mappings could not be read: the change goes on as before
+      console.error(`[slurm] could not check whether Finance owns the GPUs of the account: ${err.message}`);
+    }
+    return runChange(req, res, 'account', accounting.planSetAccountLimits, 'Failed to change account limits');
+  });
 
   // ----------------------------------------------------------- runtime --
 

@@ -403,6 +403,36 @@ async function runSync({ pool, callModuleAsUser, trigger, actor, dryRun = false,
   return finish(result.errors.length ? (result.changed.length ? 'partial' : 'error') : 'ok', msg);
 }
 
+// ------------------------------------------------- accounts finance owns ----
+
+// The Slurm accounts whose GPU limit comes from finance's grants: every account
+// a group is mapped to (stored mapping, or the group and account share a name),
+// as { account: [group names] }. The GPU count of such an account is not typed
+// in this module. When finance cannot be asked, only the stored mappings count
+// and `financeError` says so. Kept for 30 seconds, so a screen asking often
+// asks finance once.
+let managedCache = null;
+function forgetManaged() { managedCache = null; }
+async function managedAccounts({ pool, callModuleAsUser, userId, accounts }) {
+  if (managedCache && Date.now() - managedCache.at < 30000 && managedCache.userId === userId) return managedCache.value;
+  const today = ymd();
+  let fetched = { lines: [], problems: [], unassigned: [], financeTotals: {}, financeDate: null };
+  let financeError = null;
+  try {
+    fetched = await fetchAllocations(callModuleAsUser, userId, today);
+  } catch (err) {
+    financeError = err.message;
+  }
+  const view = computeView({ ...fetched, mappings: await loadMappings(pool), accounts, today });
+  const map = {};
+  for (const g of view.groups) {
+    if (g.account && (g.status === 'mapped' || g.status === 'data_problem')) (map[g.account] = map[g.account] || []).push(g.groupName);
+  }
+  const value = { map, financeError };
+  managedCache = { at: Date.now(), userId, value };
+  return value;
+}
+
 // ------------------------------------------------------------- scheduler ----
 
 // Checks every CHECK_MS; runs the daily sync once per day, after
@@ -438,5 +468,5 @@ function startScheduler(pool, coreApi) {
 
 module.exports = {
   ymd, addDays, parseLines, computeView, quotaAt, nextChange, currentGpuLimit, grpTresWithGpu,
-  loadMappings, saveMapping, loadSettings, saveSettings, listRuns, fetchAllocations, runSync, schedulerTick, startScheduler
+  loadMappings, saveMapping, loadSettings, saveSettings, listRuns, fetchAllocations, managedAccounts, forgetManaged, runSync, schedulerTick, startScheduler
 };
